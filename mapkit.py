@@ -10,9 +10,9 @@ What a map may contain (types, relations, checks, views) comes from a pack under
     mapkit.py serve [CLIENTS]            the dashboard (default ~/Clients), on this computer only
     mapkit.py new NAME [--clients DIR]   start a client folder
     mapkit.py check FOLDER               are the quotes where they say, and do the references resolve?
-    mapkit.py note FOLDER [TEXT]         save what was said or pasted (or stdin) in notes/, so it can be cited
-    mapkit.py edit FOLDER [--dry-run]    apply changes (YAML on stdin) to map.yaml: all of them, or none if any
-                                         would add a problem
+    mapkit.py note FOLDER [TEXT]         save what was said or pasted (or --file, or stdin) in notes/, to cite it
+    mapkit.py edit FOLDER [FILE]         apply changes (YAML, in FILE or on stdin) to map.yaml: all of them, or
+                                         none if any would add a problem; --dry-run checks without writing
     mapkit.py render FOLDER [-o OUT]     the map as one HTML file (default FOLDER/map.html)
 """
 
@@ -90,6 +90,11 @@ def build(folder, doc=None):
         problems.append(f"pack cannot be loaded: {squash(e)}")
         return data
     data["pack"] = pack["name"]
+    info = folder / "client.yaml"
+    try:
+        data["title"] = str((yaml.safe_load(info.read_text()) or {}).get("name") or data["title"])
+    except (OSError, yaml.YAMLError):
+        pass
     data["style"] = {"types": pack["types"], "relations": pack["relations"]}
     TYPES, RELATIONS = pack["types"], pack["relations"]
     try:
@@ -150,17 +155,33 @@ def build(folder, doc=None):
         if about and about not in seen:
             problems.append(f"question about {about}, which is not in the map")
         asked.append([about, squash(q["ask"])])
-    info = folder / "client.yaml"
-    try:
-        data["title"] = str((yaml.safe_load(info.read_text()) or {}).get("name") or data["title"])
-    except (OSError, yaml.YAMLError):
-        pass
     data["questions"] = asked
     data["gaps"] = pack["gaps"](data["items"])
     data["inferred"] = sum(any(e["trust"] == "inferred" for e in i["evidence"]) for i in data["items"])
     data["numbers"] = pack["numbers"](data["items"])
     return data
 
+
+
+def stamp(folder):
+    """Changes whenever the map or anything it cites changes: the newest file time in the folder, and the count."""
+    folder = Path(folder)
+    files = [p for p in folder.rglob("*") if p.is_file() and not p.name.endswith(".tmp")
+             and not any(x.startswith(".") for x in p.relative_to(folder).parts)]
+    return f"{max((p.stat().st_mtime_ns for p in files), default=0)}-{len(files)}"
+
+
+def what_ifs(folder):
+    """The what-if pages in FOLDER/analysis (what-if-*.md): [{path, question, answer}]. The question is the page's
+    first line, the answer the paragraph that starts with its first bold line."""
+    out = []
+    for path in sorted((Path(folder) / "analysis").glob("what-if-*.md")):
+        lines = path.read_text(errors="replace").splitlines()
+        start = next((n for n, l in enumerate(lines) if l.startswith("**")), len(lines))
+        answer = " ".join(lines[start:start + next((n for n, l in enumerate(lines[start:]) if not l.strip()), len(lines))])
+        out.append({"path": f"analysis/{path.name}", "question": (lines[0] if lines else "").lstrip("# ").strip(),
+                    "answer": squash(answer.replace("**", ""))})
+    return out
 
 
 def apply_changes(doc, changes):
@@ -310,16 +331,26 @@ def main(argv=None):
     s.add_argument("--pack", default=DEFAULT_PACK)
     s = sub.add_parser("edit")
     s.add_argument("folder", type=Path)
+    s.add_argument("file", type=Path, nargs="?", help="the changes, as a YAML list; read from stdin if left out")
     s.add_argument("--dry-run", action="store_true", help="check the changes, write nothing")
     s = sub.add_parser("note")
     s.add_argument("folder", type=Path)
     s.add_argument("text", nargs="?", help="the words; read from stdin if left out")
     s.add_argument("--from", dest="source", default="the operator", help="who said it, or where it was pasted from")
+    s.add_argument("--file", type=Path, help="take the words from this file (then delete it)")
     for name in ("check", "render"):
         s = sub.add_parser(name)
         s.add_argument("folder", type=Path)
         s.add_argument("-o", "--out", type=Path)
-    args = p.parse_args(argv)
+    # argparse cannot take a positional after an option (note . --from X TEXT, edit . --dry-run FILE): pick it up
+    # from what is left over.
+    args, rest = p.parse_known_args(argv)
+    if rest and args.command == "note" and args.text is None and not any(r.startswith("-") for r in rest):
+        args.text = " ".join(rest)
+    elif len(rest) == 1 and args.command == "edit" and args.file is None and not rest[0].startswith("-"):
+        args.file = Path(rest[0])
+    elif rest:
+        p.error(f"unrecognized arguments: {' '.join(rest)}")
     if args.command == "serve":
         import dashboard
         return dashboard.serve(args.clients, args.port)
@@ -327,16 +358,20 @@ def main(argv=None):
         print(new_client(args.clients, args.name, args.pack))
         return 0
     if args.command == "note":
-        text = args.text if args.text is not None else sys.stdin.read()
+        source = (args.folder / args.file if args.file and not args.file.is_absolute() else args.file)
+        text = args.text if args.text is not None else source.read_text() if source else sys.stdin.read()
         if not text.strip():
             print("nothing to save", file=sys.stderr)
             return 1
         print(f"{save_note(args.folder, text, args.source)} (the text starts on line 3)")
+        if source and source.resolve().is_relative_to(args.folder.resolve()):
+            source.unlink()
         return 0
     if args.command == "edit":
         try:
-            done, new, data = edit_map(args.folder, yaml.safe_load(sys.stdin.read()), args.dry_run)
-        except (ValueError, yaml.YAMLError) as e:
+            text = (args.folder / args.file if not args.file.is_absolute() else args.file).read_text() if args.file else sys.stdin.read()
+            done, new, data = edit_map(args.folder, yaml.safe_load(text), args.dry_run)
+        except (ValueError, yaml.YAMLError, OSError) as e:
             print(f"nothing written: {squash(e)}", file=sys.stderr)
             return 1
         for line in done:

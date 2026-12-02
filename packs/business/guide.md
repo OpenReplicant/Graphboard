@@ -38,6 +38,15 @@ A possible new tool is a resource with `status: candidate` and `fills:` a resour
 - **What they want:** the owner's goals in their words (goals), and what must not change (policies). A policy
   limits any fix you might suggest, so link it to what it `governs`.
 
+## What ifs worth offering
+
+- **Costing:** the price is set from estimates (hours, materials, waste); the records show what jobs took.
+  What would correcting the estimates have earned?
+- **Speed:** quotes, replies or invoices that wait, against what was won, lost or paid late. Say what the
+  figure assumes about customers, and give the range.
+- **Rework:** what remakes or return visits cost, and what stopping the main cause would save.
+- **Retyping:** hours a year spent typing the same facts twice, at what an hour costs them.
+
 ## The map's views
 
 "Process" draws activities in order, one lane for the role in a step's first `performedBy`. "Tools and data"

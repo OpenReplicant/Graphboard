@@ -44,14 +44,15 @@ Nothing is committed: a new local repository on `main`, no remote. `README.md` h
 | File | What it is |
 | --- | --- |
 | `mapkit.py` | `serve`, `new`, `check`, `render`; loads `map.yaml` with the client's pack, checks quotes and references |
-| `dashboard.py` | local web dashboard, 127.0.0.1:8750, over `~/Clients` (or a folder given) |
+| `dashboard.py` | local web dashboard, 127.0.0.1:8750, over `~/Clients` (or a folder given); the map page follows its file live (server-sent events), and "Chat and map" puts a chat beside it |
+| `chat.py` | the chat: each message runs `claude -p` in the client folder (stream-json, resumed session, Haiku by default); no web tools, plain commands only; conversation and session in the folder's `.mapkit/` |
 | `page.html` | the map page: G6 graph, numbers across the top, sources panel; the views come from the pack |
 | `packs/business/` | what a business map may contain: `pack.yaml` (types, relations, colours), `pack.py` (questions to ask, headline numbers), `views.js` ("Process", "Tools and data"), `consultation.md`, `ontology/` |
 | `packs/business/ontology/` | `vocabulary.yaml` and `mappings.sssom.tsv` from Substrate commit `9484495`; `extensions.yaml` is ours |
 | `skills/map/SKILL.md` | the guided loop: any input → saved as a note if spoken or pasted → proposed changes with quotes → saved on the operator's yes → `check` → questions to ask; the pack's `guide.md` says what to map |
 | `vendor/` | AntV G6 5.1.1 browser bundle and licence (owner approved the download; checksum matched npm's) |
 | `examples/fernhill/` | made-up firm as a client folder |
-| `test_mapkit.py` | 13 tests, all passing (one fails if the core names a pack's types or relations): `uv run --with pyyaml python -m unittest -q test_mapkit` |
+| `test_mapkit.py` | 15 tests, all passing (one fails if the core names a pack's types or relations): `uv run --with pyyaml python -m unittest -q test_mapkit` |
 
 Seen working in Chrome: both graph views, clicking a number to see its sources, the client list and a client page.
 Adding a prospect and saving notes are covered by tests, not clicked by hand. `~/Clients` has not been used.
@@ -93,11 +94,21 @@ until a second real use appears.
 3. **Done:** trial on Fernhill, and its six fixes (policy type and suppliers from BMM and schema.org; client
    questions split from map gaps; numbers with units; process lanes; two skill wording fixes).
    **Then done:** `mapkit.py edit`, all-or-nothing checked changes; the skill uses it, `--dry-run` before proposing.
-   The next step toward the owner's live web chat over the map (wanted later, not yet started).
+   Then: **live web UI**, chosen by the owner before the prospecting tool. Live map (redraws in place, lights up
+   what changed) and chat beside it, both run against Haiku in Chrome on a scratch copy: proposal in 100 s for
+   2.6¢, save in 3 s, map filled in beside it. The chat cannot approve anything, so the skill now uses plain
+   commands only (`edit . --dry-run FILE`, `note --file`); Claude Code refuses heredocs and `&&` there.
+   Not done: approve buttons for proposals (typing "yes" works), streaming text as it is written, a sandbox.
    Was: trial on Fernhill, one piece at a time: fresh folder, feed `material/` file by file plus one spoken
    correction; compare with the example; note time, `check` results, hand fixes, quality of the questions.
-4. **One "what if" on Fernhill** (e.g. the cost of the quoting delay), a script under `analysis/` reading the map.
-   Agree its output with the owner first. The template for prospect spec-work.
+4. **Done:** one "what if" on Fernhill (the owner left the choice to me): `examples/fernhill/analysis/
+   what_if_labour.py` → `what-if-labour.md`. If the calculator's three hours cells matched the hours jobs take
+   (median 1.33×): £55,380 more in the year to March 2026 (£41,000 to £69,700 by quartile), a 14% median price
+   rise, margin 32% instead of 16%. Agrees with the example's baseline (£83,576 over 50 jobs, ~£53k a year).
+   The page's shape (answer, cited steps, assumptions, what would change it, what it does not say) is in the
+   skill; the dashboard lists `analysis/what-if-*.md` with its answer. The slow-quotes what-if is the obvious
+   second one, and needs a stated assumption about customers. For prospects the inputs will be public
+   estimates, not their records: the same shape, with the guessed inputs cited as guesses.
 5. **The prospecting tool:** public information in, short opening analysis out, in the client folder. Public
    sources only; no collecting personal details.
 

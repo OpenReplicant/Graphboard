@@ -1,4 +1,4 @@
-import re, shutil, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
+import contextlib, io, json, os, re, shutil, time, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 import yaml
@@ -41,9 +41,22 @@ class MapTest(unittest.TestCase):
             self.assertEqual((folder / "map.yaml").read_text(), saved)
             with self.assertRaises(ValueError):
                 mapkit.edit_map(folder, [{"set": "new-thing", "title": "no type"}])
+            # From a file, as the dashboard's chat must (it cannot approve heredocs).
+            (folder / ".mapkit").mkdir()
+            (folder / ".mapkit/changes.yaml").write_text("- {set: fit, description: Sam fits.}\n")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(mapkit.main(["edit", str(folder), "--dry-run", ".mapkit/changes.yaml"]), 0)
+                self.assertNotIn("Sam fits.", (folder / "map.yaml").read_text())
+                self.assertEqual(mapkit.main(["edit", str(folder), ".mapkit/changes.yaml"]), 0)
+            self.assertIn("Sam fits.", (folder / "map.yaml").read_text())
             mapkit.edit_map(folder, [{"answered": "Who chases"}, {"set": "fit", "flowsTo": None}, {"drop": "invoice"}])
             data = mapkit.build(folder)
             self.assertEqual((data["questions"], [i["id"] for i in data["items"]], data["problems"]), ([], ["fit"], []))
+
+    def test_what_if_pages_are_listed(self):
+        ifs = mapkit.what_ifs(EXAMPLE)
+        self.assertEqual(ifs[0]["path"], "analysis/what-if-labour.md")
+        self.assertTrue(ifs[0]["question"].startswith("What if") and ifs[0]["answer"].startswith("£"))
 
     def test_numbers_show_their_units(self):
         figure = mapkit.load_pack("business")["module"].figure
@@ -84,6 +97,9 @@ class MapTest(unittest.TestCase):
             note = mapkit.save_note(folder, "Dee does the invoicing now,\nnot Sian.", "the operator")
             self.assertEqual(mapkit.verify(folder.resolve(), f"notes/{note.name}:L3", '"Dee does the invoicing"'), "found")
             self.assertNotEqual(mapkit.save_note(folder, "again"), note)
+            with contextlib.redirect_stdout(io.StringIO()):
+                mapkit.main(["note", str(folder), "--from", "a call", "Sam fits on Fridays."])
+            self.assertIn("Sam fits on Fridays.", "".join(p.read_text() for p in (folder / "notes").glob("2*.md")))
             (folder / "map.yaml").write_text(yaml.safe_dump({"items": {"role": {"office": {
                 "title": "Office", "evidence": [f'stated | notes/{note.name}:L3-4 | "Dee does the invoicing now, not Sian."']}}},
                 "questions": [{"about": "office", "ask": "Who approves a quote?"}, {"about": "nobody", "ask": "x"}, {"about": "office"}]}))
@@ -130,6 +146,39 @@ class DashboardTest(unittest.TestCase):
         self.call("/new", {"name": "Acme"})
         self.assertEqual(self.call("/c/acme/file/..%2Fsecret.txt")[0], 404)
         self.assertEqual(self.call("/c/..")[0], 404)
+
+    def test_chat_runs_claude_in_the_folder(self):
+        self.call("/new", {"name": "Acme"})
+        fake = self.root / "bin" / "claude"
+        fake.parent.mkdir()
+        # A stand-in for claude: answers in its stream-json format, and records where and how it was run.
+        fake.write_text("""#!/usr/bin/env python3
+import json, os, sys
+open("ran.txt", "w").write(os.getcwd() + "\\n" + " ".join(sys.argv[1:]))
+for e in ({"type": "assistant", "message": {"content": [{"type": "text", "text": "Here is what I'd add."},
+          {"type": "tool_use", "name": "Bash", "input": {"command": "mapkit.py edit . --dry-run <<EOF"}}]}},
+          {"type": "result", "session_id": "s-1", "total_cost_usd": 0.01, "duration_ms": 1200}):
+    print(json.dumps(e), flush=True)
+""")
+        fake.chmod(0o755)
+        self.addCleanup(os.environ.__setitem__, "PATH", os.environ["PATH"])
+        os.environ["PATH"] = f"{fake.parent}:{os.environ['PATH']}"
+        send = lambda headers: urllib.request.Request(self.base + "/c/acme/chat/send", json.dumps({"message": "Map overview.md"}).encode(),
+                                                     {"Content-Type": "application/json", **headers})
+        with self.assertRaises(urllib.error.HTTPError):
+            urllib.request.urlopen(send({}))
+        urllib.request.urlopen(send({"X-Mapkit": "1"}))
+        for _ in range(50):
+            log = json.loads(self.call("/c/acme/chat/log?after=0")[1])
+            if not log["busy"] and any(e["who"] == "cost" for e in log["entries"]):
+                break
+            time.sleep(0.1)
+        self.assertEqual([e["who"] for e in log["entries"]], ["you", "claude", "tool", "cost"])
+        self.assertEqual(log["entries"][2]["text"], "checked changes (dry run)")
+        self.assertEqual((self.root / "acme/.mapkit/session").read_text(), "s-1")
+        ran = (self.root / "acme/ran.txt").read_text()
+        self.assertTrue(ran.startswith(str(self.root / "acme")) and "WebFetch" in ran)
+        self.assertEqual(self.call("/c/acme/chat")[0], 200)
 
     def test_refuses_other_sites(self):
         self.assertEqual(self.call("/new", {"name": "x"}, {"Origin": "http://evil.example"})[0], 403)

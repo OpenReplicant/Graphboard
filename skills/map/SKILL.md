@@ -17,13 +17,12 @@ Before the first change, read `<mapkit>/packs/<pack>/guide.md`: what the map may
 
 ## The loop
 
-1. **Make it citable.** A file in `material/` already is. Anything said or pasted, save first:
+1. **Make it citable.** A file in `material/` already is. Anything said or pasted, save first: write the words,
+   as given, to `.mapkit/note.txt`, then
 
-       <mapkit>/mapkit.py note . --from "the operator, after the call" <<'EOF'
-       ...their words, as given...
-       EOF
+       <mapkit>/mapkit.py note . --from "the operator, after the call" --file .mapkit/note.txt
 
-   It prints the new file; the words start on line 3. Do not tidy them: the quotes must match. Notes are for what
+   It prints the new file (and removes `note.txt`); the words start on line 3. Do not tidy them: the quotes must match. Notes are for what
    we learn about the client. The operator's instructions about the map itself (a name, a correction to your
    wording) are not notes: just follow them. A file elsewhere on the computer: ask the operator to copy it into
    `material/`; do not read outside the folder.
@@ -51,9 +50,11 @@ Before the first change, read `<mapkit>/packs/<pack>/guide.md`: what the map may
 
 ## Changing the map
 
-Do not edit `map.yaml` by hand; send changes to `edit` as a YAML list:
+Do not edit `map.yaml` by hand. Write the changes, a YAML list, to `.mapkit/changes.yaml`, then run
+`<mapkit>/mapkit.py edit . --dry-run .mapkit/changes.yaml` to check them, and the same without `--dry-run` to
+save them. Keep commands this plain (no pipes, no `&&`, no `<<`): in the dashboard's chat, anything fancier is
+refused, as no one is there to approve it.
 
-    <mapkit>/mapkit.py edit . [--dry-run] <<'EOF'
     - {set: quote, type: activity, title: Make the quote, performedBy: designer, evidence: ['stated | ...']}
     - {set: owen, description: Designs only, since November., add_evidence: ['stated | notes/....md:L3 | "..."']}
     - {set: survey, performedBy: null}          # null removes a field or a relation
@@ -93,6 +94,23 @@ fill them from the material if you can, and turn one into a question only if the
 `stated` is what a source says; `inferred` is your conclusion. Never record a guess as `stated`. Quote exact
 words; for words on several lines, cite the range, or quote pieces as `"first part" "second part"`. Numbers come
 from a script under `analysis/`, cited as `analysis/<output>:Ln`. Web facts cite the page's URL.
+
+## What ifs
+
+When the map shows a problem worth money or time, offer the operator a what-if: one question in the owner's
+terms ("what if the calculator's hours matched the hours jobs take?") answered with one figure. Agree the
+question with the operator before writing it. Then write `analysis/what_if_<name>.py`, which reads the
+material itself and prints `analysis/what-if-<name>.md`:
+
+- line 1, `# What if ...?`; then a paragraph starting with the answer in bold: one figure, over a stated
+  period, and a range that says what it depends on;
+- **How it is worked out:** numbered steps, every input cited as `file:Ln` or a file and column, found by the
+  script, not typed in;
+- **What it assumes**, **What would change it**, **What it does not say**.
+
+Prefer a change the client could make (a setting, a price, a rule) over an ideal they cannot know in advance.
+A guess about how customers would behave goes under "What it assumes", never into the figure. The dashboard
+lists each page with its answer. `<mapkit>/examples/fernhill/analysis/what_if_labour.py` is a worked example.
 
 ## Personal details
 

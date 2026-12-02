@@ -1,12 +1,15 @@
 """The dashboard: a list of client folders, one page each, and their maps. Listens on 127.0.0.1 only."""
 
 import html
+import json
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import yaml
 
+import chat
 import mapkit
 
 STAGES = ["prospect", "consultation booked", "consulted", "proposal sent", "client", "not now"]
@@ -62,14 +65,19 @@ def client(folder):
             f"<li><b>{e(m['title'])}:</b> {e(m.get('value') or '?')}"
             f"{' <span class=dim>(target ' + e(m['target']) + ')</span>' if m.get('target') else ''}</li>"
             for m in data["numbers"])
-        found = (f"<p><a class=btn href='{base}/map'>Open the map</a></p>"
+        found = (f"<p><a class=btn href='{base}/chat'>Chat and map</a> <a class=btn href='{base}/map'>Open the map</a></p>"
                  f"<h2>Numbers</h2><ul>{measures or '<li class=dim>none yet</li>'}</ul>"
                  f"<h2>Ask the client</h2><ul>{''.join(f'<li>{e(q[1])}</li>' for q in data['questions']) or '<li class=dim>nothing yet</li>'}</ul>"
                  f"<h2>Gaps in the map</h2><ul>{''.join(f'<li>{e(g[1])}</li>' for g in data['gaps']) or '<li class=dim>none</li>'}</ul>")
     else:
-        found = (f"<p class=dim>No map yet. Open Claude Code in <code>{e(str(folder))}</code> and give it anything: "
-                 f"a file you put in <code>material/</code>, notes you paste, or what you were told. It proposes each "
-                 f"change with its quote and saves when you agree.</p>")
+        found = (f"<p><a class=btn href='{base}/chat'>Start mapping</a></p>"
+                 f"<p class=dim>No map yet. Put their files in <code>{e(str(folder / 'material'))}</code>, then give the "
+                 f"chat anything: a file, notes you paste, what you were told. It proposes each change with its quote "
+                 f"and saves when you agree. (Or open Claude Code in the folder: it works the same.)</p>")
+    ifs = mapkit.what_ifs(folder)
+    if ifs:
+        found += "<h2>What if</h2><ul>" + "".join(
+            f"<li><a href='{base}/file/{quote(w['path'])}'>{e(w['question'])}</a><br>{e(w['answer'])}</li>" for w in ifs) + "</ul>"
     if data["problems"]:
         found += f"<h2>Map problems</h2><ul>{''.join(f'<li>{e(x)}</li>' for x in data['problems'])}</ul>"
     files = "".join(
@@ -106,6 +114,45 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def events(self, folder):
+        """Server-sent events: 'map' with the folder's stamp whenever it changes; a comment now and then otherwise."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        last, quiet = None, 0
+        try:
+            while True:
+                now = mapkit.stamp(folder)
+                if now != last or quiet >= 15:
+                    self.wfile.write(f"event: map\ndata: {now}\n\n".encode() if now != last else b": still here\n\n")
+                    self.wfile.flush()
+                    last, quiet = now, 0
+                time.sleep(1)
+                quiet += 1
+        except (BrokenPipeError, ConnectionResetError):
+            return
+
+    def chat(self, name, action, length):
+        """The chat's actions. They start programs on this computer, so they need a header no other site can send."""
+        folder = self.folder(name)
+        if self.headers.get("X-Mapkit") != "1" or not folder:
+            return self.send("refused", 403, "text/plain")
+        try:
+            body = json.loads(self.rfile.read(length) or b"{}")
+            talk = chat.chat_for(folder)
+            if action == "send":
+                talk.send(str(body.get("message", "")), str(body.get("model", "haiku")))
+            elif action == "stop":
+                talk.stop()
+            elif action == "new":
+                talk.restart()
+            else:
+                return self.send("not found", 404, "text/plain")
+        except (ValueError, json.JSONDecodeError) as error:
+            return self.send(str(error), 400, "text/plain")
+        self.send("ok", kind="text/plain")
+
     def go(self, to):
         self.send_response(303)
         self.send_header("Location", to)
@@ -127,7 +174,23 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 2:
                 return self.send(client(folder))
             if parts[2:] == ["map"]:
-                return self.send(mapkit.render(mapkit.build(folder)))
+                base = f"/c/{quote(folder.name)}"
+                live = {"json": f"{base}/map.json", "events": f"{base}/events", "stamp": mapkit.stamp(folder)}
+                return self.send(mapkit.render({**mapkit.build(folder), "live": live}))
+            if parts[2:] == ["chat"]:
+                base = f"/c/{quote(folder.name)}"
+                name = str(info_of(folder).get("name") or folder.name)
+                return self.send(chat.PAGE.replace("__TITLE__", e(name)).replace("__MAP__", f"{base}/map")
+                                 .replace("__BACK__", base).replace("__BASE__", json.dumps(f"{base}/chat")))
+            if parts[2:] == ["chat", "log"]:
+                after = parse_qs(urlsplit(self.path).query).get("after", ["0"])[0]
+                talk = chat.chat_for(folder)
+                entries, total = talk.since(int(after) if after.isdigit() else 0)
+                return self.send(json.dumps({"entries": entries, "total": total, "busy": talk.busy}), kind="application/json")
+            if parts[2:] == ["map.json"]:
+                return self.send(json.dumps(mapkit.build(folder)), kind="application/json")
+            if parts[2:] == ["events"]:
+                return self.events(folder)
             if parts[2] == "file":
                 path = folder.joinpath(*parts[3:]).resolve()
                 if path.is_relative_to(folder) and path.is_file():
@@ -140,6 +203,9 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         if length > 1_000_000:
             return self.send("too large", 413, "text/plain")
+        parts = [unquote(p) for p in urlsplit(self.path).path.split("/") if p]
+        if len(parts) == 4 and parts[0] == "c" and parts[2] == "chat":
+            return self.chat(parts[1], parts[3], length)
         form = {k: v[0] for k, v in parse_qs(self.rfile.read(length).decode(), keep_blank_values=True).items()}
         parts = [unquote(p) for p in urlsplit(self.path).path.split("/") if p]
         if parts == ["new"]:
