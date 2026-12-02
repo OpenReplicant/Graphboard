@@ -1,0 +1,39 @@
+# The business pack: what a map of a business may contain. Each type names its class in ontology/vocabulary.yaml;
+# the four fields the vocabulary has no term for are in ontology/extensions.yaml.
+title: Business
+vocabulary: ontology/vocabulary.yaml
+types:
+  organisation: {term: "org:Organization", color: "#64748b"}
+  unit:         {term: "org:OrganizationalUnit", color: "#64748b"}
+  role:         {term: "org:Role", color: "#0ea5a4"}
+  person:       {term: "foaf:Person", color: "#0ea5a4"}
+  resource:     {term: "vf:EconomicResource", color: "#8b5cf6"}
+  process:      {term: "bpmn:Process", color: "#4f5bd5"}
+  activity:     {term: "bpmn:Activity", color: "#4f5bd5"}
+  event:        {term: "ocel:Event", color: "#94a3b8"}
+  decision:     {term: "dmn:Decision", color: "#f59e0b"}
+  document:     {term: "foaf:Document", color: "#3b82f6"}
+  measure:      {term: "schema:StatisticalVariable", color: "#ef6c3b"}
+  goal:         {term: "bmm:Goal", color: "#22a55b"}
+  policy:       {term: "bmm:BusinessPolicy", color: "#a16207"}
+# Each relation, as read from the item that has it and from the item it points to.
+relations:
+  unitOf:       [Part of, Units]
+  memberOf:     [Member of, Members]
+  holds:        [Holds, Held by]
+  roleIn:       [In, Roles]
+  partOf:       [Part of, Contains]
+  flowsTo:      [Then, After]
+  performedBy:  [Done by, Does]
+  uses:         [Uses, Used in]
+  produces:     [Writes, Written in]
+  makes:        [Makes, Made in]
+  ownedBy:      [Owned by, Owns]
+  occurrenceOf: [Occurrence of, Occurrences]
+  concerns:     [Concerns, Concerned in]
+  measures:     [Measures, Measured by]
+  serves:       [Serves, Served by]
+  goalOf:       [Goal of, Goals]
+  fills:        [Would fill, Options]
+  governs:      [Limits, Limited by]
+  providedBy:   [Supplied by, Supplies]

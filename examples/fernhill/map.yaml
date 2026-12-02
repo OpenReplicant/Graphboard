@@ -1,0 +1,407 @@
+# Fernhill Kitchens (made up). Terms: packs/business/ontology/vocabulary.yaml.
+domain: fernhill
+items:
+  organisation:
+    fernhill:
+      title: Fernhill Kitchens
+      description: Fernhill Kitchens, an 11-person kitchen design, build and fit firm. A made-up example.
+      evidence:
+      - stated | material/overview.md:L6 | "founded in 2009 by Sian Hollis, a joiner, and we have grown to 11 people"
+      - stated | material/overview.md:L30 | "Turnover about £400,000; about 30 kitchens fitted."
+      - stated | material/interview.md:L8 | "We're busier than we've ever been and the bank balance doesn't"
+  unit:
+    directors:
+      title: Directors
+      description: Sian Hollis (managing director) and Mark Hollis (workshop and fitting). They decide on changes.
+      unitOf: fernhill
+      evidence:
+      - stated | material/overview.md:L21 | "Sian Hollis (managing director), Mark Hollis (workshop and fitting)"
+      - stated | material/interview.md:L33 | "Me, with Mark for anything in the workshop or fitting. Dee runs the
+        office and she should have a say on"
+    office:
+      title: Office
+      description: Dee Grant (office manager), and a bookkeeper two days a month. Diary, orders, invoices.
+      unitOf: fernhill
+      evidence:
+      - 'stated | material/overview.md:L22 | "Dee Grant (office manager: diary, orders, invoices); a bookkeeper
+        two days a month, not on staff"'
+    design-sales:
+      title: Design and sales
+      description: Owen and Priya. Survey, design, quote and follow-up; there is no separate surveyor.
+      unitOf: fernhill
+      evidence:
+      - 'stated | material/overview.md:L23 | "Owen and Priya: survey, design, quote, follow-up"'
+      - stated | material/overview.md:L26 | "surveys are done by the designers"
+    workshop:
+      title: Workshop
+      description: Two people making doors and frames and assembling cabinets. Not to be changed (the operator).
+      unitOf: fernhill
+      evidence:
+      - stated | material/overview.md:L24 | "doors, frames, assembly, finishing"
+      - stated | material/interview.md:L26 | "The workshop. We make our own doors and that's why people come to
+        us."
+    fitting:
+      title: Fitting
+      description: Two fitting pairs, on their own Android phones.
+      unitOf: fernhill
+      evidence:
+      - stated | material/overview.md:L25 | "two fitting pairs"
+      - stated | material/tools.md:L16 | "fitters use their own Android phones"
+  role:
+    director:
+      title: Managing director
+      roleIn: directors
+      evidence:
+      - stated | material/overview.md:L21 | "Sian Hollis (managing director)"
+    office-manager:
+      title: Office manager
+      roleIn: office
+      evidence:
+      - 'stated | material/overview.md:L22 | "Dee Grant (office manager: diary, orders, invoices)"'
+    designer:
+      title: Designer
+      roleIn: design-sales
+      evidence:
+      - 'stated | material/overview.md:L23 | "Owen and Priya: survey, design, quote, follow-up"'
+    workshop-lead:
+      title: Workshop lead
+      roleIn: directors
+      evidence:
+      - stated | material/overview.md:L21 | "Mark Hollis (workshop and fitting)"
+    fitter:
+      title: Fitting pair
+      roleIn: fitting
+      evidence:
+      - stated | material/overview.md:L25 | "two fitting pairs"
+  resource:
+    sketchup:
+      title: SketchUp
+      kind: system
+      description: SketchUp Pro, two seats; drawings by hand, no cutting lists.
+      evidence:
+      - stated | material/tools.md:L10 | "| Design | SketchUp Pro (2 seats) | designers | drawings by hand; no cutting
+        lists |"
+    xero:
+      title: Xero
+      kind: system
+      description: Xero (Standard). Deposits, final invoices, supplier bills coded to jobs since January 2025.
+      evidence:
+      - stated | material/tools.md:L12 | "| Accounts | Xero (Standard) | Dee, bookkeeper | deposits and final invoices;
+        supplier bills |"
+      - stated | material/jobs.md:L18 | "supplier bills coded to the job in Xero (the bookkeeper has done this since
+        January 2025)"
+    quote-calculator:
+      title: Quote calculator
+      kind: system
+      description: 'Quote calculator v7.xlsx: a job''s four inputs in, cost and price out. Its costs are below actual
+        on all 50 completed jobs (median -13.8%); realised markup 16.3% on cost against the intended 35%.'
+      evidence:
+      - stated | material/quote-calculator.md:L27 | "The constants were last changed in March 2023. Nobody compares
+        a job's quote with what it cost afterwards; the"
+      - stated | material/interview.md:L14 | "Lindale put their"
+      - "stated | analysis/baseline.txt:L15 | \"jobs_cost_underestimated\t50/50\""
+      - "stated | analysis/baseline.txt:L12 | \"markup_on_cost_median\t0.163\""
+    whiteboard:
+      title: Whiteboard and WhatsApp
+      kind: equipment
+      description: The workshop whiteboard (and photos of it, and one WhatsApp group per fitting pair). Fills job-scheduling.
+      evidence:
+      - stated | material/tools.md:L13 | "| Workshop and fitting plan | a whiteboard in the workshop, and photos
+        of it | Mark, fitters, Dee | |"
+    job-sheet:
+      title: Job sheet
+      kind: system
+      evidence:
+      - stated | material/process.md:L6 | "(`jobs.xlsx`, one row a job)"
+    job-scheduling:
+      title: Job scheduling (the need)
+      kind: need
+      description: 'The role: who fits which job, where and when, with the quartz templating visit, readable by
+        the fitters on their own Android phones. Played today by the workshop whiteboard and WhatsApp.'
+      evidence:
+      - stated | material/tools.md:L13 | "a whiteboard in the workshop, and photos of it"
+      - stated | material/interview.md:L27 | "Whatever we do has to work on their"
+    fergus:
+      title: Fergus
+      kind: system
+      status: candidate
+      fills: job-scheduling
+      description: Fergus, UK job management for trades (SaaS). Per user, from £45 a month on Pro.
+      evidence:
+      - stated | https://fergus.com/uk/ | "Month-to-month per user, priced, so you add or remove users as the crew
+        changes."
+      - stated | https://fergus.com/uk/pricing/ | "Timesheet Users" "From £12 per month"
+      - stated | https://fergus.com/uk/ | "The Fergus mobile app works seamlessly across Apple iOS and Android."
+      - stated | https://fergus.com/uk/ | "Fergus talks to Xero and QuickBooks, syncing contacts, invoices and payments
+        automatically"
+      - stated | https://fergus.com/uk/ | "See what your team has on and easily assign jobs with the customisable
+        calendar."
+    tradify:
+      title: Tradify
+      kind: system
+      status: candidate
+      fills: job-scheduling
+      description: Tradify, job management for trades (SaaS). Per user, Pro £37 a month on the Xero App Store listing.
+      evidence:
+      - stated | https://www.tradifyhq.com/pd/job_management_software_uk_v2 | "Tradify costs per user, per month."
+      - stated | https://apps.xero.com/uk/app/tradify | "GBP 37.00 /month (billed monthly)"
+      - stated | https://www.tradifyhq.com/pd/job_management_software_uk_v2 | "Yes! You can use Tradify on desktop,
+        Android, and iOS devices."
+      - stated | https://apps.xero.com/uk/app/tradify | "Automatically update your invoices, payments and credit
+        notes between Xero and Tradify with 2-way sync."
+      - stated | https://www.tradifyhq.com/pd/job_management_software_uk_v2 | "Our scheduling feature allows you
+        to plan ahead with three different web views"
+    servicem8:
+      title: ServiceM8
+      kind: system
+      status: candidate
+      fills: job-scheduling
+      description: ServiceM8, job management (SaaS). A flat monthly fee by job volume with unlimited users; built
+        for iOS first.
+      evidence:
+      - stated | https://www.servicem8.com/uk/ | "Unlimited Users"
+      - stated | https://www.servicem8.com/uk/ | "Optimised for Apple, Now Available for Android"
+      - stated | https://www.servicem8.com/uk/xero-integration | "Payments received on the job automatically sync
+        to Xero, and payments received in Xero sync back to ServiceM8."
+      - stated | https://www.servicem8.com/uk/xero-integration | "Raise invoices in Xero from your iPhone, iPad
+        or Online in two taps, ready to be reconciled."
+      - stated | https://www.servicem8.com/uk/xero-integration | "Schedule jobs on the go. Changes automatically
+        notify staff."
+    shared-calendar:
+      title: Shared Google calendars
+      kind: system
+      status: candidate
+      fills: job-scheduling
+      description: A Google Calendar per fitting pair in the Google Workspace the firm already pays for, with the
+        quartz template visit as its own event; the cheapest change, no Xero link.
+      evidence:
+      - stated | material/tools.md:L7 | "| Email, calendar, files | Google Workspace (Business Starter, 5 accounts)
+        | office, designers, directors | survey bookings in a shared calendar |"
+  document:
+    job-spec:
+      title: Job specification
+      description: A job as the calculator takes it (cabinets, range, worktop material, worktop metres) and its
+        cost and price.
+      evidence:
+      - 'stated | material/quote-calculator.md:L5 | "The designer types four things: the number of cabinets, the
+        range (Standard or Premium), the worktop material"'
+    room-survey:
+      title: Room survey
+      description: A room's measurements, sketch and photos, as the designer brings them back.
+      evidence:
+      - stated | material/process.md:L7 | "measures with a tape and a laser, sketches the room on paper, takes photos"
+    fitting-schedule:
+      title: Fitting schedule
+      description: 'For each job: the fitting pair, the address, the days, the quartz template date and the parts
+        due. Inferred from the process and the interview; to confirm with Mark.'
+      evidence:
+      - inferred | material/process.md:L21 | "Their week is on the whiteboard and in a WhatsApp group."
+  process:
+    kitchen-job:
+      title: A kitchen job, enquiry to final invoice
+      ownedBy: director
+      serves: margin-35
+      evidence:
+      - stated | material/process.md:L1 | "# How a job runs"
+  activity:
+    enquiry:
+      title: Enquiry
+      kind: startEvent
+      partOf: kitchen-job
+      performedBy: office-manager
+      uses:
+      - job-sheet
+      flowsTo: survey
+      evidence:
+      - stated | material/process.md:L5 | "**Enquiry.** Comes in by the website form"
+    survey:
+      title: Survey
+      kind: manualTask
+      partOf: kitchen-job
+      performedBy: designer
+      produces:
+      - room-survey
+      flowsTo: design
+      description: A designer measures the room with a tape and a laser and sketches it on paper.
+      evidence:
+      - stated | material/process.md:L7 | "Owen or Priya visits, measures with a tape and a laser, sketches the
+        room on paper, takes photos"
+      - stated | material/interview.md:L40 | "Owen and Priya measure with a tape and a laser and a pencil, and every
+        so often a"
+      - "stated | analysis/baseline.txt:L17 | \"jobs_with_remakes\t6/50\""
+    design:
+      title: Design
+      kind: userTask
+      partOf: kitchen-job
+      performedBy: designer
+      uses:
+      - sketchup
+      - room-survey
+      produces:
+      - job-spec
+      flowsTo: quote
+      description: The designer draws the kitchen in SketchUp from the survey; two or three rounds with the customer.
+      evidence:
+      - stated | material/process.md:L9 | "Back in the office the designer draws the kitchen in SketchUp. Two or
+        three rounds with the"
+    quote:
+      title: Quote
+      kind: userTask
+      partOf: kitchen-job
+      performedBy: designer
+      uses:
+      - quote-calculator
+      - job-spec
+      flowsTo: follow-up
+      description: The designer types the job's four inputs into the quote calculator, writes the quote in Word
+        and emails it. Median 9 days from survey to quote; 17% inside the handbook's 5 days; the win rate falls
+        from 0.80 (0-5 days) to 0.00 (15 days or more).
+      evidence:
+      - stated | material/process.md:L11 | "The designer counts cabinets and worktop metres off the drawing and
+        types them into the quote"
+      - 'stated | material/process.md:L13 | "Aim: quote within 5 working days of the survey."'
+      - "stated | analysis/baseline.txt:L4 | \"quote_days_median\t9\""
+      - "stated | analysis/baseline.txt:L9 | \"win_rate_quote_15_plus_days\t0.00\tn=16\""
+      - stated | material/interview.md:L16 | "And I'm sure we lose jobs because we're slow to quote."
+    follow-up:
+      title: Follow-up
+      kind: task
+      partOf: kitchen-job
+      performedBy: designer
+      flowsTo: deposit
+      evidence:
+      - stated | material/process.md:L14 | "**Follow-up.** The designer chases after a week."
+    deposit:
+      title: Deposit
+      kind: userTask
+      partOf: kitchen-job
+      performedBy: office-manager
+      uses:
+      - xero
+      - whiteboard
+      produces:
+      - fitting-schedule
+      flowsTo: orders
+      evidence:
+      - stated | material/process.md:L16 | "**Deposit.** 40% on acceptance, invoiced by Dee in Xero."
+    orders:
+      title: Orders
+      kind: sendTask
+      partOf: kitchen-job
+      performedBy: office-manager
+      uses:
+      - job-spec
+      flowsTo: make
+      description: Dee orders carcasses, hardware and worktops by email, retyped from the quote; quartz is booked
+        after fitting.
+      evidence:
+      - stated | material/process.md:L19 | "Order details are retyped from the quote."
+    make:
+      title: Make doors and frames
+      kind: manualTask
+      partOf: kitchen-job
+      performedBy: workshop-lead
+      uses:
+      - whiteboard
+      flowsTo: fit
+      description: Two people making doors and frames and assembling cabinets. Not to be changed (the operator).
+      evidence:
+      - stated | material/overview.md:L24 | "doors, frames, assembly, finishing"
+      - stated | material/interview.md:L26 | "The workshop. We make our own doors and that's why people come to
+        us."
+    fit:
+      title: Fit
+      kind: manualTask
+      partOf: kitchen-job
+      performedBy: fitter
+      uses:
+      - whiteboard
+      - fitting-schedule
+      flowsTo: sign-off
+      description: A fitting pair fits the kitchen in the week the whiteboard gives it; quartz is templated, then
+        fitted about ten days later. 48% of completed jobs started later than first planned (median slip 5.5 days
+        when they did).
+      evidence:
+      - stated | material/process.md:L21 | "Their week is on the whiteboard and in a WhatsApp group."
+      - stated | material/interview.md:L38 | "Twice this year two pairs turned up at the same house and one job
+        had"
+      - "stated | analysis/baseline.txt:L19 | \"fit_slipped_share\t0.48\""
+    sign-off:
+      title: Snagging and sign-off
+      kind: manualTask
+      partOf: kitchen-job
+      performedBy: fitter
+      flowsTo: final-invoice
+      evidence:
+      - stated | material/process.md:L23 | "**Snagging and sign-off.** The lead fitter walks the customer round"
+    final-invoice:
+      title: Final invoice
+      kind: userTask
+      partOf: kitchen-job
+      performedBy: office-manager
+      uses:
+      - xero
+      description: Dee raises the 60% balance in Xero once told the job is signed off; median 12.5 days after the
+        fit ends.
+      evidence:
+      - stated | material/process.md:L24 | "60% balance, raised by Dee in Xero when the lead fitter tells her the
+        job is signed off."
+      - "stated | analysis/baseline.txt:L21 | \"invoice_days_median\t12.5\""
+  measure:
+    margin-shortfall:
+      title: Margin lost to under-costing
+      measures: quote
+      value: £83,576 over 50 jobs (about £53,000 a year)
+      unit: GBP
+      better: lower
+      evidence:
+      - stated | analysis/baseline.txt:L16 | "margin_shortfall_gbp 83576"
+    markup:
+      title: Markup on cost, realised
+      measures: quote
+      value: 16.3%
+      target: 35%
+      unit: share
+      better: higher
+      evidence:
+      - stated | analysis/baseline.txt:L12 | "markup_on_cost_median 0.163"
+    quote-days:
+      title: Days from survey to quote (median)
+      measures: quote
+      value: '9'
+      target: 5 or fewer
+      unit: days
+      better: lower
+      evidence:
+      - stated | analysis/baseline.txt:L4 | "quote_days_median 9"
+    fit-slips:
+      title: Fitting starts later than planned
+      measures: fit
+      value: 48%
+      unit: share
+      better: lower
+      evidence:
+      - stated | analysis/baseline.txt:L19 | "fit_slipped_share 0.48"
+    invoice-days:
+      title: Sign-off to final invoice (median)
+      measures: final-invoice
+      value: '12.5'
+      unit: days
+      better: lower
+      evidence:
+      - stated | analysis/baseline.txt:L21 | "invoice_days_median 12.5"
+    remakes:
+      title: Jobs with remade cabinets
+      measures: survey
+      value: 6 of 50
+      unit: count
+      better: lower
+      evidence:
+      - stated | analysis/baseline.txt:L17 | "jobs_with_remakes 6/50"
+  goal:
+    margin-35:
+      title: Actually earn the 35% margin
+      goalOf: fernhill
+      target: 35% on cost
+      evidence:
+      - stated | material/interview.md:L28 | "35% on cost is the number the bank and I agreed"

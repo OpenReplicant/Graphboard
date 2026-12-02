@@ -1,0 +1,6 @@
+# What mapkit needs and the recovered vocabulary (vocabulary.yaml) has no term for. Kept few and marked biz:.
+terms:
+- {iri: "biz:evidence", field: evidence, comment: "On any item: trust (stated or inferred) | source file:Lnn or URL | the quote."}
+- {iri: "biz:status", field: status, comment: "candidate marks an option that is not in use."}
+- {iri: "biz:fills", field: fills, comment: "A candidate resource would fill that need (a resource of kind need)."}
+- {iri: "biz:value", field: value, comment: "On a measure: what it is now. target says what it should be (schema.org's StatisticalVariable has neither)."}

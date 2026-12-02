@@ -1,0 +1,44 @@
+# Mapping a business
+
+What we map is how the business works: who does what, with what, how they choose, and why and how well. The
+useful findings are in the links between these: a step nobody owns, a goal nothing measures, one person on every
+step, something typed twice.
+
+## Types and relations
+
+Classes are in `ontology/vocabulary.yaml`; the four fields it lacks are in `ontology/extensions.yaml`.
+
+| Type | Means | Relations and fields |
+| --- | --- | --- |
+| organisation | the business, or one it deals with (a supplier, a partner) | `description` |
+| unit | a team or department | `unitOf` |
+| role | a job, not a person | `roleIn` |
+| person | someone, only as far as the work needs | `holds` (role), `memberOf` (unit) |
+| resource | a tool, system, equipment, material, money, information, or a need | `kind`: system, equipment, material, money, information, need; `providedBy` (an organisation) |
+| process | a way of getting something done, end to end | `ownedBy`, `serves` (goal) |
+| activity | a step | `partOf`, `flowsTo`, `performedBy`, `uses`, `produces`, `makes` (a decision); `kind`: startEvent, task, userTask, manualTask, sendTask, receiveTask, serviceTask, exclusiveGateway, endEvent |
+| document | a form, quote, job sheet, invoice | |
+| decision | a choice made the same way each time | `question`, `logic`, `serves` |
+| measure | a number worth watching | `measures`, `serves`, `value`, `target`, `unit`, `better` |
+| goal | what the owner wants | `goalOf`, `target` |
+| policy | a rule or limit they keep: what must not change, what they won't do | `governs` (what it limits) |
+| event | something that happened, from their records | `occurrenceOf` (an activity), `concerns` |
+
+A possible new tool is a resource with `status: candidate` and `fills:` a resource of kind `need`.
+
+## What to look for
+
+- **The work, in order:** from first contact to getting paid. Each step: who does it, what they use, what they
+  write down. Hand-overs between people are where work waits.
+- **Typed twice, or kept in someone's head:** the same facts in two tools, or a step only one person can do.
+- **Choices:** how a price, a date or a priority is decided, and by whom.
+- **Numbers:** time between steps, money lost, rework. Work them out with a script from their exports; do not
+  estimate them in the map. A measure's `value` and `target` are bare numbers, and `unit` says what of: `GBP`,
+  `% of fitted jobs`, `working days`. A figure someone only guessed goes in the description, with their quote.
+- **What they want:** the owner's goals in their words (goals), and what must not change (policies). A policy
+  limits any fix you might suggest, so link it to what it `governs`.
+
+## The map's views
+
+"Process" draws activities in order, one lane for the role in a step's first `performedBy`. "Tools and data"
+draws what each step `uses` and `produces`, and what `measures` it.

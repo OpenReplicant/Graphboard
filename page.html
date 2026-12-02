@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__ · map</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#171a21;--dim:#6a7080;--line:#e3e5ea;--acc:#4f5bd5}
+@media(prefers-color-scheme:dark){:root{--bg:#111318;--card:#1b1e26;--ink:#e9eaee;--dim:#99a0b0;--line:#2c303b;--acc:#8b95ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;height:100vh;display:grid;grid-template-rows:auto auto minmax(0,1fr)}
+header{display:flex;gap:16px;align-items:center;padding:12px 20px;flex-wrap:wrap}h1{margin:0;font-size:19px}.dim{color:var(--dim)}
+nav button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);padding:6px 14px;cursor:pointer}
+nav button:first-child{border-radius:8px 0 0 8px}nav button:last-child{border-radius:0 8px 8px 0}nav button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+#numbers{display:flex;gap:10px;overflow-x:auto;padding:0 20px 12px}
+.num{flex:0 0 auto;min-width:170px;max-width:260px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.num b{display:block;font-size:17px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 350px;grid-template-rows:minmax(0,1fr);min-height:0;border-top:1px solid var(--line)}
+#graph{min-height:0;overflow:hidden}
+aside{overflow:auto;background:var(--card);border-left:1px solid var(--line);padding:16px}
+@media(max-width:850px){body{height:auto}main{grid-template-columns:1fr}#graph{height:70vh}}
+h2{font-size:15px;margin:16px 0 6px}aside h2:first-child{margin-top:0}
+blockquote{margin:8px 0;padding:6px 10px;border-left:3px solid var(--line)}cite{display:block;font-size:12px;color:var(--dim);font-style:normal;overflow-wrap:anywhere}
+.found{color:#2f9e5b}.missing{color:#e5484d;font-weight:600}
+.link{background:none;border:0;padding:0;color:var(--acc);font:inherit;cursor:pointer;text-align:left}
+ul{padding-left:18px;margin:0}li{margin:4px 0}
+</style>
+<header><h1 id="title"></h1><nav id="views"></nav><button class="link" id="fit">Fit to screen</button><span class="dim" id="sum"></span></header>
+<div id="numbers"></div>
+<main><div id="graph"></div><aside id="side"></aside></main>
+<script id="data" type="application/json">__DATA__</script>
+<script>/*__LIBRARY__*/</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const I = Object.fromEntries(D.items.map(i => [i.id, i]));
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const dark = matchMedia('(prefers-color-scheme:dark)').matches;
+const ink = dark ? '#e9eaee' : '#171a21', dim = dark ? '#99a0b0' : '#6a7080', card = dark ? '#1b1e26' : '#ffffff';
+const COLOR = Object.fromEntries(Object.entries(D.style.types).map(([t, s]) => [t, s.color]));
+const rel = (i, r) => (i.rel[r] || []).filter(t => I[t]);
+const edges = [];
+for (const i of D.items) for (const [r, ts] of Object.entries(i.rel)) for (const t of ts) if (I[t]) edges.push({id: `${i.id}|${r}|${t}`, source: i.id, target: t, data: {rel: r}});
+const wrap = (s, n) => { const out = ['']; for (const w of s.split(' ')) { if ((out.at(-1) + ' ' + w).trim().length > n && out.at(-1)) out.push(w); else out[out.length - 1] = (out.at(-1) + ' ' + w).trim(); } return out.slice(0, 3).join('\n'); };
+
+/*__VIEWS__*/
+let graph, view = PACK.views[0], drawn;
+async function draw() {
+  graph?.destroy();
+  drawn = view.build();
+  graph = new G6.Graph({container: 'graph', autoResize: true, padding: 24, animation: false,
+    data: {nodes: drawn.nodes, edges: drawn.edges},
+    edge: {type: drawn.edge, style: {stroke: dim, strokeOpacity: .65, lineWidth: 1.6, endArrow: true, endArrowSize: 7},
+      state: {on: {stroke: '#6d78f0', strokeOpacity: 1, lineWidth: 2.6, labelText: d => d.data.rel, labelFill: ink, labelBackground: true, labelBackgroundFill: card, labelFontSize: 11}, off: {strokeOpacity: .1}}},
+    node: {state: {on: {lineWidth: 4, stroke: '#6d78f0'}, near: {lineWidth: 2.5}, off: {opacity: .28, labelOpacity: .35}}},
+    behaviors: ['drag-canvas', 'zoom-canvas']});
+  graph.on('node:click', e => { if (!e.target.id.startsWith('lane:')) show(e.target.id); });
+  graph.on('canvas:click', () => { mark(null); overview(); });
+  await graph.render();
+  await fit();
+}
+// Show all of it, but never blown up past its own size.
+async function fit() { await graph.fitView(); if (graph.getZoom() > 1.1) { await graph.zoomTo(1.1); await graph.fitCenter(); } }
+function mark(id) {
+  const touching = edges.filter(e => e.source === id || e.target === id);   // all relations, drawn or not
+  const near = new Set(touching.flatMap(e => [e.source, e.target]));
+  const states = {};
+  const shown = new Set(drawn.nodes.map(n => n.id));
+  const any = id && (shown.has(id) || [...near].some(n => shown.has(n)));
+  for (const n of drawn.nodes) states[n.id] = !any || n.id.startsWith('lane:') ? [] : n.id === id ? ['on'] : near.has(n.id) ? ['near'] : ['off'];
+  for (const e of drawn.edges) states[e.id] = !any ? [] : e.source === id || e.target === id ? ['on'] : ['off'];
+  graph.setElementState(states);
+}
+
+const ref = id => { const b = el('button', I[id]?.title || id, 'link'); b.onclick = () => show(id); return b; };
+const SAYS = D.style.relations;
+function show(id) {
+  const i = I[id]; if (!i) return;
+  const side = $('side'); side.replaceChildren(el('h2', i.title), el('div', `${i.type}${i.fields.kind ? ' · ' + i.fields.kind : ''} · ${i.term}${PACK.tag?.(i) || ''}`, 'dim'));
+  if (i.fields.description) side.append(el('p', i.fields.description));
+  for (const [k, label] of Object.entries(PACK.fields || {})) if (i.fields[k]) side.append(el('div', `${label}: ${i.fields[k]}`));
+  const groups = {};
+  for (const e of edges) { if (e.source === id) (groups[SAYS[e.data.rel]?.[0] || e.data.rel] ||= []).push(e.target); if (e.target === id) (groups[SAYS[e.data.rel]?.[1] || e.data.rel + ' of'] ||= []).push(e.source); }
+  for (const [label, list] of Object.entries(groups)) { const d = el('div', label + ': '); list.forEach((x, n) => d.append(n ? ', ' : '', ref(x))); side.append(d); }
+  side.append(el('h2', 'Sources'));
+  if (!i.evidence.length) side.append(el('div', 'Nothing cited.', 'missing'));
+  for (const e of i.evidence) { const q = el('blockquote', e.quote), c = el('cite', `${e.trust} · ${e.source} · `); c.append(el('span', {found: '✓ found in file', missing: '✗ not found', unchecked: 'not checked'}[e.status], e.status)); q.append(c); side.append(q); }
+  const back = el('button', '← Overview', 'link'); back.onclick = () => { mark(null); overview(); }; side.append(back);
+  mark(id);
+}
+function list(title, rows) { if (!rows.length) return; const u = el('ul'); for (const [id, text] of rows) { const li = el('li'), b = el('button', text, 'link'); b.onclick = () => show(id); li.append(b); u.append(li); } $('side').append(el('h2', title), u); }
+function overview() {
+  $('side').replaceChildren(el('p', 'Click anything for its sources. Drag to move, scroll to zoom.', 'dim'));
+  list('Questions to ask', D.questions);
+  list('Gaps in the map', D.gaps);
+  for (const [title, rows] of PACK.lists?.() || []) list(title, rows);
+}
+const quotes = D.items.flatMap(i => i.evidence), bad = quotes.filter(e => e.status === 'missing').length;
+$('title').textContent = D.title;
+$('sum').textContent = `${quotes.filter(e => e.status === 'found').length} of ${quotes.length} quotes found in their files${bad ? ` · ${bad} NOT FOUND` : ''}`;
+for (const m of D.numbers) { const b = el('button', null, 'num'); b.append(el('b', m.value || '?'), el('span', m.title, 'dim')); b.onclick = () => show(m.id); $('numbers').append(b); }
+for (const v of PACK.views) { const b = el('button', v.label, v === view ? 'on' : null); b.onclick = () => { view = v; for (const x of $('views').children) x.classList.toggle('on', x === b); overview(); draw(); }; $('views').append(b); }
+$('fit').onclick = fit;
+overview(); draw();
+</script>
+</html>

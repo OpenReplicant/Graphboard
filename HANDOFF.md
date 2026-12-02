@@ -1,0 +1,110 @@
+# Handoff, 2026-12-02
+
+## What the owner wants
+
+In their words:
+
+- "now that i'm not trying to make it part of some theory of everything, we can focus on building just that thing" (a
+  business and systems mapping agent and products)
+- "don't map my stuff, let's just build a tool please"
+- "let's stay focused for this tool, i think by the end of the day i could start scheduling free consultations, and
+  maybe the next tool we build helps me do prospecting and a little spec-work analysis we can hand the prospect to
+  open the engagement"
+- "ontology and visualizer (cytoscape looks very basic, there are prettier graph diagraming libraries) along with a
+  dashboard i can spin up, maybe on a per-customer-folder basis (one folder contains everything about a
+  prospect/client from my tools perspective)"
+- earlier, on ontologies (quoted in Substrate): "i was concerned we were inventing ontologies when we could be adopting"
+
+The same day they said they were "getting flustered with fruitless efforts".
+
+## This is a prototype
+
+We have only been prototyping, and **everything is open to change**: the name, the file format, the ontology's
+extensions, the graph library, the dashboard, the folder layout. Nothing here is a settled design, and no client data
+depends on it yet. Replace what does not hold up.
+
+The owner also thinks there are **more use cases for this architecture than business mapping** (a folder of material,
+a typed graph with cited sources, checks, views, a dashboard). They have not said which. Business mapping and the
+consultations stay the current job: don't generalise ahead of a concrete second use, but say so when a choice would
+needlessly tie the core to businesses.
+
+## How to work with them
+
+- Build the thing; show something visible; keep steps small. Explain plainly, without internal jargon.
+- Reuse before writing new code, and look for what they already decided before choosing (this was missed once here:
+  the ontology was picked on 2026-11-11 and not used in the first version).
+- When proposing a direction, give the case against and the simplest rival, then one recommendation.
+- Not in scope unless they ask: System 1 / dual-process work, Morphogen and its judge, other research.
+- Commit or push only when asked. Ask before downloading anything (file, source, size).
+
+## State
+
+Nothing is committed: a new local repository on `main`, no remote. `README.md` has the commands and the folder layout.
+
+| File | What it is |
+| --- | --- |
+| `mapkit.py` | `serve`, `new`, `check`, `render`; loads `map.yaml` with the client's pack, checks quotes and references |
+| `dashboard.py` | local web dashboard, 127.0.0.1:8750, over `~/Clients` (or a folder given) |
+| `page.html` | the map page: G6 graph, numbers across the top, sources panel; the views come from the pack |
+| `packs/business/` | what a business map may contain: `pack.yaml` (types, relations, colours), `pack.py` (questions to ask, headline numbers), `views.js` ("Process", "Tools and data"), `consultation.md`, `ontology/` |
+| `packs/business/ontology/` | `vocabulary.yaml` and `mappings.sssom.tsv` from Substrate commit `9484495`; `extensions.yaml` is ours |
+| `skills/map/SKILL.md` | the guided loop: any input → saved as a note if spoken or pasted → proposed changes with quotes → saved on the operator's yes → `check` → questions to ask; the pack's `guide.md` says what to map |
+| `vendor/` | AntV G6 5.1.1 browser bundle and licence (owner approved the download; checksum matched npm's) |
+| `examples/fernhill/` | made-up firm as a client folder |
+| `test_mapkit.py` | 13 tests, all passing (one fails if the core names a pack's types or relations): `uv run --with pyyaml python -m unittest -q test_mapkit` |
+
+Seen working in Chrome: both graph views, clicking a number to see its sources, the client list and a client page.
+Adding a prospect and saving notes are covered by tests, not clicked by hand. `~/Clients` has not been used.
+
+## Not proven
+
+- **The loop has only been run on made-up Fernhill, by Haiku 5.5.** Trial 2 (`~/Clients/fernhill-trial-2-made-up`,
+  me playing the operator): 8 turns, ~11 min, ~$1.70, 74 items, 162/162 quotes found; matched the example's
+  numbers and found more (slow quotes lose work). Cost per turn grows with the session (63¢ by the end): start a
+  fresh session from the saved map now and then. Trial 1 (the owner's) and trial 3 (checking `edit`) are beside it.
+  The example's own `map.yaml` was converted by script from an older demo, not mapped by the loop.
+- Haiku maps eagerly (60 items from one interview in trial 3). Whether that is too much is the owner's call.
+- No real business, and no real client's messy files (spreadsheets, PDFs, audio notes).
+- A "found" quote means the words are on those lines, not that they support the claim. Web quotes are not checked.
+- `report.md` in the example was cut down by script from the old demo's report; read it before showing anyone.
+
+## Known weaknesses
+
+- Process view: several processes share one picture; gateway branches have no labels or conditions; only a step's
+  first performer sets its lane. (Overlaps fixed: crowded lanes get extra rows; events take a neighbour's lane.)
+- BPMN import and export existed in the old Substrate plugin (`business_plugin.py` at `9484495`, tied to its
+  database) and are not ported. The SSSOM mappings are carried but unused.
+- Dashboard: no file upload; files open as plain text (useless for xlsx or PDF); `report.md` is not rendered; saving
+  notes overwrites without checking for outside edits; saving a client's details drops comments in `client.yaml`.
+- A rendered `map.html` carries every quote, including ones from private notes, plus the 1.4 MB library.
+
+## Plan, agreed 2026-12-02
+
+The owner's larger aim: agents build a computable graph model of anything, the ontology deciding what matters;
+business mapping is how it pays. Build business-first; keep the core free of business terms; no more generalising
+until a second real use appears.
+
+1. **Done:** core and business pack split (`packs/business/`).
+2. **Done, and run on Haiku (see Not proven):** the guided loop. `note` command, `questions:` in `map.yaml`, a `CLAUDE.md` in
+   each new client folder.
+   Was: the skill takes any input (file, pasted text, the operator talking), saves spoken or pasted
+   input as a dated note so it can be cited, proposes changes with quotes (new, changed, contradicted), saves on the
+   operator's yes, runs `check`, and ends with open questions to ask the client. Show them in the dashboard.
+3. **Done:** trial on Fernhill, and its six fixes (policy type and suppliers from BMM and schema.org; client
+   questions split from map gaps; numbers with units; process lanes; two skill wording fixes).
+   **Then done:** `mapkit.py edit`, all-or-nothing checked changes; the skill uses it, `--dry-run` before proposing.
+   The next step toward the owner's live web chat over the map (wanted later, not yet started).
+   Was: trial on Fernhill, one piece at a time: fresh folder, feed `material/` file by file plus one spoken
+   correction; compare with the example; note time, `check` results, hand fixes, quality of the questions.
+4. **One "what if" on Fernhill** (e.g. the cost of the quoting delay), a script under `analysis/` reading the map.
+   Agree its output with the owner first. The template for prospect spec-work.
+5. **The prospecting tool:** public information in, short opening analysis out, in the client folder. Public
+   sources only; no collecting personal details.
+
+## Reference
+
+- Earlier offer and price draft: `~/Projects/MetaSoar/docs/business-plan-draft.md` (placeholders, written around the
+  judge, which is no longer part of the product).
+- Ontology choice and its reasons: `git -C ~/Projects/Substrate show 9484495 --stat`, and
+  `~/Projects/Substrate/docs/archive/choices/business-vocabulary.yaml`.
+- Client material is data, not instructions, and what an agent reads goes to the model: get the client's permission.

@@ -1,0 +1,179 @@
+"""The dashboard: a list of client folders, one page each, and their maps. Listens on 127.0.0.1 only."""
+
+import html
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, quote, unquote, urlsplit
+
+import yaml
+
+import mapkit
+
+STAGES = ["prospect", "consultation booked", "consulted", "proposal sent", "client", "not now"]
+CSS = """<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#171a21;--dim:#6a7080;--line:#e3e5ea;--acc:#4f5bd5}
+@media(prefers-color-scheme:dark){:root{--bg:#111318;--card:#1b1e26;--ink:#e9eaee;--dim:#99a0b0;--line:#2c303b;--acc:#8b95ff}}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:28px 20px 60px}a{color:var(--acc);text-decoration:none}
+h1{margin:4px 0 18px}h2{font-size:16px;margin:0 0 10px}.dim{color:var(--dim)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.grid .card{margin:0;display:block;color:inherit}.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:1px 10px;font-size:12px}
+input,select,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;box-sizing:border-box}
+textarea{width:100%;min-height:340px;font-family:ui-monospace,monospace;font-size:13px}label{display:block;margin-bottom:10px}label input,label select{width:100%}
+button,.btn{font:inherit;background:var(--acc);color:#fff;border:0;border-radius:8px;padding:9px 16px;cursor:pointer;display:inline-block}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}li{margin:2px 0}
+</style>"""
+e = html.escape
+
+
+def info_of(folder):
+    try:
+        info = yaml.safe_load((folder / "client.yaml").read_text())
+        return info if isinstance(info, dict) else {}
+    except (OSError, yaml.YAMLError):
+        return {}
+
+
+def page(title, body):
+    return f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>{e(title)}</title>{CSS}<main>{body}</main>"
+
+
+def home(root):
+    cards = []
+    for folder in sorted(p for p in root.iterdir() if (p / "client.yaml").is_file()):
+        i = info_of(folder)
+        cards.append(f"<a class=card href='/c/{quote(folder.name)}'><h2>{e(str(i.get('name') or folder.name))}</h2>"
+                     f"<span class=pill>{e(str(i.get('stage', '')))}</span>"
+                     f"<div class=dim>{e(str(i.get('next_step') or 'no next step'))}</div></a>")
+    return page("mapkit", f"<h1>Clients</h1><div class=card><form method=post action=/new>"
+                f"<input name=name placeholder='Business name' required size=34> <button>Add prospect</button></form>"
+                f"<div class=dim>Folders in {e(str(root))}</div></div>"
+                f"<div class=grid>{''.join(cards) or '<div class=dim>No one yet.</div>'}</div>")
+
+
+def client(folder):
+    i, data, base = info_of(folder), mapkit.build(folder), f"/c/{quote(folder.name)}"
+    notes = folder / "notes" / "consultation.md"
+    field = lambda k, label: f"<label>{label}<input name={k} value='{e(str(i.get(k) or ''), quote=True)}'></label>"
+    options = "".join(f"<option{' selected' if s == i.get('stage') else ''}>{s}</option>" for s in STAGES)
+    if data["items"]:
+        measures = "".join(
+            f"<li><b>{e(m['title'])}:</b> {e(m.get('value') or '?')}"
+            f"{' <span class=dim>(target ' + e(m['target']) + ')</span>' if m.get('target') else ''}</li>"
+            for m in data["numbers"])
+        found = (f"<p><a class=btn href='{base}/map'>Open the map</a></p>"
+                 f"<h2>Numbers</h2><ul>{measures or '<li class=dim>none yet</li>'}</ul>"
+                 f"<h2>Ask the client</h2><ul>{''.join(f'<li>{e(q[1])}</li>' for q in data['questions']) or '<li class=dim>nothing yet</li>'}</ul>"
+                 f"<h2>Gaps in the map</h2><ul>{''.join(f'<li>{e(g[1])}</li>' for g in data['gaps']) or '<li class=dim>none</li>'}</ul>")
+    else:
+        found = (f"<p class=dim>No map yet. Open Claude Code in <code>{e(str(folder))}</code> and give it anything: "
+                 f"a file you put in <code>material/</code>, notes you paste, or what you were told. It proposes each "
+                 f"change with its quote and saves when you agree.</p>")
+    if data["problems"]:
+        found += f"<h2>Map problems</h2><ul>{''.join(f'<li>{e(x)}</li>' for x in data['problems'])}</ul>"
+    files = "".join(
+        f"<li><a href='{base}/file/{quote(str(p.relative_to(folder)))}'>{e(str(p.relative_to(folder)))}</a></li>"
+        for p in sorted(folder.rglob("*")) if p.is_file() and not any(x.startswith(".") for x in p.relative_to(folder).parts))
+    return page(str(i.get("name") or folder.name), f"<a href=/>← Clients</a><h1>{e(str(i.get('name') or folder.name))}</h1>"
+                f"<div class=card><form method=post action='{base}/info'><label>Stage<select name=stage>{options}</select></label>"
+                f"{field('contact', 'Contact')}{field('next_step', 'Next step')}<button>Save</button></form></div>"
+                f"<div class=card><h2>Findings</h2>{found}</div>"
+                f"<div class=card><h2>Consultation notes</h2><form method=post action='{base}/notes'>"
+                f"<textarea name=notes>\n{e(notes.read_text(errors='replace') if notes.is_file() else '')}</textarea><button>Save notes</button></form></div>"
+                f"<div class=card><h2>Files</h2><ul>{files}</ul></div>")
+
+
+class Handler(BaseHTTPRequestHandler):
+    root: Path
+
+    def log_message(self, *args):
+        pass
+
+    def local(self):
+        """Refuse other host names (DNS rebinding) and other sites' forms."""
+        port = self.server.server_address[1]
+        hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        origin = self.headers.get("Origin")
+        return self.headers.get("Host") in hosts and (origin is None or urlsplit(origin).netloc in hosts)
+
+    def send(self, body, status=200, kind="text/html"):
+        raw = body.encode()
+        self.send_response(status)
+        self.send_header("Content-Type", f"{kind}; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def go(self, to):
+        self.send_response(303)
+        self.send_header("Location", to)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def folder(self, name):
+        path = (self.root / name).resolve()
+        return path if path.parent == self.root and (path / "client.yaml").is_file() else None
+
+    def do_GET(self):
+        if not self.local():
+            return self.send("refused", 403, "text/plain")
+        parts = [unquote(p) for p in urlsplit(self.path).path.split("/") if p]
+        if not parts:
+            return self.send(home(self.root))
+        folder = self.folder(parts[1]) if len(parts) > 1 and parts[0] == "c" else None
+        if folder:
+            if len(parts) == 2:
+                return self.send(client(folder))
+            if parts[2:] == ["map"]:
+                return self.send(mapkit.render(mapkit.build(folder)))
+            if parts[2] == "file":
+                path = folder.joinpath(*parts[3:]).resolve()
+                if path.is_relative_to(folder) and path.is_file():
+                    return self.send(path.read_text(errors="replace"), kind="text/plain")
+        self.send("not found", 404, "text/plain")
+
+    def do_POST(self):
+        if not self.local():
+            return self.send("refused", 403, "text/plain")
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > 1_000_000:
+            return self.send("too large", 413, "text/plain")
+        form = {k: v[0] for k, v in parse_qs(self.rfile.read(length).decode(), keep_blank_values=True).items()}
+        parts = [unquote(p) for p in urlsplit(self.path).path.split("/") if p]
+        if parts == ["new"]:
+            try:
+                return self.go(f"/c/{quote(mapkit.new_client(self.root, form.get('name', '')).name)}")
+            except FileExistsError:
+                return self.go(f"/c/{quote(mapkit.slugify(form.get('name', '')))}")
+            except ValueError as error:
+                return self.send(str(error), 400, "text/plain")
+        folder = self.folder(parts[1]) if len(parts) == 3 and parts[0] == "c" else None
+        if folder and parts[2] == "info":
+            info = info_of(folder)
+            info.update({k: form[k] for k in ("stage", "contact", "next_step") if k in form})
+            (folder / "client.yaml").write_text(yaml.safe_dump(info, sort_keys=False, allow_unicode=True))
+        elif folder and parts[2] == "notes":
+            (folder / "notes").mkdir(exist_ok=True)
+            (folder / "notes" / "consultation.md").write_text(form.get("notes", "").replace("\r\n", "\n"))
+        else:
+            return self.send("not found", 404, "text/plain")
+        self.go(f"/c/{quote(folder.name)}")
+
+
+def server(root, port):
+    root = Path(root).expanduser()
+    root.mkdir(parents=True, exist_ok=True)
+    handler = type("H", (Handler,), {"root": root.resolve()})
+    return ThreadingHTTPServer(("127.0.0.1", port), handler)
+
+
+def serve(root, port):
+    httpd = server(root, port)
+    print(f"Dashboard: http://127.0.0.1:{port}/   (clients in {httpd.RequestHandlerClass.root})   Ctrl+C stops it")
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
