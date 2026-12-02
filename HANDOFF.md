@@ -52,7 +52,7 @@ Nothing is committed: a new local repository on `main`, no remote. `README.md` h
 | `skills/map/SKILL.md` | the guided loop: any input → saved as a note if spoken or pasted → proposed changes with quotes → saved on the operator's yes → `check` → questions to ask; the pack's `guide.md` says what to map |
 | `vendor/` | AntV G6 5.1.1 browser bundle and licence (owner approved the download; checksum matched npm's) |
 | `examples/fernhill/` | made-up firm as a client folder |
-| `test_mapkit.py` | 15 tests, all passing (one fails if the core names a pack's types or relations): `uv run --with pyyaml python -m unittest -q test_mapkit` |
+| `test_mapkit.py` | 17 tests, all passing (one fails if the core names a pack's types or relations): `uv run --with pyyaml python -m unittest -q test_mapkit` |
 
 Seen working in Chrome: both graph views, clicking a number to see its sources, the client list and a client page.
 Adding a prospect and saving notes are covered by tests, not clicked by hand. `~/Clients` has not been used.
@@ -109,8 +109,29 @@ until a second real use appears.
    skill; the dashboard lists `analysis/what-if-*.md` with its answer. The slow-quotes what-if is the obvious
    second one, and needs a stated assumption about customers. For prospects the inputs will be public
    estimates, not their records: the same shape, with the guessed inputs cited as guesses.
-5. **The prospecting tool:** public information in, short opening analysis out, in the client folder. Public
-   sources only; no collecting personal details.
+5. **Built, not yet run on a real firm:** the prospecting tool (owner: US, Southern California). I suggested
+   kitchen and bath remodelers because they match the Fernhill sample; the owner said no: choose the vertical
+   by analysis first, not from our test material. `mapkit.py fetch` saves
+   public pages as citable text (robots.txt respected, private addresses refused at every redirect);
+   `skills/prospect/SKILL.md`; US/California sources in the business guide (CSLB, reviews, job ads); the chat
+   allows WebSearch and `fetch` only while stage is prospect and `material/` holds only `material/public/`.
+   Outputs: `opening-note.md` (for the prospect) and `analysis/fit.md` (for the operator).
+
+## Next: which vertical to prospect (owner's request, 2026-12-02)
+
+The owner has no vertical in mind and wants it analysed, not picked. Propose the method and criteria first
+(case against, simplest rival, one recommendation), then run it. Starting points:
+
+- Criteria from the plan draft: job- or order-based; keeps an export (jobs, orders, tickets); a number that leaks
+  money; can pay a $3,500 to $6,000 engagement (10 to 200 people); not already served by one dominant
+  all-in-one software (HVAC and ServiceTitan, say); plenty of firms in Southern California; reachable.
+- Possible public data: US Census County Business Patterns (firms by industry and size band for Los Angeles,
+  Orange, San Diego, Riverside and San Bernardino counties); industry margin and software-adoption figures.
+  Ask before downloading any dataset (name, source, size).
+- Then run the prospecting tool on one real firm in the chosen vertical (ask first: it fetches public pages).
+
+The prospecting work (fetch, prospect skill, web gating, dashboard fields) is not committed unless the owner
+said so after this was written: check `git status`.
 
 ## Reference
 

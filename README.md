@@ -8,9 +8,15 @@ a graph you can show them.
     ./mapkit.py new "Business name"     # or add a prospect in the dashboard
     ./mapkit.py check  ~/Clients/<name> # quotes where they say? references resolve? questions to ask
     ./mapkit.py note   ~/Clients/<name> # keep what was said or pasted (stdin), so the map can cite it
+    ./mapkit.py fetch  ~/Clients/<name> URL  # save a public page as text in material/public/, to cite it
     ./mapkit.py edit   ~/Clients/<name> # apply changes (YAML on stdin): all, or none if any adds a problem
     ./mapkit.py render ~/Clients/<name> # the map as one file you can send (it includes the quotes)
     uv run --with pyyaml python -m unittest -q test_mapkit
+
+**Prospecting:** add a prospect with their website, open the chat, and ask it to research them
+(`skills/prospect/SKILL.md`). Public sources only; it saves each page it cites, starts the map, and writes
+`opening-note.md` for the prospect and `analysis/fit.md` for you. Web research is on only while the stage is
+"prospect" and `material/` holds nothing but saved public pages.
 
 **Chat and map:** each client page in the dashboard has "Chat and map": the live map beside a chat with Claude
 Code running in that folder (your `claude` login; Haiku by default). The map redraws whenever its file changes,

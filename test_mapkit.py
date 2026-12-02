@@ -1,4 +1,4 @@
-import contextlib, io, json, os, re, shutil, time, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
+import contextlib, http.server, io, unittest.mock, json, os, re, shutil, time, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 import yaml
@@ -57,6 +57,37 @@ class MapTest(unittest.TestCase):
         ifs = mapkit.what_ifs(EXAMPLE)
         self.assertEqual(ifs[0]["path"], "analysis/what-if-labour.md")
         self.assertTrue(ifs[0]["question"].startswith("What if") and ifs[0]["answer"].startswith("£"))
+
+    def test_fetch_saves_a_page_and_refuses_this_network(self):
+        with self.assertRaises(ValueError):
+            mapkit.fetch(tempfile.gettempdir(), "http://127.0.0.1:9/")
+        with self.assertRaises(ValueError):
+            mapkit.fetch(tempfile.gettempdir(), "file:///etc/passwd")
+        page = ("<html><head><title>Acme Remodeling</title><script>var x=1</script></head><body><nav>Home</nav>"
+                "<h1>Kitchens since 1998</h1><p>Free estimates within 48 hours.</p>" + "".join(f"<p>We built kitchen number {n}.</p>" for n in range(20)))
+        handler = type("H", (http.server.BaseHTTPRequestHandler,), {"log_message": lambda *a: None, "do_GET": lambda self: (
+            self.send_response(200 if self.path != "/robots.txt" else 404), self.send_header("Content-Type", "text/html"),
+            self.end_headers(), self.wfile.write(page.encode()))})
+        httpd = http.server.HTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.shutdown)
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(mapkit, "public", lambda host: None):
+            path = mapkit.fetch(d, f"http://127.0.0.1:{httpd.server_address[1]}/about?x=1")
+            lines = path.read_text().splitlines()
+            self.assertEqual(lines[0], "# Acme Remodeling")
+            self.assertEqual(lines[4:7], ["Home", "Kitchens since 1998", "Free estimates within 48 hours."])
+            self.assertNotIn("var x", path.read_text())
+            self.assertEqual(mapkit.verify(Path(d).resolve(), f"{path.relative_to(d)}:L7", '"Free estimates within 48 hours."'), "found")
+
+    def test_web_only_while_prospecting_with_public_material(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = mapkit.new_client(d, "Acme", website="acme.example")
+            self.assertEqual(yaml.safe_load((folder / "client.yaml").read_text())["website"], "https://acme.example")
+            (folder / "material/public").mkdir()
+            (folder / "material/public/page.md").write_text("x")
+            self.assertTrue(mapkit.web_allowed(folder))
+            (folder / "material/jobs.csv").write_text("theirs")
+            self.assertFalse(mapkit.web_allowed(folder))
 
     def test_numbers_show_their_units(self):
         figure = mapkit.load_pack("business")["module"].figure

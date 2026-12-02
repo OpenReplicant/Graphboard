@@ -5,14 +5,18 @@ entries the chat page polls for. The conversation and the session id live in FOL
 """
 
 import datetime
+import os
 import json
 import shutil
 import subprocess
 import threading
 from pathlib import Path
 
+import mapkit
+
 HERE = Path(__file__).resolve().parent
 SKILL = HERE / "skills" / "map" / "SKILL.md"
+PROSPECT = HERE / "skills" / "prospect" / "SKILL.md"
 MODELS = ("haiku", "sonnet", "opus")
 # What the chat agent may do without a person at a terminal: read, write in the folder, run Python and mapkit.
 # No web: text in a client's files must not be able to send anything out that way. Python can still do anything
@@ -20,6 +24,12 @@ MODELS = ("haiku", "sonnet", "opus")
 ALLOWED = ["Read", "Glob", "Grep", "Edit", "Write", f"Bash({HERE / 'mapkit.py'}:*)", "Bash(python3:*)",
            "Bash(ls:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(wc:*)", "Bash(grep:*)"]
 DENIED = ["WebFetch", "WebSearch"]
+# While prospecting (stage prospect, nothing in material/ but saved public pages) there is nothing private to leak,
+# so the agent may search the web and save pages with `mapkit.py fetch`. WebFetch stays off: it summarises, and a
+# summary cannot be quoted.
+WEB = (f"Web research is ON: the folder holds only public material. Follow {PROSPECT} too. Find pages with "
+       f"WebSearch and save each one you use with `{HERE / 'mapkit.py'} fetch . URL`, then cite the saved file.")
+NO_WEB = "Web research is OFF for this folder: it holds the client's own material, or is past the prospect stage."
 PROMPT = (f"You are working in a mapkit client folder with the operator, through a chat page beside the live map. "
           f"Follow {SKILL}; <mapkit> is {HERE}. The pack's guide is {HERE}/packs/<pack>/guide.md, with <pack> from "
           f"client.yaml. Read files with the Read tool; run one plain command at a time (no &&, pipes or heredocs), "
@@ -31,10 +41,14 @@ def summary(tool, args):
     """One line for a tool call: what it did, not how."""
     if tool in ("Read", "Write", "Edit"):
         return f"{tool.lower()} {Path(str(args.get('file_path', ''))).name}"
+    if tool == "WebSearch":
+        return f"searched: {str(args.get('query', ''))[:90]}"
     if tool == "Bash":
         first = str(args.get("command", "")).strip().splitlines()[0] if args.get("command") else ""
         if "mapkit.py edit" in first and "--help" not in first:
             return "checked changes (dry run)" if "--dry-run" in first else "saved changes to the map"
+        if "mapkit.py fetch" in first:
+            return "saved " + first.split("fetch", 1)[1].split()[-1][:90]
         if "mapkit.py note" in first:
             return "saved a note"
         if "mapkit.py check" in first:
@@ -79,14 +93,18 @@ class Chat:
         claude = shutil.which("claude")
         if not claude:
             raise ValueError("the claude command is not installed or not on the PATH")
+        web = mapkit.web_allowed(self.folder)
         args = [claude, "-p", message, "--model", model if model in MODELS else "haiku", "--output-format", "stream-json",
-                "--verbose", "--permission-mode", "acceptEdits", "--allowedTools", *ALLOWED, "--disallowedTools", *DENIED,
-                "--append-system-prompt", PROMPT]
+                "--verbose", "--permission-mode", "acceptEdits",
+                "--allowedTools", *ALLOWED, *(["WebSearch"] if web else []),
+                "--disallowedTools", *[d for d in DENIED if not (web and d == "WebSearch")],
+                "--append-system-prompt", PROMPT + " " + (WEB if web else NO_WEB)]
+        env = {**os.environ, **({} if web else {"MAPKIT_NO_WEB": "1"})}
         session = self.store / "session"
         if session.is_file() and session.read_text().strip():
             args += ["--resume", session.read_text().strip()]
         self.add("you", message)
-        self.process = subprocess.Popen(args, cwd=self.folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        self.process = subprocess.Popen(args, cwd=self.folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                         stderr=subprocess.PIPE, text=True)
         threading.Thread(target=self.read, args=(self.process,), daemon=True).start()
 
@@ -116,8 +134,11 @@ class Chat:
                 seconds = (event.get("duration_ms") or 0) / 1000
                 self.add("cost", f"{seconds:.0f} s · ${event.get('total_cost_usd') or 0:.3f}")
         process.wait()
+        errors = process.stderr.read()
+        process.stdout.close()
+        process.stderr.close()
         if process.returncode not in (0, None) and process.returncode != -15:
-            self.add("error", (process.stderr.read() or f"claude stopped with code {process.returncode}").strip()[-500:])
+            self.add("error", (errors or f"claude stopped with code {process.returncode}").strip()[-500:])
 
     def stop(self):
         if self.busy:
@@ -165,7 +186,7 @@ form button{background:var(--acc);color:#fff;border-color:var(--acc)}#busy{color
 </style>
 <iframe src="__MAP__" title="The map"></iframe>
 <section>
-<header><a href="__BACK__">← __TITLE__</a><select id=model title="Model"><option>haiku</option><option>sonnet</option><option>opus</option></select>
+<header><a href="__BACK__">← __TITLE__</a><span id=web class=cost title="Web research is on only while prospecting, before any of the client's own material is in the folder"></span><select id=model title="Model"><option>haiku</option><option>sonnet</option><option>opus</option></select>
 <button id=stop>Stop</button><button id=fresh title="Start a new conversation; the map stays as it is">New conversation</button></header>
 <div id=log></div>
 <div><div id=busy></div><form id=say><textarea id=text placeholder="Give it anything: a file in material/, pasted notes, what you were told. Enter sends."></textarea><button>Send</button></form></div>
@@ -184,6 +205,7 @@ async function poll() {
   if (r.total < seen) { log.replaceChildren(); seen = 0; return poll(); }
   for (const e of r.entries) { const d = document.createElement('div'); d.className = e.who; d.innerHTML = md(e.text); log.append(d); }
   seen = r.total; busy = r.busy;
+  $('web').textContent = r.web ? 'web research on' : '';
   $('busy').textContent = busy ? 'working…' : '';
   if (end || r.entries.length) log.scrollTop = log.scrollHeight;
   setTimeout(poll, busy ? 700 : 2500);

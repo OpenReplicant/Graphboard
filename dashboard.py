@@ -50,7 +50,8 @@ def home(root):
                      f"<span class=pill>{e(str(i.get('stage', '')))}</span>"
                      f"<div class=dim>{e(str(i.get('next_step') or 'no next step'))}</div></a>")
     return page("mapkit", f"<h1>Clients</h1><div class=card><form method=post action=/new>"
-                f"<input name=name placeholder='Business name' required size=34> <button>Add prospect</button></form>"
+                f"<input name=name placeholder='Business name' required size=30> "
+                f"<input name=website placeholder='Their website (optional)' size=30> <button>Add prospect</button></form>"
                 f"<div class=dim>Folders in {e(str(root))}</div></div>"
                 f"<div class=grid>{''.join(cards) or '<div class=dim>No one yet.</div>'}</div>")
 
@@ -70,10 +71,14 @@ def client(folder):
                  f"<h2>Ask the client</h2><ul>{''.join(f'<li>{e(q[1])}</li>' for q in data['questions']) or '<li class=dim>nothing yet</li>'}</ul>"
                  f"<h2>Gaps in the map</h2><ul>{''.join(f'<li>{e(g[1])}</li>' for g in data['gaps']) or '<li class=dim>none</li>'}</ul>")
     else:
-        found = (f"<p><a class=btn href='{base}/chat'>Start mapping</a></p>"
+        start = "Research them from public sources" if mapkit.web_allowed(folder) else "Start mapping"
+        found = (f"<p><a class=btn href='{base}/chat'>{start}</a></p>"
                  f"<p class=dim>No map yet. Put their files in <code>{e(str(folder / 'material'))}</code>, then give the "
                  f"chat anything: a file, notes you paste, what you were told. It proposes each change with its quote "
                  f"and saves when you agree. (Or open Claude Code in the folder: it works the same.)</p>")
+    if (folder / "opening-note.md").is_file():
+        found = (f"<p><a class=btn href='{base}/file/opening-note.md'>Opening note</a> "
+                 f"<span class=dim>for the prospect: read it before you send it</span></p>") + found
     ifs = mapkit.what_ifs(folder)
     if ifs:
         found += "<h2>What if</h2><ul>" + "".join(
@@ -83,7 +88,10 @@ def client(folder):
     files = "".join(
         f"<li><a href='{base}/file/{quote(str(p.relative_to(folder)))}'>{e(str(p.relative_to(folder)))}</a></li>"
         for p in sorted(folder.rglob("*")) if p.is_file() and not any(x.startswith(".") for x in p.relative_to(folder).parts))
-    return page(str(i.get("name") or folder.name), f"<a href=/>← Clients</a><h1>{e(str(i.get('name') or folder.name))}</h1>"
+    site = str(i.get("website") or "")
+    link = (f"<p><a href='{e(site, quote=True)}' rel=noreferrer target=_blank>{e(site)}</a></p>"
+            if site.startswith(("http://", "https://")) else "")
+    return page(str(i.get("name") or folder.name), f"<a href=/>← Clients</a><h1>{e(str(i.get('name') or folder.name))}</h1>{link}"
                 f"<div class=card><form method=post action='{base}/info'><label>Stage<select name=stage>{options}</select></label>"
                 f"{field('contact', 'Contact')}{field('next_step', 'Next step')}<button>Save</button></form></div>"
                 f"<div class=card><h2>Findings</h2>{found}</div>"
@@ -186,7 +194,8 @@ class Handler(BaseHTTPRequestHandler):
                 after = parse_qs(urlsplit(self.path).query).get("after", ["0"])[0]
                 talk = chat.chat_for(folder)
                 entries, total = talk.since(int(after) if after.isdigit() else 0)
-                return self.send(json.dumps({"entries": entries, "total": total, "busy": talk.busy}), kind="application/json")
+                return self.send(json.dumps({"entries": entries, "total": total, "busy": talk.busy,
+                                             "web": mapkit.web_allowed(folder)}), kind="application/json")
             if parts[2:] == ["map.json"]:
                 return self.send(json.dumps(mapkit.build(folder)), kind="application/json")
             if parts[2:] == ["events"]:
@@ -210,7 +219,8 @@ class Handler(BaseHTTPRequestHandler):
         parts = [unquote(p) for p in urlsplit(self.path).path.split("/") if p]
         if parts == ["new"]:
             try:
-                return self.go(f"/c/{quote(mapkit.new_client(self.root, form.get('name', '')).name)}")
+                folder = mapkit.new_client(self.root, form.get("name", ""), website=form.get("website", ""))
+                return self.go(f"/c/{quote(folder.name)}")
             except FileExistsError:
                 return self.go(f"/c/{quote(mapkit.slugify(form.get('name', '')))}")
             except ValueError as error:

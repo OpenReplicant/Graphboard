@@ -51,3 +51,26 @@ A possible new tool is a resource with `status: candidate` and `fills:` a resour
 
 "Process" draws activities in order, one lane for the role in a step's first `performedBy`. "Tools and data"
 draws what each step `uses` and `produces`, and what `measures` it.
+
+## Prospecting (public sources)
+
+**United States, California.** Private firms publish no accounts: size and money come from signals and stated
+industry figures, never from a guess written as fact.
+
+- **The firm's site:** services, service area, process or "how we work" page (promised estimate times,
+  deposits, financing), team or About page, gallery size, the tools they name (a client portal, financing
+  partners, job management software such as Buildertrend, JobTread, CoConstruct or Houzz Pro).
+- **CSLB licence lookup** (contractors, cslb.ca.gov): licence class, issue date (years in business), status,
+  bond, workers' compensation (a policy, rather than an exemption, means employees), complaints and disciplinary
+  actions.
+- **California Secretary of State business search** (bizfile.sos.ca.gov): entity type and date formed. Often
+  needs JavaScript; skip it if `fetch` cannot read it.
+- **Reviews:** Yelp, Houzz, Google, BBB, Angi. Count a year's reviews (a rough size signal), and look for
+  waiting for a quote or a callback, schedule slips, change orders and the final bill, the crew not showing.
+- **Job ads** (their site, Indeed, LinkedIn): office or project-coordinator roles suggest admin overload.
+- **Industry figures:** cite the source and its year, and keep them as ranges: remodelers' gross margin, lead to
+  estimate times, close rates.
+
+**No niche is chosen yet.** Kitchen and bath remodelers are an example only (they match the Fernhill sample):
+job-based, a quote on every job, and the same leaks (slow quotes, labour under-costed, change orders not billed,
+schedule slips).
