@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang=en>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>__TITLE__ · mapkit</title>
+<style>
+:root{--bg:#f4f5f8;--card:#fff;--ink:#171a21;--dim:#6a7080;--line:#e2e4ea;--acc:#4f5bd5;--soft:#eef0fd;--ok:#2f9e5b;--warn:#b86e00;--bad:#d33b40}
+@media(prefers-color-scheme:dark){:root{--bg:#111318;--card:#1a1d25;--ink:#e9eaee;--dim:#98a0b0;--line:#2b2f3a;--acc:#8b95ff;--soft:#232842;--ok:#4cc27d;--warn:#f0a33a;--bad:#ff6b6f}}
+*{box-sizing:border-box}body{margin:0;height:100vh;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}button,select{cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 11px}
+input,textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+button.on,button.go{background:var(--acc);border-color:var(--acc);color:#fff}a{color:var(--acc);text-decoration:none}
+header{display:flex;gap:12px;align-items:center;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header b{font-size:16px}.grow{flex:1}.dim{color:var(--dim)}.small{font-size:12px}#search{width:230px}
+.seg{display:inline-flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
+#app{display:grid;grid-template-columns:185px minmax(0,1fr) 360px;min-height:0}#app.nochat{grid-template-columns:185px minmax(0,1fr)}#app.nochat aside{display:none}
+nav{border-right:1px solid var(--line);padding:12px 8px;background:var(--card);overflow:auto}
+nav button{display:flex;justify-content:space-between;width:100%;border:0;text-align:left;margin-bottom:2px;background:none}nav button.on{background:var(--soft);color:var(--acc)}
+nav hr{border:0;border-top:1px solid var(--line)}
+main{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;min-width:0}
+#bar{display:flex;gap:10px;align-items:center;padding:10px 16px;flex-wrap:wrap}#bar h2{margin:0;font-size:17px}
+#view{overflow:auto;padding:0 16px 24px;min-height:0}#view.full{overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;padding-bottom:12px}
+.chips{margin:0}button.off{opacity:.4}iframe{width:100%;height:100%;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;color:var(--dim);font-weight:600}tr.go{cursor:pointer}tr.go:hover{background:var(--soft)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px}.card h3{margin:0 0 8px;font-size:14px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:9px;margin-right:7px}
+.link{background:none;border:0;padding:0;color:var(--acc);text-align:left}
+blockquote{margin:6px 0;padding:6px 10px;border-left:3px solid var(--acc);background:var(--soft);font-family:ui-monospace,monospace;font-size:12px;overflow-wrap:anywhere}
+pre{margin:0;font:12px/1.6 ui-monospace,monospace;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 0;overflow:auto}
+pre div{padding:0 12px;white-space:pre-wrap;overflow-wrap:anywhere}pre div.hit{background:var(--soft);box-shadow:inset 3px 0 var(--acc)}pre i{display:inline-block;width:46px;color:var(--dim);font-style:normal}
+.fits{color:var(--ok)}.fails{color:var(--bad)}.unknown,.why{color:var(--warn)}.unjudged{color:var(--dim)}
+aside{border-left:1px solid var(--line);background:var(--card);display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+aside>div{padding:10px 14px}#about{border-bottom:1px solid var(--line)}#log{overflow:auto;display:flex;flex-direction:column;gap:8px}
+.you{align-self:flex-end;background:var(--acc);color:#fff;border-radius:12px 12px 2px 12px;padding:7px 11px;max-width:90%;white-space:pre-wrap}
+.claude{white-space:pre-wrap}.tool,.cost{color:var(--dim);font-size:12px}.error{color:var(--bad);white-space:pre-wrap}
+#text{width:100%;height:72px;resize:none}.row{display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap}
+#note{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;background:var(--ink);color:var(--bg);border-radius:8px;padding:8px 14px;max-width:70%;display:none;white-space:pre-wrap;z-index:9}
+@media(max-width:1000px){#app,#app.nochat{grid-template-columns:150px minmax(0,1fr)}aside{display:none}}
+</style>
+<header><a href="/">← Maps</a><b id=name></b><span class="dim small" id=pack></span><span class=grow></span>
+<input id=search placeholder="Search items"><span class=dim>Approve:</span><span class=seg id=mode></span><button id=talk>Chat</button></header>
+<div id=app><nav id=nav></nav><main><div id=bar></div><div id=view></div></main>
+<aside><div id=about></div><div id=log></div><div><textarea id=text placeholder="What would you like to map? Talk, paste or ask. Enter sends."></textarea>
+<div class=row><select id=model><option>haiku</option><option>sonnet</option><option>opus</option></select><button id=send class=go>Send</button><button id=stop>Stop</button><button id=fresh>New conversation</button></div></div></aside></div>
+<div id=note></div>
+<script>
+const BASE = __BASE__, $ = id => document.getElementById(id);
+const KEY = 'mapkit-hidden:' + BASE;
+let hidden; try { hidden = new Set(JSON.parse(localStorage.getItem(KEY))); } catch { hidden = new Set(); }
+const keep = () => localStorage.setItem(KEY, JSON.stringify([...hidden]));
+let D, I = {}, selected = null, filter = '', frame = null, seen = 0, shape = 'Table';
+// Everything shown comes from files that may hold other people's text: it is only ever set as text.
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.flat().filter(k => k != null && k !== false)); return e; };
+const card = (title, ...kids) => el('div', {className: 'card'}, title && el('h3', {textContent: title}), ...kids);
+const dim = text => el('div', {className: 'dim', textContent: text});
+const link = (text, hash) => el('a', {href: '#' + hash, textContent: text});
+const itemLink = id => link(I[id]?.title || id, '/item/' + encodeURIComponent(id));
+const joined = nodes => nodes.flatMap((n, i) => i ? [', ', n] : [n]);
+const color = t => D.types[t]?.color || '#8b5cf6';
+const dot = t => el('span', {className: 'dot', style: `background:${color(t)}`});
+const table = (head, rows) => el('table', {}, el('thead', {}, el('tr', {}, head.map(h => el('th', {textContent: h})))),
+  el('tbody', {}, rows.map(([hash, ...cells]) => el('tr', {className: hash ? 'go' : '', onclick: e => { if (hash && !e.target.closest('a,button,input,select')) location.hash = hash; }}, cells.map(c => el('td', {}, c ?? ''))))));
+const note = text => { $('note').textContent = text; $('note').style.display = 'block'; clearTimeout(note.t); note.t = setTimeout(() => $('note').style.display = 'none', 7000); };
+const post = async (path, body) => { const r = await fetch(BASE + path, {method: 'POST', headers: {'X-Mapkit': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(body || {})}); const text = await r.text(); if (!r.ok) note(text); return r.ok ? text : null; };
+const act = async body => { const out = await post('/act', body); await load(); return out; };
+const ofType = t => D.items.filter(i => i.type === t);
+const matching = list => list.filter(i => !filter || `${i.title} ${i.type} ${i.id}`.toLowerCase().includes(filter.toLowerCase()));
+const linksOf = id => D.items.flatMap(i => Object.entries(i.rel).flatMap(([r, ts]) => ts.filter(t => I[t] && (i.id === id || t === id)).map(t => [i.id, r, t])));
+const source = (text, path, line) => link(text, `/source/${encodeURIComponent(path)}${line ? ':' + line : ''}`);
+const quoteBlock = e => { const [, path, line] = e.source.match(/^(.*?)(?::L(\d+))?$/); const there = D.files.includes(path);
+  const state = e.trust === 'recalled' ? 'no source' : {found: '✓ found', missing: '✗ not found', unchecked: 'not checked'}[e.status] || e.status;
+  return el('div', {}, el('blockquote', {textContent: e.quote}), el('div', {className: 'small dim'}, `${e.trust} · `, there ? source(`${path}${line ? ' line ' + line : ''} →`, path, line) : e.source, ' · ', el('span', {className: e.status === 'missing' ? 'fails' : '', textContent: state}))); };
+
+function knobControl(i) {
+  const v = i.values, choices = v.choices && [].concat(v.choices).map(String), now = v.value ?? '';
+  const set = value => act({do: 'tune', item: i.id, value});
+  if (choices) { const s = el('select', {onchange: () => set(s.value)}, el('option', {value: '', textContent: v.default != null ? `default (${v.default})` : 'not set'}), choices.map(c => el('option', {value: c, textContent: c}))); s.value = String(now); return s; }
+  const input = el('input', {value: now, placeholder: v.default != null ? `default ${v.default}` : 'not set', size: 14, type: v.min != null || v.max != null ? 'number' : 'text', min: v.min ?? '', max: v.max ?? ''});
+  input.onkeydown = e => { if (e.key === 'Enter') set(input.value); };
+  return el('span', {}, input, ' ', el('button', {textContent: 'Set', onclick: () => set(input.value)}), v.unit ? ` ${v.unit}` : '');
+}
+const range = v => v.choices ? [].concat(v.choices).join(', ') : v.min != null || v.max != null ? `${v.min ?? '…'} to ${v.max ?? '…'}` : 'any';
+const verdictText = o => el('span', {className: o.verdict}, o.verdict === 'unjudged' ? 'offered' : o.verdict, o.failures?.length ? `: ${o.failures.join('; ')}` : o.unknowns?.length ? `: find out ${o.unknowns.join(', ')}` : '', o.verdict === 'fits' && o.unsourced.length ? ` (no stated source for ${o.unsourced.join(', ')})` : '');
+const need = (k, v) => k === 'that' ? [].concat(v).join('; ') : typeof v !== 'object' ? `${k} = ${v}` : Object.entries(v).map(([op, w]) => `${k} ${{equals: '=', min: '≥', max: '≤', one_of: 'one of', has: 'has'}[op]} ${[].concat(w).join(', ')}`).join(', ');
+
+const SECTIONS = {
+  items: {label: 'Items', count: () => D.items.length, show() {
+    const list = matching(D.items);
+    return [table(['Item', 'Type', 'Links', 'Sources'], list.map(i => ['/item/' + encodeURIComponent(i.id), el('span', {}, dot(i.type), i.title), i.type, linksOf(i.id).length, i.evidence.length])), !list.length && dim(D.items.length ? 'Nothing matches.' : 'Nothing mapped yet. Talk in the chat, or put files in material/.')];
+  }},
+  graph: {label: 'Graph', count: () => '', show() {
+    frame ||= el('iframe', {src: BASE + '/map?embed=1', title: 'Graph'});
+    const chips = [...new Set(D.items.map(i => i.type))].sort().map(t => el('button', {className: 'small' + (hidden.has(t) ? ' off' : ''), onclick: () => { hidden.has(t) ? hidden.delete(t) : hidden.add(t); keep(); draw(); }}, dot(t), `${t} ${ofType(t).length}`));
+    return [el('div', {className: 'row chips'}, el('span', {className: 'dim small', textContent: 'Show:'}), chips), frame];
+  }},
+  slots: {label: 'Slots', count: () => ofType('slot').length, show() {
+    return [dim('A slot is filled by one of several alternatives, each judged against what the slot requires.'), ...matching(ofType('slot')).map(s => card(null, el('h3', {}, itemLink(s.id)),
+      Object.entries(s.requires || {}).map(([k, v]) => dim('requires ' + need(k, v))),
+      (D.slots[s.id] || []).map(o => el('div', {}, itemLink(o.id), ' · ', verdictText(o))), !(D.slots[s.id] || []).length && dim('Nothing offered yet.')))];
+  }},
+  parameters: {label: 'Parameters', count: () => ofType('parameter').length, show() {
+    return [dim('A parameter is a knob, tuned within choices or a range. Setting one records your choice in this map; it does not reconfigure anything outside it.'),
+      table(['Parameter', 'Of', 'Setting', 'Allowed', 'State'], matching(ofType('parameter')).map(i => ['/item/' + encodeURIComponent(i.id), i.title, joined((i.rel.paramOf || []).map(itemLink)), knobControl(i), range(i.values), el('span', {className: i.knob.verdict}, i.knob.failures.join('; ') || (i.knob.set ? 'set' : i.knob.now != null ? 'default' : 'not set'))]))];
+  }},
+  connections: {label: 'Connections', count: () => ofType('connection').length, show() {
+    return [dim('A connection joins two ports; each port’s requirements are checked against the other.'), table(['Connection', 'Joins', 'State'], matching(ofType('connection')).map(c => ['/item/' + encodeURIComponent(c.id), c.title, joined((c.rel.joins || []).map(itemLink)), (c.judged || [''])[0]]))];
+  }},
+  types: {label: 'Types', count: () => Object.keys(D.types).length, show() {
+    return [card('Types', table(['Type', 'Meaning', 'Standard term', 'Items'], Object.entries(D.types).map(([n, t]) => [null, el('span', {}, dot(n), n), t.note, t.term, ofType(n).length]))),
+      card('Relations', table(['Relation', 'Reads as', 'A change travels'], Object.entries(D.relations).map(([n, r]) => [null, n, [].concat(r.labels || r).join(' / '), {source: 'from the target', target: 'to the target', both: 'both ways'}[D.affects[n]] || 'not at all'])))];
+  }},
+  sources: {label: 'Sources', count: () => D.files.length, show() {
+    const cites = f => D.items.filter(i => i.evidence.some(e => e.source === f || e.source.startsWith(f + ':'))).length;
+    return [table(['File', 'Items relying on it'], D.files.filter(f => !filter || f.toLowerCase().includes(filter.toLowerCase())).map(f => ['/source/' + encodeURIComponent(f), f, cites(f)]))];
+  }},
+  review: {label: 'Review', count: () => D.waiting.length, show() {
+    return [D.waiting.length ? el('div', {className: 'row'}, el('button', {className: 'go', textContent: 'Approve all', onclick: () => act({do: 'approve', id: 'all'})}), el('button', {textContent: 'Reject all', onclick: () => act({do: 'reject', id: 'all'})})) : dim('Nothing waiting.'), el('p'),
+      D.waiting.map(w => card(null, el('div', {className: 'why small', textContent: `waits: ${w.why}`}), el('h3', {textContent: w.what}), w.evidence.map(e => el('blockquote', {textContent: e})),
+        el('div', {className: 'row'}, el('button', {className: 'go', textContent: 'Approve', onclick: () => act({do: 'approve', id: w.id})}), el('button', {textContent: 'Reject', onclick: () => act({do: 'reject', id: w.id})})))),
+      card('Recent', el('button', {textContent: 'Undo the last save', onclick: () => act({do: 'undo'})}), D.recent.map(r => el('div', {className: 'small'}, el('span', {className: 'dim', textContent: `${r.at} · ${r.action} · `}), r.what)))];
+  }},
+  questions: {label: 'Questions', count: () => D.questions.length + D.gaps.length, show() {
+    const rows = list => list.map(([about, text]) => el('div', {}, text, ' ', I[about] && itemLink(about)));
+    return [card('Questions', rows(D.questions), !D.questions.length && dim('none')), card('Gaps', rows(D.gaps), !D.gaps.length && dim('none')), D.problems.length && card('Problems', D.problems.map(p => el('div', {className: 'fails', textContent: p})))];
+  }},
+  tools: {label: 'Tools', count: () => D.tools.length, show() {
+    const out = el('pre');
+    return [dim('What this map’s pack can run. Changes a tool makes go through the checks and the approval setting.'), table(['Tool', 'Kind', 'Does', ''], D.tools.map(t => [null, t.name, t.role, t.does, el('button', {textContent: 'Run', onclick: async () => { const text = await post('/act', {do: 'run', tool: t.name}); await load(false); if (text) { out.replaceChildren(el('div', {textContent: text})); } }})])), !D.tools.length && dim('This pack lists none.'), el('p'), out];
+  }},
+  settings: {label: 'Settings', count: () => '', show() {
+    const web = el('select', {onchange: () => act({do: 'web', to: web.value})}, ['automatic', 'on', 'off'].map(o => el('option', {textContent: o}))); web.value = D.web;
+    return [card('Web research', el('div', {}, `Now ${D.web_now ? 'on' : 'off'}. `, web), dim('Automatic turns it off once private files are added; on risks them leaving through searches.')),
+      card('Approval', dim('Review all: every change waits. Auto-add: sourced additions save, the rest waits. Auto: everything that passes the checks saves before you see it.')),
+      card('Files to map', dim('Put them in this map’s material/ folder.'))];
+  }},
+};
+
+function itemPage(i) {
+  const links = linksOf(i.id), affected = el('div', {}, dim('…'));
+  fetch(`${BASE}/impact?id=${encodeURIComponent(i.id)}`).then(r => r.ok ? r.json() : []).then(list => affected.replaceChildren(...(list.length ? list.map(a => el('div', {}, itemLink(a.id), el('span', {className: 'dim small', textContent: '  ' + a.via}))) : [dim('Nothing, along relations that carry change.')])));
+  const props = Object.entries(i.fields).filter(([k]) => !['description', 'from'].includes(k) && !(i.type === 'parameter' && k === 'value'));
+  const where = k => { const p = i.proof?.[k]; if (!p) return el('span', {className: 'dim', textContent: 'no source'}); if (p.source === 'derived') return `derived: ${p.quote}`; const [, path, line] = p.source.match(/^(.*?)(?::L(\d+))?$/); return source(`${p.trust}, ${path}${line ? ':' + line : ''}`, path, line); };
+  return [el('div', {className: 'dim'}, dot(i.type), `${i.type} · ${i.id}`), i.fields.description && el('p', {textContent: i.fields.description}),
+    i.type === 'parameter' && card('Setting', knobControl(i), dim(`Allowed: ${range(i.values)}. ${i.knob.failures.join('; ')} Recorded in this map only.`)),
+    props.length ? card('Properties', table(['Property', 'Value', 'Where from'], props.map(([k, v]) => [null, k, v, where(k)]))) : null,
+    Object.keys(i.requires || {}).length ? card('Requires', Object.entries(i.requires).map(([k, v]) => el('div', {textContent: need(k, v)}))) : null,
+    i.type === 'slot' && card('Options', (D.slots[i.id] || []).map(o => el('div', {}, itemLink(o.id), ' · ', verdictText(o))), !(D.slots[i.id] || []).length && dim('Nothing offered yet.')),
+    i.type === 'connection' && card('Fit', (i.judged || []).map(t => el('div', {textContent: t}))),
+    card('Links', links.map(([a, r, b]) => el('div', {}, itemLink(a), ` ${r} `, itemLink(b))), !links.length && dim('none')),
+    card('Affected if this changes', affected),
+    card('Sources', i.evidence.map(quoteBlock), !i.evidence.length && el('div', {className: 'fails', textContent: 'Nothing cited.'}))];
+}
+
+async function sourcePage(path, line) {
+  const r = await fetch(`${BASE}/file/${path.split('/').map(encodeURIComponent).join('/')}`);
+  if (!r.ok) return [dim('Cannot read that file.')];
+  const lines = (await r.text()).split('\n'), cited = {};
+  for (const i of D.items) for (const e of i.evidence) { const m = e.source.match(/^(.*?):L(\d+)$/); if (m && m[1] === path) (cited[m[2]] ||= []).push(i.id); }
+  const shown = lines.slice(0, 4000).map((t, n) => el('div', {className: cited[n + 1] ? 'hit' : '', id: 'L' + (n + 1), title: cited[n + 1] ? 'cited by ' + cited[n + 1].join(', ') : ''}, el('i', {textContent: n + 1}), t));
+  setTimeout(() => $('L' + (line || Object.keys(cited)[0]))?.scrollIntoView({block: 'center'}));
+  const users = [...new Set(Object.values(cited).flat())];
+  return [users.length ? el('p', {}, 'Cited by ', joined(users.slice(0, 20).map(itemLink))) : null, el('pre', {}, shown)];
+}
+
+function route() { const [section, ...rest] = location.hash.replace(/^#\//, '').split('/'); return [section || 'items', rest.map(decodeURIComponent).join('/')]; }
+
+let drawing = 0;
+async function draw() {
+  const [section, arg] = route(), mine = ++drawing;
+  $('name').textContent = D.name; $('pack').textContent = D.pack_name + ' pack';
+  $('mode').replaceChildren(...[['review', 'Review all'], ['add', 'Auto-add'], ['auto', 'Auto']].map(([k, label]) => el('button', {textContent: label, className: k === D.mode ? 'on' : '', onclick: () => act({do: 'mode', to: k})})));
+  const on = section === 'item' ? 'items' : section === 'source' ? 'sources' : section;
+  $('nav').replaceChildren(...Object.entries(SECTIONS).flatMap(([k, s]) => [k === 'review' && el('hr'), el('button', {className: k === on ? 'on' : '', onclick: () => location.hash = '/' + k}, el('span', {textContent: s.label}), el('span', {className: 'dim', textContent: s.count()}))].filter(Boolean)));
+  let title, body, extra = null;
+  if (section === 'item' && I[arg]) { selected = arg; title = I[arg].title; body = itemPage(I[arg]); extra = link('Show in graph', '/graph'); }
+  else if (section === 'source') { const m = arg.match(/^(.*?)(?::(\d+))?$/); title = m[1]; body = await sourcePage(m[1], m[2]); }
+  else { const s = SECTIONS[section] || SECTIONS.items; title = s.label; body = s.show(); }
+  if (mine !== drawing) return;
+  $('bar').replaceChildren(el('h2', {textContent: title}), el('span', {className: 'grow'}), extra || '');
+  const view = $('view');
+  view.classList.toggle('full', section === 'graph');
+  if (section === 'graph') {   // moving the frame would reload it: replace only what is around it
+    const [chips] = body;
+    if (frame.parentNode !== view) view.replaceChildren(chips, frame); else view.firstChild.replaceWith(chips);
+    focusGraph();
+  }
+  else { frame = null; view.replaceChildren(...body.flat().filter(Boolean)); }
+  about();
+}
+function about() {
+  $('about').replaceChildren(...(selected && I[selected] ? [el('div', {className: 'dim small', textContent: 'The chat is told you are looking at'}), el('b', {textContent: I[selected].title}),
+    el('div', {className: 'row'}, el('button', {textContent: 'Open', onclick: () => location.hash = '/item/' + encodeURIComponent(selected)}), el('button', {textContent: 'Clear', onclick: () => { selected = null; about(); }}))] : [dim('Nothing selected.')]));
+}
+const focusGraph = () => { frame?.contentWindow?.postMessage({mapkit: 'hide', types: [...hidden]}, location.origin); if (frame && selected) frame.contentWindow?.postMessage({mapkit: 'focus', id: selected}, location.origin); };
+addEventListener('message', e => { if (e.origin !== location.origin || !frame || e.source !== frame.contentWindow) return;
+  if (e.data?.mapkit === 'select') { selected = I[e.data.id] ? e.data.id : null; about(); }
+  if (e.data?.mapkit === 'ready') focusGraph(); });
+
+async function load(redraw = true) {
+  D = await (await fetch(BASE + '/cms.json')).json();
+  I = Object.fromEntries(D.items.map(i => [i.id, i]));
+  if (redraw) await draw();
+}
+$('search').oninput = () => { filter = $('search').value; if (['item', 'source', 'graph'].includes(route()[0])) location.hash = '/items'; else draw(); };
+$('talk').onclick = () => $('app').classList.toggle('nochat');
+onhashchange = draw;
+
+/* chat */
+async function poll() {
+  try {
+    const r = await (await fetch(BASE + '/chat/log?after=' + seen)).json(), log = $('log');
+    if (r.total < seen) { log.replaceChildren(); seen = 0; return poll(); }
+    for (const e of r.entries) log.append(el('div', {className: e.who, textContent: e.text}));
+    seen = r.total; if (r.entries.length) log.scrollTop = log.scrollHeight;
+    setTimeout(poll, r.busy ? 700 : 3000);
+  } catch { setTimeout(poll, 5000); }
+}
+async function say() { const text = $('text').value.trim(); if (!text) return;
+  const message = selected && I[selected] ? `(Looking at the item "${selected}".) ${text}` : text;
+  if (await post('/chat/send', {message, model: $('model').value}) !== null) $('text').value = ''; }
+$('send').onclick = say; $('stop').onclick = () => post('/chat/stop'); $('fresh').onclick = () => post('/chat/new').then(() => { $('log').replaceChildren(); seen = 0; });
+$('text').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); say(); } };
+
+load().then(() => {
+  poll();
+  new EventSource(BASE + '/events').addEventListener('map', () => {
+    if (document.activeElement?.closest?.('#view') || route()[0] === 'graph') load(false); else load();
+  });
+});
+</script>
+</html>

@@ -287,6 +287,12 @@ def build(folder, doc=None):
                 slot["judged"] = [compat.summary({"title": i["title"], "verdict": compat.verdict(f, u), "failures": f, "unknowns": u})
                                   for i, (f, u, _) in options]
     unfit = [[c["id"], compat.summary(c)] for c in joined if c["verdict"] != "fits"]
+    for item in data["items"]:
+        if item["type"] == "parameter":
+            found = compat.knob(item)
+            item["knob"] = found
+            if found["verdict"] == "fails":
+                unfit.append([item["id"], compat.summary(found)])
     data["gaps"] = missing + unfit + pack["gaps"](data["items"])
     data["inferred"] = sum(any(e["trust"] == "inferred" for e in i["evidence"]) for i in data["items"])
     data["numbers"] = pack["numbers"](data["items"])

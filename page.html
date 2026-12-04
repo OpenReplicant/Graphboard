@@ -30,8 +30,10 @@ ul{padding-left:18px;margin:0}li{margin:4px 0}
 <script>/*__LIBRARY__*/</script>
 <script>
 let D, I, edges;
+let FULL, hidden = new Set();   // inside the content screen, whole types can be left out
 function load(data) {
-  D = data;
+  FULL = data;
+  D = {...data, items: data.items.filter(i => !hidden.has(i.type))};
   I = Object.fromEntries(D.items.map(i => [i.id, i]));
   edges = [];
   for (const i of D.items) for (const [r, ts] of Object.entries(i.rel)) for (const t of ts) if (I[t]) edges.push({id: `${i.id}|${r}|${t}`, source: i.id, target: t, data: {rel: r}});
@@ -59,7 +61,7 @@ async function draw(keep) {
     node: {state: {on: {lineWidth: 4, stroke: '#6d78f0'}, near: {lineWidth: 2.5}, off: {opacity: .28, labelOpacity: .35},
       fresh: {lineWidth: 5, stroke: '#22c55e', shadowColor: '#22c55e', shadowBlur: 18}}},
     behaviors: ['drag-canvas', 'zoom-canvas']});
-  graph.on('node:click', e => { if (!e.target.id.startsWith('lane:')) show(e.target.id); });
+  graph.on('node:click', e => { if (!e.target.id.startsWith('lane:')) { show(e.target.id); tell({mapkit: 'select', id: e.target.id}); } });
   graph.on('canvas:click', () => { mark(null); overview(); });
   await graph.render();
   if (zoom) { await graph.zoomTo(zoom, false); await graph.translateTo(at, false); } else if (drawn.nodes.length) await fit();
@@ -77,6 +79,14 @@ function mark(id) {
   graph.setElementState(states);
 }
 
+const embedded = window.parent !== window && new URLSearchParams(location.search).has('embed');
+const tell = message => { if (embedded) window.parent.postMessage(message, location.origin); };
+if (embedded) { for (const id of ['title']) document.getElementById(id).hidden = true; document.getElementById('side').hidden = true; document.querySelector('main').style.gridTemplateColumns = 'minmax(0,1fr)'; }
+addEventListener('message', e => {
+  if (!embedded || e.origin !== location.origin || e.source !== window.parent) return;
+  if (e.data?.mapkit === 'focus' && I[e.data.id]) show(e.data.id);
+  if (e.data?.mapkit === 'hide') { const next = new Set(e.data.types); if ([...next].sort().join() === [...hidden].sort().join()) return; hidden = next; load(FULL); overview(); draw(); }
+});
 const ref = id => { const b = el('button', I[id]?.title || id, 'link'); b.onclick = () => show(id); return b; };
 function show(id) {
   const i = I[id]; if (!i) return;
@@ -117,7 +127,7 @@ function header() {
 header();
 for (const v of PACK.views) { const b = el('button', v.label, v === view ? 'on' : null); b.onclick = () => { view = v; for (const x of $('views').children) x.classList.toggle('on', x === b); overview(); draw(); }; $('views').append(b); }
 $('fit').onclick = fit;
-overview(); draw();
+overview(); draw().then(() => tell({mapkit: 'ready'}));
 
 /* In the dashboard the map follows its file: on each change, fetch it, redraw in place, and light up what changed. */
 if (D.live) {
@@ -126,7 +136,7 @@ if (D.live) {
     if (ev.data === stamp) return;
     stamp = ev.data;
     const live = D.live, next = await (await fetch(live.json)).json();
-    const was = Object.fromEntries(D.items.map(i => [i.id, JSON.stringify(i)]));
+    const was = Object.fromEntries(FULL.items.map(i => [i.id, JSON.stringify(i)]));
     fresh = next.items.filter(i => was[i.id] !== JSON.stringify(i)).map(i => i.id);
     load({...next, live});
     header();

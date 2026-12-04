@@ -11,7 +11,7 @@ import yaml
 
 import mapkit
 
-SUFFIXES = {".py", ".html", ".js", ".yaml", ".md", ".sh"}
+SUFFIXES = {".py", ".html", ".js", ".yaml", ".md", ".sh"}   # selfruntime.yaml among them
 SKIP = ("vendor/", "examples/", "mockups/", "docs/")
 FROM_CODE = ("imports", "reads")
 
@@ -65,7 +65,51 @@ def moved(folder, line):
     return None
 
 
-def refresh(folder, source=mapkit.HERE):
+def claude_help():
+    claude = shutil.which("claude")
+    if not claude:
+        return ""
+    try:
+        return subprocess.run([claude, "--help"], capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def runtime(folder, help_text):
+    """Changes for what runs and what can be chosen or tuned (selfruntime.yaml), each citing the line that says so."""
+    spec = folder / "material" / "code" / "selfruntime.yaml"
+    if not spec.is_file():
+        return []
+    saved = folder / "material" / "runtime" / "claude-help.txt"
+    if help_text:
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        saved.write_text(help_text)
+
+    def cite(path, text):
+        target = folder / path
+        if target.is_file():
+            for n, line in enumerate(target.read_text(errors="replace").splitlines(), 1):
+                if text in line:
+                    return f'stated | {path}:L{n} | "{text}"'
+        return None
+
+    out = []
+    for entry in yaml.safe_load(spec.read_text()) or []:
+        entry = dict(entry)
+        code, said, also = entry.pop("code", None), entry.pop("help", None), entry.pop("help_also", None)
+        main = cite(f"material/code/{code[0]}", code[1]) if code else cite("material/runtime/claude-help.txt", said)
+        if not main:
+            continue
+        other = also and cite("material/runtime/claude-help.txt", also)
+        change = {"set": entry.pop("id"), **entry, "evidence": [main, *([other] if other else [])]}
+        known = [k for k in ("value", "default") if k in change]
+        if known:
+            change["proof"] = {k: main for k in known}
+        out.append(change)
+    return out
+
+
+def refresh(folder, source=mapkit.HERE, help_text=None):
     """Build or update the self map in FOLDER from the code in SOURCE. Returns a line saying what it holds."""
     folder, source = Path(folder), Path(source)
     if not folder.exists():
@@ -94,9 +138,27 @@ def refresh(folder, source=mapkit.HERE):
         kept["evidence"] = list(dict.fromkeys(evidence))
         new[name] = (g["type"], kept)
     for name, (type_, fields) in old.items():
-        if name not in new and fields.get("from") != "code":
+        if name not in new and fields.get("from") not in ("code", "runtime"):
             evidence = [e for e in (moved(folder, e) for e in mapkit.many(fields.get("evidence"))) if e]
             new[name] = (type_, {**fields, "evidence": evidence or ["recalled | model | its quote is no longer in the code"]})
+    running = runtime(folder, claude_help() if help_text is None else help_text)
+    present = set(new) | {c["set"] for c in running} | {n for n, (_, f) in old.items() if f.get("from") not in ("code", "runtime")}
+    for change in running:
+        name, type_ = change["set"], change["type"]
+        kept = dict(old.get(name, (None, {}))[1])
+        fields = {k: v for k, v in change.items() if k not in ("set", "type", "evidence", "proof")}
+        for key in ("needs", "partOf", "fills", "paramOf"):   # only what is actually there
+            if key in fields:
+                there = [t for t in mapkit.many(fields[key]) if t in present]
+                fields[key] = there if len(there) > 1 else there[0] if there else None
+        mine = {k: v for k, v in (kept.get("proof") or {}).items() if k == "value"}   # a value the user set stays
+        kept.update({k: v for k, v in fields.items() if v is not None})
+        kept["from"] = "runtime"
+        kept["proof"] = {**(change.get("proof") or {}), **mine}
+        if not kept["proof"]:
+            del kept["proof"]
+        kept["evidence"] = change["evidence"]
+        new[name] = (type_, kept)
     gone = set(old) - set(new)
     for _, fields in new.values():
         for key, value in list(fields.items()):

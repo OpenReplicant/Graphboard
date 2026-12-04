@@ -1,0 +1,52 @@
+# What runs, and what can be chosen or tuned, in mapkit and in the Claude Code that drives it. The self map adds
+# these to what it reads from the code. Each entry points at the line that says so: `code: [file, text]` in this
+# code, or `help: text` in `claude --help` as saved at the last refresh. An entry whose line is gone is left out.
+#   slot: filled by one of several alternatives.   parameter: tuned, within choices or a range.
+
+- {id: mapkit, type: system, title: mapkit, code: [mapkit.py, "mapkit"]}
+- {id: claude-code, type: system, title: Claude Code, partOf: mapkit, help: "Claude Code - starts an interactive session by default",
+   description: "the harness: runs the model, its tools, hooks and MCP servers"}
+
+# processes and services
+- {id: dashboard, type: service, title: Dashboard server, partOf: mapkit, needs: dashboard-py, code: [dashboard.py, "Listens on 127.0.0.1 only"]}
+- {id: map-server, type: process, title: Map MCP server, partOf: mapkit, needs: mcp-server-py, fills: claude-mcp-servers,
+   code: [mcp_server.py, "An MCP server over one map folder"]}
+- {id: chat-run, type: process, title: "Chat message (claude -p)", partOf: mapkit, needs: [chat-py, claude-code, map-server], code: [chat.py, "Each message runs the `claude` command"]}
+- {id: agent-session, type: process, title: Agent session, partOf: mapkit, needs: [agent-py, claude-code, map-server, memory-hooks], code: [agent.py, "Turn mapkit on as an agent"]}
+- {id: memory-hooks, type: process, title: "Memory hooks (session start, each prompt)", partOf: mapkit, needs: agent-py, fills: claude-hooks,
+   code: [agent.py, 'settings = {"hooks": {"SessionStart"']}
+- {id: pack-tool, type: process, title: Pack tool run, partOf: mapkit, needs: modules-py, code: [modules.py, "done = subprocess.run([sys.executable"]}
+
+# Claude Code: slots, filled by alternatives
+- {id: claude-model, type: slot, title: Model, partOf: claude-code, help: "--model <model>"}
+- {id: claude-mcp-servers, type: slot, title: MCP servers, partOf: claude-code, help: "--mcp-config <configs...>"}
+- {id: claude-hooks, type: slot, title: Hooks, partOf: claude-code, help: "--include-hook-events"}
+- {id: claude-skills, type: slot, title: Skills and commands, partOf: claude-code, help: "--disable-slash-commands"}
+- {id: claude-plugins, type: slot, title: Plugins, partOf: claude-code, help: "--plugin-dir <path>"}
+- {id: claude-subagents, type: slot, title: Subagents, partOf: claude-code, help: "--agents <json-or-file>"}
+- {id: claude-prompt, type: slot, title: Added system prompt, partOf: claude-code, help: "--append-system-prompt <prompt>"}
+- {id: model-haiku, type: option, title: haiku, fills: claude-model, code: [chat.py, 'MODELS = ("haiku", "sonnet", "opus")']}
+- {id: model-sonnet, type: option, title: sonnet, fills: claude-model, code: [chat.py, 'MODELS = ("haiku", "sonnet", "opus")']}
+- {id: model-opus, type: option, title: opus, fills: claude-model, code: [chat.py, 'MODELS = ("haiku", "sonnet", "opus")']}
+- {id: skill-graph, type: option, title: graph skill, fills: claude-skills, code: [skills/graph/SKILL.md, "name: graph"]}
+- {id: skill-agent, type: option, title: agent skill, fills: [claude-skills, claude-prompt], code: [skills/agent/SKILL.md, "You are mapkit, running as an agent"]}
+
+# Claude Code: parameters, tuned
+- {id: claude-effort, type: parameter, title: Effort level, paramOf: claude-code, choices: [low, medium, high, xhigh, max], help: "(low, medium, high, xhigh, max)"}
+- {id: claude-permission-mode, type: parameter, title: Permission mode (agent), paramOf: claude-code, default: manual,
+   choices: [acceptEdits, auto, bypassPermissions, manual, dontAsk, plan], code: [agent.py, '"--permission-mode", "manual"'], help_also: "--permission-mode <mode>"}
+- {id: claude-setting-sources, type: parameter, title: Setting sources loaded, paramOf: claude-code, default: project,
+   choices: [user, project, local], code: [agent.py, '"--setting-sources", "project"'], help_also: "--setting-sources <sources>"}
+- {id: claude-tools, type: parameter, title: Built-in tools available, paramOf: claude-code, help: "--tools <tools...>"}
+- {id: claude-autocompact, type: parameter, title: Auto-compact window, paramOf: claude-code, default: auto, help: "--autocompact <auto|tokens>"}
+- {id: claude-budget, type: parameter, title: Spending limit per run, paramOf: claude-code, unit: USD, help: "--max-budget-usd <amount>"}
+
+# mapkit: parameters
+- {id: approve-setting, type: parameter, title: Approval setting, paramOf: mapkit, default: add, choices: [review, add, auto], code: [approval.py, 'MODES = ("review", "add", "auto")']}
+- {id: web-setting, type: parameter, title: Web research, paramOf: mapkit, default: automatic, choices: [automatic, "on", "off"], code: [cms.py, 'to in ("automatic", "on", "off")']}
+- {id: dashboard-port, type: parameter, title: Dashboard port, paramOf: dashboard, default: 8750, min: 1024, max: 65535, code: [mapkit.py, "default=8750"]}
+- {id: query-limit, type: parameter, title: Rows a query returns, paramOf: map-server, default: 200, min: 1, code: [graph.py, "limit=200"]}
+- {id: tool-timeout, type: parameter, title: Pack tool time limit, paramOf: pack-tool, default: 120, unit: s, min: 1, code: [modules.py, "timeout=120"]}
+- {id: rule-depth, type: parameter, title: Conditions per learned rule, paramOf: mapkit, default: 2, min: 0, code: [packs/experience/scripts/episodes.py, "DEPTH = 2"]}
+- {id: rule-least, type: parameter, title: Examples a rule branch needs, paramOf: mapkit, default: 3, min: 1, code: [packs/experience/scripts/episodes.py, "LEAST = 3"]}
+- {id: rule-hold, type: parameter, title: Episodes held back (one in), paramOf: mapkit, default: 5, min: 2, code: [packs/experience/scripts/episodes.py, "HOLD = 5"]}

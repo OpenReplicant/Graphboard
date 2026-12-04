@@ -339,6 +339,122 @@ class CoreTest(unittest.TestCase):
             modules.run(folder, "nothing")
 
 
+class ExperienceTest(unittest.TestCase):
+    """A made-up world: a thing seen at (right, forward), turning, and picking up a named item."""
+
+    def setUp(self):
+        import json
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.folder = mapkit.new_client(self.tmp.name, "w", pack="experience")
+        traces = self.folder / "material/traces"
+        traces.mkdir(parents=True)
+        for e in range(10):
+            r, f, bag, steps = e % 4 - 1, e % 3 + 1, [], []
+            seen = lambda: {"summary": "x" * 80, "objects": [{"type": "key", "right": r, "forward": f}], "bag": list(bag), "light": "off"}
+            for i, (action, params) in enumerate([("turn", {}), ("take", {"item": f"nut{e}"}), ("turn", {}), ("wait", {}),
+                                                   ("turn", {}), ("take", {"item": "cog"})]):
+                steps.append({"index": i, "verdict": "run", "action": action, "params": params, "state": {"observation": seen()}})
+                if action == "turn":
+                    r, f = f, -r
+                elif action == "take":
+                    bag.append(params["item"])
+            steps.append({"index": 6, "verdict": "finish", "state": {"observation": seen()}})
+            (traces / f"ep{e}.json").write_text(json.dumps({"steps": steps}))
+
+    def test_rules_are_learned_from_episodes_and_scored_on_held_back_ones(self):
+        import approval, modules
+        modules.run(self.folder, "traces")
+        self.assertIn("act-turn", {i["id"] for i in mapkit.build(self.folder)["items"]})
+        modules.run(self.folder, "learn")
+        self.assertEqual([i for i in mapkit.build(self.folder)["items"] if i["type"] == "rule"], [])
+        self.assertTrue((self.folder / ".mapkit/queue.json").is_file())
+        approval.decide(self.folder, "all", True)
+        data = mapkit.build(self.folder)
+        titles = [i["title"] for i in data["items"] if i["type"] == "rule"]
+        self.assertEqual(data["problems"], [])
+        for wanted in ("turn: objects.forward takes minus right", "turn: objects.right takes forward", "take: bag gains its item"):
+            self.assertIn(wanted, titles)
+        score = modules.run(self.folder, "score")
+        self.assertRegex(score, r"changes foreseen +rules (\d+)/\1 ")
+        self.assertIn("nothing changes 0/", score)
+        self.assertNotIn("waiting", modules.run(self.folder, "learn"))
+
+
+class ToolsOverMcpTest(unittest.TestCase):
+    """What a model would call, called without one."""
+
+    def test_the_core_answers_over_mcp(self):
+        from mcp import Client
+        import mcp_server
+
+        async def run():
+            async with Client(mcp_server.server(HERE / "examples/gears")) as client:
+                async def call(tool, **args):
+                    result = await client.call_tool(tool, args)
+                    self.assertFalse(result.is_error, result.content[0].text)
+                    return result.content[0].text
+                return (await call("candidates", slot="driven-gear"), await call("connections"),
+                        await call("rollup", item="pinion"), await call("pack_tools"), await call("impact", item="pinion"))
+        options, joined, branch, offered, hit = asyncio.run(run())
+        self.assertIn("FITS    gear-a", options)
+        self.assertIn("FITS    mesh", joined)
+        self.assertIn("pinion-teeth", branch)
+        self.assertIn("lists no tools", offered)
+        self.assertIn("mesh", hit)
+
+
+class ParameterTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.folder = mapkit.new_client(self.tmp.name, "x", pack="general")
+        item = lambda name, type_, **more: {"set": name, "type": type_, "evidence": ["recalled | model | test"], **more}
+        self.assertEqual(mapkit.edit_map(self.folder, [
+            item("motor", "option"), item("speed", "parameter", paramOf="motor", default=100, min=10, max=200),
+            item("load", "option", derive={"power": "@speed.value * 2"})])[1], [])
+
+    def items(self):
+        return {i["id"]: i for i in mapkit.build(self.folder)["items"]}
+
+    def test_a_knob_has_a_default_a_range_and_feeds_what_derives_from_it(self):
+        self.assertEqual((self.items()["speed"]["knob"]["verdict"], self.items()["load"]["values"]["power"]), ("fits", 200))
+        mapkit.edit_map(self.folder, [{"set": "speed", "value": 500}])
+        self.assertTrue(any("over the max" in text for _, text in mapkit.build(self.folder)["gaps"]))
+
+    def test_the_screen_tunes_a_knob_within_its_range_and_cites_the_choice(self):
+        import cms
+        with self.assertRaises(ValueError):
+            cms.act(self.folder, {"do": "tune", "item": "speed", "value": "5000"})
+        cms.act(self.folder, {"do": "tune", "item": "speed", "value": "150"})
+        speed = self.items()["speed"]
+        self.assertEqual((speed["values"]["value"], speed["proof"]["value"]["status"], self.items()["load"]["values"]["power"]), (150, "found", 300))
+        cms.act(self.folder, {"do": "tune", "item": "speed", "value": ""})
+        self.assertNotIn("value", self.items()["speed"]["values"])
+        self.assertEqual(mapkit.build(self.folder)["problems"], [])
+
+    def test_every_runtime_entry_still_points_at_a_line_in_the_code(self):
+        for entry in yaml.safe_load((HERE / "selfruntime.yaml").read_text()):
+            if "code" in entry:
+                self.assertIn(entry["code"][1], (HERE / entry["code"][0]).read_text(), entry["id"])
+
+    def test_the_self_map_names_processes_slots_and_knobs_and_keeps_a_users_choice(self):
+        import cms, selfmap
+        own = Path(self.tmp.name) / "self"
+        help_text = "Claude Code - starts an interactive session by default\n  --model <model>  x\n  (low, medium, high, xhigh, max)\n"
+        selfmap.refresh(own, help_text=help_text)
+        data = cms.data(own)
+        found = {i["id"]: i for i in data["items"]}
+        self.assertEqual(data["problems"], [])
+        self.assertTrue({"dashboard", "map-server", "claude-model", "claude-effort", "approve-setting", "skill-graph"} <= set(found))
+        self.assertNotIn("claude-plugins", found)          # nothing said it: left out
+        self.assertEqual({o["id"] for o in data["slots"]["claude-model"]}, {"model-haiku", "model-sonnet", "model-opus"})
+        cms.act(own, {"do": "tune", "item": "claude-effort", "value": "low"})
+        selfmap.refresh(own, help_text=help_text)
+        effort = {i["id"]: i for i in mapkit.build(own)["items"]}["claude-effort"]
+        self.assertEqual((effort["values"]["value"], effort["proof"]["value"]["status"]), ("low", "found"))
+
+
 class AgentTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -489,6 +605,8 @@ class DashboardTest(unittest.TestCase):
         folder = next(p for p in self.root.iterdir() if p.name.startswith("map-"))
         self.assertEqual(self.call(f"/c/{folder.name}/map")[0], 200)
         self.assertIn("Web research", self.call(f"/c/{folder.name}")[1])
+        self.assertEqual(json.loads(self.call(f"/c/{folder.name}/cms.json")[1])["items"], [])
+        self.assertEqual(self.call(f"/c/{folder.name}/act", {"do": "mode", "to": "auto"})[0], 403)   # no X-Mapkit header
 
     def test_stays_inside_the_client_folder(self):
         self.call("/new", {"name": "Acme"})

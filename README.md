@@ -25,6 +25,13 @@ another item); options carry the properties, with `proof: {property: evidence li
 SLOT [--ask]` says fits, fails or unknown. Try `./mapkit.py candidates examples/gears driven-gear`. The ideas behind
 this are in `docs/theory.md`.
 
+**Screen:** each map opens as a content view (`cms.html`): items, graph with type filters, slots, parameters,
+connections, types, sources with cited lines, review, questions, pack tools, settings, and the chat beside it.
+
+**Parameters:** a `parameter` item (`paramOf` a part) is a knob with `default`, `value`, `min`, `max`, `choices`,
+`unit`. A `slot` is filled by alternatives; a parameter is tuned. The self map (`./mapkit.py self ~/Clients`) lists
+mapkit's processes and Claude Code's slots and parameters (`selfruntime.yaml`), each citing a line.
+
 **Core:** every map has parts (`partOf`), slots, options, catalogs, ports (`portOf`) and connections (`joins` two
 ports). `derive:` values follow from others and `requires:` may state rules between properties (`expr.py`: arithmetic
 and comparisons only). `./mapkit.py connections|candidates|rollup FOLDER ...` judges and sums up.
@@ -32,6 +39,11 @@ and comparisons only). `./mapkit.py connections|candidates|rollup FOLDER ...` ju
 **Modules:** a pack card may list `encoders`, `processors` and `decoders`, scripts in its folder;
 `./mapkit.py tools FOLDER` lists them and `run FOLDER TOOL` runs one, with changes going through checks and approval.
 Pack code runs with your permissions.
+
+**Experience:** the `experience` pack takes what an agent saw, did and got back. Put harness traces in
+`material/traces`, then `./mapkit.py run FOLDER traces`, `learn`, `score`. Rules (what each action changes, and when)
+are learned by counting, with no model, and scored on held-back episodes. In the default approval setting, learned
+rules wait for you in Review.
 
 **Agent:** `./mapkit.py agent` starts Claude Code with a long-term memory map (`~/Clients/memory`), a map of
 mapkit's own code (`~/Clients/self`, rebuilt each start) and a git worktree (`~/Clients/agent-workspace`, branch

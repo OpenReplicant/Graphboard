@@ -84,6 +84,8 @@ class Values:
             ok = all(sourced(self.items[n], p) for n, p in self.used[before:])
             item["proof"][prop] = {"trust": "stated" if ok else "inferred", "status": "found",
                                    "source": "derived", "quote": item["derive"][prop]}
+        if prop == "value" and item["values"].get(prop) is None and item["type"] == "parameter":
+            prop = "default"
         if item["values"].get(prop) is None:
             raise Unknown(f"{name}'s {prop}")
         self.used.append((name, prop))
@@ -182,6 +184,29 @@ def judge(option, asker, items):
 
 def verdict(failures, unknowns):
     return "fails" if failures else "unknown" if unknowns else "fits"
+
+
+def knob(item):
+    """A parameter judged: its value (or default) against its min, max and choices."""
+    values = item["values"]
+    now = values.get("value", values.get("default"))
+    failures, unknowns = [], []
+    if now is None:
+        unknowns.append("its value")
+    else:
+        v = expr.value(now)
+        for bound, ok in (("min", lambda a, b: a >= b), ("max", lambda a, b: a <= b)):
+            if bound in values:
+                limit = expr.value(values[bound])
+                if not all(isinstance(x, (int, float)) for x in (v, limit)):
+                    failures.append(f"{now} cannot be compared with {bound} {values[bound]}")
+                elif not ok(v, limit):
+                    failures.append(f"{now} is {'under' if bound == 'min' else 'over'} the {bound} {values[bound]}")
+        choices = values.get("choices")
+        if choices is not None and v not in expr.value(choices if isinstance(choices, list) else [choices]):
+            failures.append(f"{now} is not one of {', '.join(map(str, choices if isinstance(choices, list) else [choices]))}")
+    return {"id": item["id"], "title": item["title"], "verdict": verdict(failures, unknowns), "now": now,
+            "set": "value" in values, "failures": failures, "unknowns": unknowns}
 
 
 def connections(items):

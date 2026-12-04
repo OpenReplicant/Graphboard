@@ -83,10 +83,10 @@ H-JEPA as one part of a larger model, with knowledge remaining claims with prove
 | Needed for that | mapkit today |
 |---|---|
 | Entities and hierarchy | entities; hierarchy only as ordinary links |
-| State that changes over time | no |
-| Actions and their observed outcomes | no; only a log of edits |
+| State that changes over time | episodes as files; no persistent world state |
+| Actions and their observed outcomes | `experience` pack |
 | Embeddings | no |
-| Learned prediction | no; `impact` follows declared links |
+| Learned prediction | counted one-step rules; `impact` follows declared links |
 
 **Embodied experience** is the missing input, and the route there. It needs an encoder from episodes (what was seen,
 what was done, what followed) into the graph and into a time-ordered record. The dual-process harness already runs
@@ -155,8 +155,46 @@ These are named from general knowledge and have not been reviewed here.
   and not yet tested for whether it answers questions as well with less text.
 - **Module contract:** a pack card lists encoders, processors and decoders; only the software pack's encoder uses it.
 
-Still missing: embodied experience, state over time, units on numbers, tolerances, and solving (the map judges given
+Still missing then: embodied experience, state over time, units on numbers, tolerances, and solving (the map judges given
 values; it does not search for values that would satisfy the rules).
+
+## Embodied experience, first version (2026-12-04)
+
+The `experience` pack keeps episodes as files and puts into the map what persists: the world, its actions, and rules
+for what each action changes. Rules are counted, with up to two conditions, with no model involved. An effect can add
+a number, copy a neighbouring value (possibly negated), use the action's parameter, or set a value. Every fifth
+episode is held back for scoring. Two harness worlds, same code:
+
+| Held-back episodes | Changes foreseen | False alarms | "Nothing changes" foresees |
+|---|---|---|---|
+| Order desk | 342 of 342 | 0 of 1926 | 0 |
+| BabyAI (50 recorded episodes) | 412 of 695 (59%) | 49 of 444 (11%) | 0 |
+| BabyAI, 40 fresh random-action episodes on dev seeds | 1215 of 2695 (45%) | 697 of 2855 (24%) | 0 |
+
+It recovered that going forward brings things one step nearer, and that turning exchanges "ahead" and "to the side"
+with a change of sign. The effect types were widened after seeing the first scores (50% and 55%), so held-back figures
+are somewhat optimistic; the fresh set was not used to choose them. The order desk is small and deterministic, so a
+full score there says little. In BabyAI most misses come from things leaving and entering view: a rule over one
+observation cannot know what it cannot see. That needs a persistent world state, which is the next piece. On the
+random episodes the rules predict fewer whole steps than "nothing changes" does (293 against 384 of 1160).
+
+## Features, slots and parameters
+
+A **feature** is the general term: any named property something carries, and so any dimension of a representation.
+The ontology says what it means (its type, unit and range). What differs is **who sets it**:
+
+| Role | Set by | In mapkit |
+|---|---|---|
+| Fact | the world; we record it | a property with a source |
+| Parameter | us, tuned within a range or choices | a `parameter` item |
+| Slot choice | us, picked among alternatives that have properties of their own | `fills` a `slot` |
+| State | the world, changing; we observe it | features in episode files |
+| Derived | computed from others | `derive` |
+
+So "feature" does not need its own type: parameters, facts, state and derived values are all features. Standard
+vocabularies use the word differently, to be careful of: in SOSA/SSN a *feature of interest* is the thing observed, not
+its property; KerML and SysML v2 use *feature* broadly for the members of a type. Both are from general knowledge and
+not checked against the specifications here.
 
 ## Options noted, not started
 
@@ -166,6 +204,6 @@ values; it does not search for values that would satisfy the rules).
 
 ## Next
 
-1. A first encoder from embodied experience: one harness world into the graph.
+1. Persistent world state: keep what has gone out of view, and predict from that.
 2. Roll-up tested on whether high-level answers stay correct with much less text; zoom in the dashboard.
 3. Entity disambiguation, test set first.

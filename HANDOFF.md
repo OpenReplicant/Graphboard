@@ -6,7 +6,12 @@ from conversation, sources and embodied experience). Latest work, not committed:
 `candidates`), `examples/gears`, the write-up. Earlier work is committed on `general-graph-map` through `0050806`
 (the "not committed" heading below is out of date). Then, also uncommitted: `expr.py` (derived values and rules),
 `port`/`connection` in `core.yaml`, `graph.rollup`, `modules.py` (pack tools). SCAD is noted as an option in
-`docs/theory.md`, not started. 39 tests.
+`docs/theory.md`, not started. That is committed (`6c8d43c`). Since, not committed: `packs/experience` (episodes in,
+counted rules out, scored on held-back episodes; no model). Owner asked to keep improving **before any LLM-backed
+testing**. Example maps: `~/Clients/babyai-world`, `~/Clients/order-desk-world`. Then: the content screen (`cms.html`, `cms.py`)
+replaces the old general-map page; `parameter` in the core; the self map covers processes and Claude Code
+(`selfruntime.yaml`, `~/Clients/self`). Fixed: `.gitignore` had kept `skills/graph/SKILL.md` out of every commit.
+45 tests. All uncommitted.
 
 ## Direction (supersedes "build business-first, don't generalise" below)
 

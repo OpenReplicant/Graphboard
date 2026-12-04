@@ -1,0 +1,15 @@
+# Embodied experience: what an agent saw, did and got back, in a game, a tool environment or from a robot.
+# Episodes stay as files (material/episodes/*.jsonl, one step a line); the map holds what persists: the world, its
+# actions and the rules learned about them, each with how often it held on episodes it was not learned from.
+title: Experience
+encoders:
+  traces: {run: scripts/traces.py, does: "harness traces in material/traces into episode files"}
+  learn:  {run: scripts/learn.py,  does: "rules for what each action changes, from the episode files"}
+processors:
+  score:  {run: scripts/score.py,  does: "how well the rules predict held-back episodes, against 'nothing changes'"}
+types:
+  world:  {note: "an environment that can be observed and acted on", color: "#0ea5e9"}
+  action: {note: "something an agent can do in it", color: "#22c55e"}
+  rule:   {note: "what an action changes, and when; learned, and scored on held-back episodes", color: "#a855f7"}
+relations:
+  about: {labels: [About, Rules], affects: source}

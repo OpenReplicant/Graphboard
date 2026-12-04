@@ -11,6 +11,7 @@ import yaml
 
 import approval
 import chat
+import cms
 import mapkit
 
 STAGES = ["prospect", "consultation booked", "consulted", "proposal sent", "client", "not now"]
@@ -59,27 +60,6 @@ def home(root):
                 f"<div class=grid>{''.join(cards) or '<div class=dim>No one yet.</div>'}</div>")
 
 
-def general(folder):
-    """A general map's page: its chat and graph, whether the web is on, and its files."""
-    i, data, base = info_of(folder), mapkit.build(folder), f"/c/{quote(folder.name)}"
-    now = {True: "on", False: "off"}.get(i.get("web"), "automatic")
-    options = "".join(f"<option{' selected' if s == now else ''}>{s}</option>" for s in ("automatic", "on", "off"))
-    files = "".join(
-        f"<li><a href='{base}/file/{quote(str(p.relative_to(folder)))}'>{e(str(p.relative_to(folder)))}</a></li>"
-        for p in sorted(folder.rglob("*")) if p.is_file() and not any(x.startswith(".") for x in p.relative_to(folder).parts))
-    problems = "".join(f"<li>{e(x)}</li>" for x in data["problems"])
-    return page(str(i.get("name") or folder.name),
-                f"<a href=/>← Maps</a><h1>{e(str(i.get('name') or folder.name))}</h1><div class=card>"
-                f"<p><a class=btn href='{base}/chat'>Chat and graph</a> <a class=btn href='{base}/map'>Open the graph</a> "
-                f"<a class=btn href='{base}/review'>Review ({len(approval.queue(folder))})</a></p>"
-                f"<p class=dim>{len(data['items'])} items. Files to map go in <code>{e(str(folder / 'material'))}</code>.</p>"
-                f"{'<h2>Problems</h2><ul>' + problems + '</ul>' if problems else ''}"
-                f"<form method=post action='{base}/info'><label>Web research (now {'on' if mapkit.web_allowed(folder) else 'off'}). "
-                f"Automatic turns it off once private files are added; on risks them leaving through searches."
-                f"<select name=web>{options}</select></label><button>Save</button></form></div>"
-                f"<div class=card><h2>Files</h2><ul>{files or '<li class=dim>none</li>'}</ul></div>")
-
-
 def review(folder, message=""):
     """What waits for approval, what was decided lately, and the setting."""
     base, name = f"/c/{quote(folder.name)}", str(info_of(folder).get("name") or folder.name)
@@ -108,8 +88,6 @@ def review(folder, message=""):
 
 
 def client(folder):
-    if info_of(folder).get("pack") not in (None, "business"):
-        return general(folder)
     i, data, base = info_of(folder), mapkit.build(folder), f"/c/{quote(folder.name)}"
     notes = folder / "notes" / "consultation.md"
     field = lambda k, label: f"<label>{label}<input name={k} value='{e(str(i.get(k) or ''), quote=True)}'></label>"
@@ -144,6 +122,7 @@ def client(folder):
     site = str(i.get("website") or "")
     link = (f"<p><a href='{e(site, quote=True)}' rel=noreferrer target=_blank>{e(site)}</a></p>"
             if site.startswith(("http://", "https://")) else "")
+    link += f"<p><a href='{base}/cms'>Open the content view</a></p>"
     return page(str(i.get("name") or folder.name), f"<a href=/>← Clients</a><h1>{e(str(i.get('name') or folder.name))}</h1>{link}"
                 f"<div class=card><form method=post action='{base}/info'><label>Stage<select name=stage>{options}</select></label>"
                 f"{field('contact', 'Contact')}{field('next_step', 'Next step')}<button>Save</button></form></div>"
@@ -151,6 +130,13 @@ def client(folder):
                 f"<div class=card><h2>Consultation notes</h2><form method=post action='{base}/notes'>"
                 f"<textarea name=notes>\n{e(notes.read_text(errors='replace') if notes.is_file() else '')}</textarea><button>Save notes</button></form></div>"
                 f"<div class=card><h2>Files</h2><ul>{files}</ul></div>")
+
+
+def content(folder):
+    """The content screen: items, slots, knobs, sources, review and chat for one map."""
+    name = str(info_of(folder).get("name") or folder.name)
+    return ((mapkit.HERE / "cms.html").read_text().replace("__TITLE__", e(name))
+            .replace("__BASE__", json.dumps(f"/c/{quote(folder.name)}").replace("<", "\\u003c")))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -214,6 +200,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(str(error), 400, "text/plain")
         self.send("ok", kind="text/plain")
 
+    def act(self, name, length):
+        """What the content screen's controls do. Like the chat, they need a header no other site can send."""
+        folder = self.folder(name)
+        if self.headers.get("X-Mapkit") != "1" or not folder:
+            return self.send("refused", 403, "text/plain")
+        try:
+            body = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError("not a request")
+            self.send(str(cms.act(folder, body)), kind="text/plain")
+        except (ValueError, OSError) as error:
+            self.send(str(error), 400, "text/plain")
+
     def go(self, to):
         self.send_response(303)
         self.send_header("Location", to)
@@ -233,7 +232,18 @@ class Handler(BaseHTTPRequestHandler):
         folder = self.folder(parts[1]) if len(parts) > 1 and parts[0] == "c" else None
         if folder:
             if len(parts) == 2:
-                return self.send(client(folder))
+                business = info_of(folder).get("pack") in (None, "business")
+                return self.send(client(folder) if business else content(folder))
+            if parts[2:] == ["cms"]:
+                return self.send(content(folder))
+            if parts[2:] == ["cms.json"]:
+                return self.send(json.dumps(cms.data(folder), default=str), kind="application/json")
+            if parts[2:] == ["impact"]:
+                wanted = parse_qs(urlsplit(self.path).query).get("id", [""])[0]
+                try:
+                    return self.send(json.dumps(cms.about(folder, wanted)), kind="application/json")
+                except ValueError as error:
+                    return self.send(str(error), 404, "text/plain")
             if parts[2:] == ["map"]:
                 base = f"/c/{quote(folder.name)}"
                 live = {"json": f"{base}/map.json", "events": f"{base}/events", "stamp": mapkit.stamp(folder)}
@@ -273,6 +283,8 @@ class Handler(BaseHTTPRequestHandler):
         if length > 1_000_000:
             return self.send("too large", 413, "text/plain")
         parts = [unquote(p) for p in urlsplit(self.path).path.split("/") if p]
+        if len(parts) == 3 and parts[0] == "c" and parts[2] == "act":
+            return self.act(parts[1], length)
         if len(parts) == 4 and parts[0] == "c" and parts[2] == "chat":
             return self.chat(parts[1], parts[3], length)
         form = {k: v[0] for k, v in parse_qs(self.rfile.read(length).decode(), keep_blank_values=True).items()}
@@ -283,7 +295,7 @@ class Handler(BaseHTTPRequestHandler):
                     name = form.get("name", "").strip() or f"Map {time.strftime('%Y-%m-%d %H%M%S')}"
                     mapkit.shared_catalog(self.root)
                     folder = mapkit.new_client(self.root, name, pack=mapkit.GENERAL)
-                    return self.go(f"/c/{quote(folder.name)}/chat")
+                    return self.go(f"/c/{quote(folder.name)}")
                 folder = mapkit.new_client(self.root, form.get("name", ""), website=form.get("website", ""))
                 return self.go(f"/c/{quote(folder.name)}")
             except FileExistsError:
