@@ -51,7 +51,8 @@ def kind(folder, change, items):
     if "set" not in change:
         return "change"
     old = items.get(str(change["set"]))
-    quotes = mapkit.many(change.get("evidence")) + mapkit.many(change.get("add_evidence"))
+    proof = change.get("proof") if isinstance(change.get("proof"), dict) else {}
+    quotes = mapkit.many(change.get("evidence")) + mapkit.many(change.get("add_evidence")) + mapkit.many(list(proof.values()) or None)
     for line in quotes:
         m = mapkit.EVIDENCE.match(line)
         if not m or m[1] != "stated" or mapkit.verify(Path(folder).resolve(), m[2], m[3]) != "found":
@@ -61,9 +62,13 @@ def kind(folder, change, items):
     for key, value in change.items():
         if key in ("set", "type", "add_evidence"):
             continue
+        if key == "proof":
+            if set(proof) & set((old or {}).get("proof") or {}):
+                return "change"
+            continue
         before = old.get(key)
         grows = before is None or (isinstance(value, list) and set(mapkit.many(before)) <= set(mapkit.many(value)))
-        if key == "evidence" or value is None or not (grows or before == value) or not change.get("add_evidence"):
+        if key == "evidence" or value is None or not (grows or before == value) or not (change.get("add_evidence") or key in proof):
             return "change"
     return "add"
 

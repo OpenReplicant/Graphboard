@@ -23,6 +23,8 @@ def typed(value):
     """A number written as one stays a number."""
     if isinstance(value, str) and NUMBER.match(value):
         return float(value) if "." in value else int(value)
+    if isinstance(value, list):
+        return [typed(v) for v in value]
     return value if isinstance(value, (str, int, float, bool)) else str(value)
 
 
@@ -73,7 +75,8 @@ def rdf(folder):
         g.add((s, mk.type, Literal(n["type"])))
         g.add((s, RDFS.label, Literal(n["title"])))
         for k, v in n["fields"].items():
-            g.add((s, key(k), Literal(v)))
+            for one in v if isinstance(v, list) else [v]:
+                g.add((s, key(k), Literal(one)))
         for e in n["evidence"]:
             g.add((s, mk.source, Literal(e["source"])))
     for e in edges:
@@ -151,8 +154,10 @@ def impact(folder, name, hops=0):
     for _, _, e in g.edges(data=True):
         way = data["affects"].get(e["relation"])
         if way:
-            a, b = (e["target"], e["source"]) if way == "source" else (e["source"], e["target"])
-            carries.setdefault(a, []).append((b, e["relation"]))
+            if way in ("source", "both"):
+                carries.setdefault(e["target"], []).append((e["source"], e["relation"]))
+            if way in ("target", "both"):
+                carries.setdefault(e["source"], []).append((e["target"], e["relation"]))
     seen, edge, out = {name: [name]}, [name], []
     distance = 0
     while edge and (not hops or distance < hops):
@@ -174,6 +179,62 @@ def impact_text(folder, name, hops=0):
         return "no relation in this map says it carries change (affects: source or target), so nothing can be followed"
     head = f"{len(found)} affected if {name} changes, following {', '.join(relations)}:"
     return "\n".join([head] + [f"  {d}: {line(i)}   via {path}" for i, d, path in found])
+
+
+def rollup(folder, name, depth=1):
+    """A branch of the partOf hierarchy, summed up: what it holds, what crosses its edge, what is open in it."""
+    data, g = network(folder)
+    need(g, name)
+    children, parents = {}, {}
+    for a, b, e in g.edges(data=True):
+        if e["relation"] == "partOf":
+            children.setdefault(b, []).append(a)
+            parents.setdefault(a, []).append(b)
+
+    def under(top):
+        seen, todo = {top}, [top]
+        while todo:
+            for c in children.get(todo.pop(), []):
+                if c not in seen:
+                    seen.add(c)
+                    todo.append(c)
+        return seen
+
+    def summary(top, indent):
+        inside = under(top)
+        count = {}
+        for n in inside - {top}:
+            count[g.nodes[n]["type"]] = count.get(g.nodes[n]["type"], 0) + 1
+        out_, in_ = {}, {}
+        for a, b, e in g.edges(data=True):
+            if e["relation"] != "partOf" and (a in inside) != (b in inside):
+                (out_ if a in inside else in_).setdefault(e["relation"], set()).add(b if a in inside else a)
+        asked = sum(1 for about, _ in data["questions"] if about in inside)
+        gaps = sum(1 for about, _ in data["gaps"] if about in inside)
+        pad = "  " * indent
+        rows = [pad + line(g.nodes[top])]
+        rows += [f"{pad}  {k}: {v}" for k, v in g.nodes[top]["fields"].items() if k != "from"]
+        if count:
+            rows.append(f"{pad}  holds: " + ", ".join(f"{n} {t}" for t, n in sorted(count.items())))
+        for label, found in (("points out", out_), ("pointed at", in_)):
+            for relation, others in sorted(found.items()):
+                rows.append(f"{pad}  {label} by {relation}: " + ", ".join(sorted(others)[:12]) + (" …" if len(others) > 12 else ""))
+        if asked or gaps:
+            rows.append(f"{pad}  open: {asked} questions, {gaps} gaps")
+        return rows
+
+    def walk(top, indent, seen):
+        rows = summary(top, indent)
+        if indent < depth:
+            for c in sorted(children.get(top, [])):
+                if c not in seen:
+                    rows += walk(c, indent + 1, seen | {c})
+        elif children.get(top):
+            rows.append("  " * indent + f"  ({len(children[top])} parts not opened)")
+        return rows
+
+    above = [p for p in parents.get(name, [])]
+    return "\n".join(([f"part of: {', '.join(sorted(above))}"] if above else []) + walk(name, 0, {name}))
 
 
 def query(folder, sparql, limit=200):

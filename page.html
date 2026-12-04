@@ -84,6 +84,11 @@ function show(id) {
   const side = $('side'); side.replaceChildren(el('h2', i.title), el('div', `${i.type}${i.fields.kind ? ' · ' + i.fields.kind : ''} · ${i.term}${PACK.tag?.(i) || ''}`, 'dim'));
   if (i.fields.description) side.append(el('p', i.fields.description));
   for (const [k, label] of Object.entries(PACK.fields || {})) if (i.fields[k]) side.append(el('div', `${label}: ${i.fields[k]}`));
+  for (const [k, v] of Object.entries(i.fields)) if (!(PACK.fields || {})[k] && !['description', 'kind', 'from'].includes(k)) side.append(el('div', `${k}: ${v}${i.derive?.[k] ? '  (= ' + i.derive[k] + ')' : ''}`));
+  const need = (k, v) => k === 'that' ? [].concat(v).join('; ') : typeof v !== 'object' ? `${k} = ${v}`
+    : Object.entries(v).map(([op, w]) => `${k} ${{equals: '=', min: '≥', max: '≤', one_of: 'one of', has: 'has'}[op]} ${[].concat(w).join(', ')}`).join(', ');
+  for (const [k, v] of Object.entries(i.requires || {})) side.append(el('div', 'requires ' + need(k, v), 'dim'));
+  for (const line of i.judged || []) side.append(el('div', line));
   const groups = {};
   for (const e of edges) { if (e.source === id) (groups[D.style.relations[e.data.rel]?.[0] || e.data.rel] ||= []).push(e.target); if (e.target === id) (groups[D.style.relations[e.data.rel]?.[1] || e.data.rel + ' of'] ||= []).push(e.source); }
   for (const [label, list] of Object.entries(groups)) { const d = el('div', label + ': '); list.forEach((x, n) => d.append(n ? ', ' : '', ref(x))); side.append(d); }

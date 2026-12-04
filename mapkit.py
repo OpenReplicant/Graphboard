@@ -23,6 +23,11 @@ What a map may contain comes from a pack under packs/ (client.yaml names it) and
     mapkit.py undo FOLDER                put the map back as it was before the last approved or automatic save
     mapkit.py self [CLIENTS]             build or refresh mapkit's map of its own code
     mapkit.py agent [CLIENTS]            turn it on: Claude Code with a long-term memory map and the self map
+    mapkit.py candidates FOLDER SLOT     what can fill SLOT: fits, fails or unknown; --ask adds the open questions
+    mapkit.py connections FOLDER         every connection judged: do its two ports fit?
+    mapkit.py rollup FOLDER ITEM         a branch along partOf: what is in it, what crosses its edge (--depth N)
+    mapkit.py tools FOLDER               the encoders, processors and decoders the map's pack lists
+    mapkit.py run FOLDER TOOL            run one (--dry-run); changes go through checks and approval
     mapkit.py export FOLDER              write graph/nodes.jsonl, graph/edges.jsonl and graph/graph.ttl
 """
 
@@ -46,6 +51,8 @@ from pathlib import Path
 
 import yaml
 
+import compat
+
 HERE = Path(__file__).resolve().parent
 CLIENTS = Path.home() / "Clients"
 PACKS = HERE / "packs"
@@ -64,6 +71,12 @@ def many(value):
     return [] if value is None else [str(v) for v in value] if isinstance(value, list) else [str(value)]
 
 
+def plain(value):
+    """A property's value: a word, a number, or a list of them."""
+    one = lambda v: isinstance(v, (str, int, float))
+    return one(value) or (isinstance(value, list) and all(one(v) for v in value))
+
+
 def verify(folder, source, quote):
     """'found', 'missing', or 'unchecked' (a web page or no line: nothing is fetched)."""
     cited = CITED.match(source)
@@ -80,7 +93,7 @@ def verify(folder, source, quote):
 
 PALETTE = ["#4f5bd5", "#0ea5a4", "#ef6c3b", "#8b5cf6", "#22a55b", "#f59e0b", "#3b82f6", "#a16207", "#db2777", "#64748b"]
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,59}$")
-RESERVED = {"title", "description", "evidence", "type", "types", "relations"}
+RESERVED = {"title", "description", "evidence", "type", "types", "relations", "requires", "proof", "derive"}
 
 
 def type_spec(name, spec):
@@ -94,11 +107,11 @@ def type_spec(name, spec):
 
 def relation_spec(name, spec):
     """(labels, affects, term). Written as [from-label, to-label], or {labels, affects: source|target, term}.
-    affects: source means a change to the target affects the item that has the relation; target, the other way."""
+    affects: source means a change to the target affects the item that has the relation; target, the other way; both."""
     spec = {"labels": spec} if isinstance(spec, list) else dict(spec or {})
     labels = spec.get("labels")
     labels = [str(l) for l in labels[:2]] if isinstance(labels, list) and len(labels) >= 2 else [str(name), f"{name} of"]
-    affects = spec.get("affects") if spec.get("affects") in ("source", "target") else None
+    affects = spec.get("affects") if spec.get("affects") in ("source", "target", "both") else None
     return labels, affects, str(spec.get("term") or f"mk:{name}")
 
 
@@ -127,7 +140,7 @@ def load_pack(name):
         loader.loader.exec_module(code)
     core = yaml.safe_load(CORE.read_text())
     base, own = vocabulary(core["types"], core["relations"]), vocabulary(spec.get("types"), spec.get("relations"))
-    return {"name": folder.name, "folder": folder, **{k: {**base[k], **own[k]} for k in own},
+    return {"name": folder.name, "folder": folder, "card": spec, **{k: {**base[k], **own[k]} for k in own},
             "gaps": getattr(code, "gaps", lambda items: []), "numbers": getattr(code, "numbers", lambda items: []),
             "module": code}
 
@@ -215,8 +228,26 @@ def build(folder, doc=None):
             problems.append(f"{slug}: no evidence")
         item = {"id": slug, "type": type_, "term": TYPES[type_]["term"], "title": str(fields.get("title") or slug),
                 "evidence": evidence, "rel": {r: many(fields[r]) for r in RELATIONS if fields.get(r)},
-                "fields": {k: squash(v) for k, v in fields.items()
-                           if k not in RELATIONS and k not in ("title", "evidence") and isinstance(v, (str, int, float))}}
+                "fields": {k: squash(", ".join(map(str, v)) if isinstance(v, list) else v) for k, v in fields.items()
+                           if k not in RELATIONS and k not in ("title", "evidence") and plain(v)}}
+        # Properties as written, what a slot requires of them, and where each property came from.
+        item["values"] = {k: v for k, v in fields.items() if k in item["fields"]}
+        item["written"] = list(item["values"])
+        item["requires"], item["derive"], item["proof"] = fields.get("requires") or {}, fields.get("derive") or {}, {}
+        wrong = compat.problems(item["requires"], item["derive"])
+        problems.extend(f"{slug}: {p}" for p in wrong)
+        if wrong:
+            item["requires"], item["derive"] = {}, {}
+        proof = fields.get("proof") or {}
+        for prop, line in (proof.items() if isinstance(proof, dict) else []):
+            m = EVIDENCE.match(str(line))
+            if not m or prop not in item["values"]:
+                problems.append(f"{slug}: proof of {prop} needs the property and an evidence line")
+                continue
+            status = verify(folder, m[2], m[3])
+            if status == "missing":
+                problems.append(f"{slug}: quote not found at {m[2]} (proof of {prop})")
+            item["proof"][prop] = {"trust": m[1], "source": m[2], "quote": m[3], "status": status}
         seen[slug] = item
         data["items"].append(item)
     for item in data["items"]:
@@ -239,7 +270,24 @@ def build(folder, doc=None):
             problems.append(f"question about {about}, which is not in the map")
         asked.append([about, squash(q["ask"])])
     data["questions"] = asked
-    data["gaps"] = pack["gaps"](data["items"])
+    bad, missing = compat.derive(seen)
+    problems.extend(f"{name}: {text}" for name, text in bad)
+    for item in data["items"]:
+        for prop in item["derive"]:
+            if prop in item["values"] and prop not in item["written"]:
+                v = item["values"][prop]
+                item["fields"][prop] = f"{v:g}" if isinstance(v, float) else str(v)
+    joined = compat.connections(seen)
+    for c in joined:
+        seen[c["id"]]["judged"] = [compat.summary(c)]
+    for slot in data["items"]:
+        if slot["requires"]:
+            options = [(i, compat.judge(i, slot, seen)) for i in data["items"] if slot["id"] in i["rel"].get("fills", [])]
+            if options:
+                slot["judged"] = [compat.summary({"title": i["title"], "verdict": compat.verdict(f, u), "failures": f, "unknowns": u})
+                                  for i, (f, u, _) in options]
+    unfit = [[c["id"], compat.summary(c)] for c in joined if c["verdict"] != "fits"]
+    data["gaps"] = missing + unfit + pack["gaps"](data["items"])
     data["inferred"] = sum(any(e["trust"] == "inferred" for e in i["evidence"]) for i in data["items"])
     data["numbers"] = pack["numbers"](data["items"])
     return data
@@ -306,6 +354,8 @@ def apply_changes(doc, changes):
                 done.append(f"changed {name}")
             fields = items[where[name]][name]
             for k, v in change.items():
+                if k == "proof" and isinstance(v, dict) and isinstance(fields.get(k), dict):
+                    v = {**fields[k], **v}
                 if v is None:
                     fields.pop(k, None)
                 else:
@@ -628,6 +678,22 @@ def main(argv=None):
     s = sub.add_parser("query")
     s.add_argument("folder", type=Path)
     s.add_argument("sparql")
+    s = sub.add_parser("candidates")
+    s.add_argument("folder", type=Path)
+    s.add_argument("slot")
+    s.add_argument("--ask", action="store_true")
+    s = sub.add_parser("connections")
+    s.add_argument("folder", type=Path)
+    s = sub.add_parser("rollup")
+    s.add_argument("folder", type=Path)
+    s.add_argument("item")
+    s.add_argument("--depth", type=int, default=1)
+    s = sub.add_parser("tools")
+    s.add_argument("folder", type=Path)
+    s = sub.add_parser("run")
+    s.add_argument("folder", type=Path)
+    s.add_argument("tool")
+    s.add_argument("--dry-run", action="store_true")
     s = sub.add_parser("export")
     s.add_argument("folder", type=Path)
     s = sub.add_parser("review")
@@ -672,6 +738,36 @@ def main(argv=None):
                 print(graph.query(args.folder, args.sparql))
             else:
                 print("\n".join(str(p) for p in graph.export(args.folder)))
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
+    if args.command in ("connections", "rollup", "tools", "run"):
+        import graph
+        import modules
+        try:
+            if args.command == "connections":
+                items = {i["id"]: i for i in build(args.folder)["items"]}
+                print(compat.connections_text(compat.connections(items)))
+            elif args.command == "rollup":
+                print(graph.rollup(args.folder, args.item, args.depth))
+            elif args.command == "tools":
+                print(modules.listing(args.folder))
+            else:
+                print(modules.run(args.folder, args.tool, args.dry_run))
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
+    if args.command == "candidates":
+        try:
+            found = compat.candidates(args.folder, args.slot)
+            print(compat.text(args.slot, found))
+            known = {q for _, q in build(args.folder)["questions"]}
+            new = [c for c in compat.questions(args.slot, found) if c["ask"] not in known]
+            if args.ask and new:
+                edit_map(args.folder, new)
+                print(f"{len(new)} questions added")
         except ValueError as e:
             print(e, file=sys.stderr)
             return 1

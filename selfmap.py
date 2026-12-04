@@ -12,7 +12,7 @@ import yaml
 import mapkit
 
 SUFFIXES = {".py", ".html", ".js", ".yaml", ".md", ".sh"}
-SKIP = ("vendor/", "examples/", "mockups/")
+SKIP = ("vendor/", "examples/", "mockups/", "docs/")
 FROM_CODE = ("imports", "reads")
 
 

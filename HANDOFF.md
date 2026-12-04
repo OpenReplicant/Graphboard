@@ -1,5 +1,13 @@
 # Handoff, 2026-12-04
 
+**Read `docs/theory.md`**: the owner now frames this as the "theory of everything" with business as a modular domain
+(slots, catalogs, typed connections, ontologies; graph as representation with encoders, processors, decoders; growth
+from conversation, sources and embodied experience). Latest work, not committed: `compat.py` (`requires`, `proof`,
+`candidates`), `examples/gears`, the write-up. Earlier work is committed on `general-graph-map` through `0050806`
+(the "not committed" heading below is out of date). Then, also uncommitted: `expr.py` (derived values and rules),
+`port`/`connection` in `core.yaml`, `graph.rollup`, `modules.py` (pack tools). SCAD is noted as an option in
+`docs/theory.md`, not started. 39 tests.
+
 ## Direction (supersedes "build business-first, don't generalise" below)
 
 mapkit is **graph mapping: a way to understand things** (systems, environments, people, data, worlds). The owner

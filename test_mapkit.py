@@ -176,7 +176,8 @@ class GeneralMapTest(unittest.TestCase):
             mapkit.load_pack.cache_clear()
             self.addCleanup(mapkit.load_pack.cache_clear)
             pack = mapkit.load_pack("tiny")
-            self.assertEqual((sorted(set(pack["types"]) - {"slot", "option", "catalog"}), pack["gaps"]([])), (["cat", "dog"], []))
+            core = yaml.safe_load((HERE / "core.yaml").read_text())["types"]
+            self.assertEqual((sorted(set(pack["types"]) - set(core)), pack["gaps"]([])), (["cat", "dog"], []))
             self.assertIn("fills", pack["relations"])
 
     def test_the_graph_is_exported_traversed_and_queried(self):
@@ -238,6 +239,104 @@ class GeneralMapTest(unittest.TestCase):
 
     def test_the_seed_catalog_is_clean(self):
         self.assertEqual(mapkit.build(HERE / "catalogs/seed")["problems"], [])
+
+
+class SlotTest(unittest.TestCase):
+    def verdicts(self, folder, slot):
+        import compat
+        return {c["id"]: c["verdict"] for c in compat.candidates(folder, slot)}
+
+    def test_the_gear_example_is_judged_from_its_requirements(self):
+        import compat
+        folder = HERE / "examples/gears"
+        self.assertEqual(mapkit.build(folder)["problems"], [])
+        self.assertEqual(self.verdicts(folder, "driven-gear"), {"gear-a": "fits", "gear-b": "fails", "gear-c": "fails", "gear-d": "unknown"})
+        found = {c["id"]: c for c in compat.candidates(folder, "driven-gear")}
+        self.assertIn("module", found["gear-b"]["failures"][0])
+        self.assertTrue(any("does not hold" in f for f in found["gear-c"]["failures"]))
+        data = mapkit.build(folder)
+        items = {i["id"]: i for i in data["items"]}
+        self.assertEqual((items["mesh"]["values"]["centre_distance"], compat.connections(items)[0]["verdict"]), (54, "fits"))
+        self.assertEqual(found["gear-d"]["unknowns"], ["pressure_angle"])
+
+    def test_requirements_follow_the_connected_part_and_need_sources(self):
+        import compat
+        with tempfile.TemporaryDirectory() as d:
+            folder = mapkit.new_client(d, "x", pack="general")
+            item = lambda name, **more: {"set": name, "type": "option", "evidence": ["recalled | model | test"], **more}
+            self.assertEqual(mapkit.edit_map(folder, [
+                item("shaft"), {**item("hole", requires={"bore": {"equals": "@shaft.size"}, "tags": {"has": ["a", "b"]}}), "type": "slot"},
+                item("part", fills="hole", bore=8, tags=["a", "b", "c"])])[1], [])
+            self.assertEqual(compat.candidates(folder, "hole")[0]["unknowns"], ["shaft's size"])
+            mapkit.edit_map(folder, [{"set": "shaft", "size": 8}])
+            found = compat.candidates(folder, "hole")[0]
+            self.assertEqual((found["verdict"], found["unsourced"]), ("fits", ["bore", "tags"]))
+            self.assertNotEqual(mapkit.edit_map(folder, [{"set": "hole", "requires": {"bore": {"near": 8}}}])[1], [])
+            self.assertNotEqual(mapkit.edit_map(folder, [{"set": "part", "proof": {"bore": 'stated | notes/none.md:L1 | "8"'}}])[1], [])
+
+
+class CoreTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.folder = mapkit.new_client(self.tmp.name, "x", pack="general")
+
+    def item(self, name, type_="option", **more):
+        return {"set": name, "type": type_, "evidence": ["recalled | model | test"], **more}
+
+    def items(self):
+        return {i["id"]: i for i in mapkit.build(self.folder)["items"]}
+
+    def test_expressions_do_arithmetic_and_nothing_else(self):
+        import expr
+        self.assertEqual(expr.evaluate("sqrt(a * a) + max(1, @b.c)", lambda kind, name, prop: 3 if prop == "a" else 5), 8)
+        for bad in ("__import__('os')", "a.b", "[x for x in a]", "open('f')", "lambda: 1", "a ** 999", "((((9 ** 12) ** 12) ** 12) ** 12) ** 12", "'x' * 9", "1/0"):
+            with self.assertRaises(ValueError, msg=bad):
+                expr.evaluate(bad, lambda *a: 2)
+
+    def test_values_derive_roll_up_and_say_what_is_missing(self):
+        part = lambda name, **more: self.item(name, partOf="box", **more)
+        self.assertEqual(mapkit.edit_map(self.folder, [
+            self.item("box", derive={"mass": "sum(@<partOf.mass)", "double": "mass * 2"}), part("a", mass=2), part("b")])[1], [])
+        self.assertNotIn("mass", self.items()["box"]["values"])
+        self.assertTrue(any("b's mass" in text for _, text in mapkit.build(self.folder)["gaps"]))
+        mapkit.edit_map(self.folder, [{"set": "b", "mass": 3.5}])
+        self.assertEqual((self.items()["box"]["values"]["mass"], self.items()["box"]["fields"]["double"]), (5.5, "11"))
+        for bad in ([{"set": "box", "mass": 1}], [{"set": "a", "derive": {"x": "y"}, "y": None}, {"set": "b", "derive": {"p": "q", "q": "p"}}],
+                    [{"set": "b", "derive": {"z": "import os"}}]):
+            self.assertNotEqual(mapkit.edit_map(self.folder, bad)[1], [], bad)
+
+    def test_connections_are_judged_and_carry_change_both_ways(self):
+        import compat, graph
+        port = lambda name, of, volts: self.item(name, "port", portOf=of, volts=volts, requires={"volts": "@self.volts"})
+        mapkit.edit_map(self.folder, [self.item("psu"), self.item("lamp"), port("out", "psu", 12), port("in", "lamp", 5),
+                                      self.item("wire", "connection", joins=["out", "in"])])
+        judged = compat.connections(self.items())[0]
+        self.assertEqual(judged["verdict"], "fails")
+        self.assertTrue(any("Wire".lower() in text.lower() and "fails" in text for _, text in mapkit.build(self.folder)["gaps"]))
+        self.assertIn("lamp", [i["id"] for i, _, _ in graph.impact(self.folder, "psu")[0]])
+        mapkit.edit_map(self.folder, [{"set": "in", "volts": 12}])
+        self.assertEqual(compat.connections(self.items())[0]["verdict"], "fits")
+
+    def test_rollup_sums_a_branch(self):
+        import graph
+        mapkit.edit_map(self.folder, [self.item("shop"), self.item("grid"), self.item("till", partOf="shop", needs="grid"),
+                                      self.item("drawer", partOf="till")])
+        text = graph.rollup(self.folder, "shop")
+        self.assertIn("holds: 2 option", text)
+        self.assertIn("points out by needs: grid", text)
+        self.assertIn("1 parts not opened", text)
+        self.assertNotIn("drawer (", text)
+
+    def test_a_pack_tool_runs_through_the_checks(self):
+        import modules
+        folder = mapkit.new_client(self.tmp.name, "code", pack="software")
+        (folder / "material/code").mkdir()
+        (folder / "material/code/a.py").write_text("x = 1\n")
+        self.assertIn("python (encoder)", modules.listing(folder))
+        self.assertIn("saved: added module a-py", modules.run(folder, "python"))
+        with self.assertRaises(ValueError):
+            modules.run(folder, "nothing")
 
 
 class AgentTest(unittest.TestCase):

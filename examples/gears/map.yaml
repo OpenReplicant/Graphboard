@@ -1,0 +1,140 @@
+domain: gears
+ontology:
+  types:
+    gear:
+      note: a toothed wheel
+      color: '#60a5fa'
+items:
+  gear:
+    pinion:
+      title: Pinion P1
+      kind: spur gear
+      module: 2
+      pressure_angle: 20
+      teeth: 18
+      proof:
+        module: 'stated | notes/parts.md:L2 | "Pinion P1: spur gear, module 2, pressure angle 20 degrees, 18 teeth, on the motor shaft."'
+        pressure_angle: 'stated | notes/parts.md:L2 | "Pinion P1: spur gear, module 2, pressure angle 20 degrees, 18 teeth, on the motor shaft."'
+        teeth: 'stated | notes/parts.md:L2 | "Pinion P1: spur gear, module 2, pressure angle 20 degrees, 18 teeth, on the motor shaft."'
+      evidence:
+      - 'stated | notes/parts.md:L2 | "Pinion P1: spur gear, module 2, pressure angle 20 degrees, 18 teeth, on the motor shaft."'
+      derive:
+        pitch_diameter: module * teeth
+    gear-a:
+      title: Gear A
+      kind: spur gear
+      module: 2
+      pressure_angle: 20
+      teeth: 36
+      bore: 10
+      proof:
+        module: 'stated | notes/parts.md:L4 | "Gear A: spur, module 2, pressure angle 20, 36 teeth, bore 10."'
+        pressure_angle: 'stated | notes/parts.md:L4 | "Gear A: spur, module 2, pressure angle 20, 36 teeth, bore 10."'
+        teeth: 'stated | notes/parts.md:L4 | "Gear A: spur, module 2, pressure angle 20, 36 teeth, bore 10."'
+        bore: 'stated | notes/parts.md:L4 | "Gear A: spur, module 2, pressure angle 20, 36 teeth, bore 10."'
+      evidence:
+      - 'stated | notes/parts.md:L4 | "Gear A: spur, module 2, pressure angle 20, 36 teeth, bore 10."'
+      fills: driven-gear
+      derive:
+        pitch_diameter: module * teeth
+    gear-b:
+      title: Gear B
+      kind: spur gear
+      module: 1.5
+      pressure_angle: 20
+      teeth: 36
+      bore: 10
+      proof:
+        module: 'stated | notes/parts.md:L5 | "Gear B: spur, module 1.5, pressure angle 20, 36 teeth, bore 10."'
+        pressure_angle: 'stated | notes/parts.md:L5 | "Gear B: spur, module 1.5, pressure angle 20, 36 teeth, bore 10."'
+        teeth: 'stated | notes/parts.md:L5 | "Gear B: spur, module 1.5, pressure angle 20, 36 teeth, bore 10."'
+        bore: 'stated | notes/parts.md:L5 | "Gear B: spur, module 1.5, pressure angle 20, 36 teeth, bore 10."'
+      evidence:
+      - 'stated | notes/parts.md:L5 | "Gear B: spur, module 1.5, pressure angle 20, 36 teeth, bore 10."'
+      fills: driven-gear
+      derive:
+        pitch_diameter: module * teeth
+    gear-c:
+      title: Gear C
+      kind: spur gear
+      module: 2
+      pressure_angle: 20
+      teeth: 60
+      bore: 10
+      proof:
+        module: 'stated | notes/parts.md:L6 | "Gear C: spur, module 2, pressure angle 20, 60 teeth, bore 10."'
+        pressure_angle: 'stated | notes/parts.md:L6 | "Gear C: spur, module 2, pressure angle 20, 60 teeth, bore 10."'
+        teeth: 'stated | notes/parts.md:L6 | "Gear C: spur, module 2, pressure angle 20, 60 teeth, bore 10."'
+        bore: 'stated | notes/parts.md:L6 | "Gear C: spur, module 2, pressure angle 20, 60 teeth, bore 10."'
+      evidence:
+      - 'stated | notes/parts.md:L6 | "Gear C: spur, module 2, pressure angle 20, 60 teeth, bore 10."'
+      fills: driven-gear
+      derive:
+        pitch_diameter: module * teeth
+    gear-d:
+      title: Gear D
+      kind: spur gear
+      module: 2
+      teeth: 32
+      bore: 10
+      proof:
+        module: 'stated | notes/parts.md:L7 | "Gear D: spur, module 2, 32 teeth, bore 10."'
+        teeth: 'stated | notes/parts.md:L7 | "Gear D: spur, module 2, 32 teeth, bore 10."'
+        bore: 'stated | notes/parts.md:L7 | "Gear D: spur, module 2, 32 teeth, bore 10."'
+      evidence:
+      - 'stated | notes/parts.md:L7 | "Gear D: spur, module 2, 32 teeth, bore 10."'
+      fills: driven-gear
+      derive:
+        pitch_diameter: module * teeth
+  slot:
+    driven-gear:
+      title: Driven gear
+      requires:
+        module:
+          equals: '@pinion.module'
+        pressure_angle:
+          equals: '@pinion.pressure_angle'
+        teeth:
+          min: 30
+          max: 40
+        bore: 10
+        that:
+        - module * (teeth + @pinion.teeth) / 2 <= 56
+      evidence:
+      - stated | notes/parts.md:L3 | "The driven gear must mesh with the pinion and needs 30 to 40 teeth, with a bore of 10 mm."
+      - stated | notes/parts.md:L8 | "The centre distance between the two shafts may be at most 56 mm."
+  port:
+    pinion-teeth:
+      title: Pinion teeth
+      portOf: pinion
+      module: 2
+      pressure_angle: 20
+      requires: &id001
+        module: '@self.module'
+        pressure_angle: '@self.pressure_angle'
+      proof:
+        module: 'stated | notes/parts.md:L2 | "Pinion P1: spur gear, module 2, pressure angle 20 degrees, 18 teeth, on the motor shaft."'
+        pressure_angle: 'stated | notes/parts.md:L2 | "Pinion P1: spur gear, module 2, pressure angle 20 degrees, 18 teeth, on the motor shaft."'
+      evidence:
+      - 'stated | notes/parts.md:L2 | "Pinion P1: spur gear, module 2, pressure angle 20 degrees, 18 teeth, on the motor shaft."'
+    gear-a-teeth:
+      title: Gear A teeth
+      portOf: gear-a
+      module: 2
+      pressure_angle: 20
+      requires: *id001
+      proof:
+        module: 'stated | notes/parts.md:L4 | "Gear A: spur, module 2, pressure angle 20, 36 teeth, bore 10."'
+        pressure_angle: 'stated | notes/parts.md:L4 | "Gear A: spur, module 2, pressure angle 20, 36 teeth, bore 10."'
+      evidence:
+      - 'stated | notes/parts.md:L4 | "Gear A: spur, module 2, pressure angle 20, 36 teeth, bore 10."'
+  connection:
+    mesh:
+      title: Gear mesh
+      joins:
+      - pinion-teeth
+      - gear-a-teeth
+      derive:
+        centre_distance: (@pinion.pitch_diameter + @gear-a.pitch_diameter) / 2
+      evidence:
+      - stated | notes/parts.md:L9 | "Pinion P1's teeth mesh with Gear A's teeth."

@@ -1,5 +1,7 @@
 # A software system: its code, data, services and owners, and what depends on what.
 title: Software system
+encoders:
+  python: {run: scripts/python_map.py, does: "modules, imports and named files from the source saved in material/code"}
 types:
   system:    {term: "schema:SoftwareApplication"}
   module:    {term: "schema:SoftwareSourceCode"}

@@ -19,8 +19,10 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 import approval
+import compat
 import graph
 import mapkit
+import modules
 
 
 def told(run):
@@ -85,6 +87,38 @@ def server(folder):
 
     @mcp.tool()
     @told
+    def candidates(slot: str) -> str:
+        """What can fill a slot, judged against its requires: fits, fails (why) or unknown (what to find out)."""
+        return compat.text(slot, compat.candidates(folder, slot))
+
+    @mcp.tool()
+    @told
+    def connections() -> str:
+        """Every connection in the map judged: do the two ports it joins meet each other's requirements?"""
+        items = {i["id"]: i for i in mapkit.build(folder)["items"]}
+        return compat.connections_text(compat.connections(items))
+
+    @mcp.tool()
+    @told
+    def rollup(item: str, depth: int = 1) -> str:
+        """A branch along partOf, summed up: what it holds, what crosses its edge, what is open. Start high, then
+        open parts as needed."""
+        return graph.rollup(folder, item, depth)
+
+    @mcp.tool()
+    @told
+    def pack_tools() -> str:
+        """The encoders, processors and decoders this map's pack offers."""
+        return modules.listing(folder)
+
+    @mcp.tool()
+    @told
+    def run_tool(name: str, dry_run: bool = False) -> str:
+        """Run one of the pack's tools. Changes it makes go through the checks and the user's approval setting."""
+        return modules.run(folder, name, dry_run)
+
+    @mcp.tool()
+    @told
     def query(sparql: str) -> str:
         """A SPARQL SELECT or ASK over this map. item:<name> is an item; mk:type its type; mk:<relation> a link;
         mk:<field> a field; rdfs:label its title."""
@@ -121,6 +155,8 @@ def server(folder):
         {drop: name}  {ask: question, about: name}  {answered: start of the question}
         {define_type: name, term, note}  {define_relation: name, labels: [from, to], affects: source|target, term}
         {drop_type: name}  {drop_relation: name}.
+        Items may carry derive: {property: expression}, requires: {property: {equals|one_of|has|min|max}, that: [rules]},
+        and proof: {property: evidence line}.
         Evidence: 'stated|inferred | <file>:L<n> | "<exact words>"', or 'recalled | model | <why you believe it>'."""
         return "\n".join(approval.submit(folder, changes, dry_run))
 

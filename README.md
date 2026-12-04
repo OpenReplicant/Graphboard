@@ -20,6 +20,19 @@ nearly empty and grows inside the map (`ontology:` in `map.yaml`). A shared cata
 That chat has no shell or file tools: only the map's MCP server, and web search while web is on. Web is on until
 private files are added to `material/`; `web: true|false` in `client.yaml` overrides.
 
+**Slots:** a slot may say `requires: {property: {equals|one_of|has|min|max: value}}` (`"@item.property"` follows
+another item); options carry the properties, with `proof: {property: evidence line}`. `./mapkit.py candidates FOLDER
+SLOT [--ask]` says fits, fails or unknown. Try `./mapkit.py candidates examples/gears driven-gear`. The ideas behind
+this are in `docs/theory.md`.
+
+**Core:** every map has parts (`partOf`), slots, options, catalogs, ports (`portOf`) and connections (`joins` two
+ports). `derive:` values follow from others and `requires:` may state rules between properties (`expr.py`: arithmetic
+and comparisons only). `./mapkit.py connections|candidates|rollup FOLDER ...` judges and sums up.
+
+**Modules:** a pack card may list `encoders`, `processors` and `decoders`, scripts in its folder;
+`./mapkit.py tools FOLDER` lists them and `run FOLDER TOOL` runs one, with changes going through checks and approval.
+Pack code runs with your permissions.
+
 **Agent:** `./mapkit.py agent` starts Claude Code with a long-term memory map (`~/Clients/memory`), a map of
 mapkit's own code (`~/Clients/self`, rebuilt each start) and a git worktree (`~/Clients/agent-workspace`, branch
 `self/workspace`) where it may change itself; a person merges. Your words in that session are saved to memory unless
