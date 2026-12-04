@@ -1,0 +1,115 @@
+"""Turn mapkit on as an agent: Claude Code with a long-term memory map and a map of its own code.
+
+    memory   <clients>/memory            grows from what is said; saves go through the memory map's approval setting
+    self     <clients>/self              rebuilt from the running code at each start
+    work     <clients>/agent-workspace   a git worktree on the branch self/workspace, where it may change its code
+
+Nothing here changes Claude Code's own settings: the servers, hooks and rules are passed to this one launch.
+Changes it makes to its code take effect only when a person merges them."""
+
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import yaml
+
+import approval
+import mapkit
+import selfmap
+
+BRANCH = "self/workspace"
+SKILL = mapkit.HERE / "skills" / "agent" / "SKILL.md"
+SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|"
+                    r"\b(password|passwd|api[_ -]?key|secret|token)\b\s*[:=]\s*\S+)", re.I)
+
+
+def memory(root):
+    folder = Path(root) / "memory"
+    if not folder.exists():
+        mapkit.new_client(root, "memory", pack="memory")
+        info = yaml.safe_load((folder / "client.yaml").read_text())
+        info.update({"web": False, "approve": "add"})
+        (folder / "client.yaml").write_text(yaml.safe_dump(info, sort_keys=False))
+    return folder.resolve()
+
+
+def workspace(root, source=mapkit.HERE):
+    path = (Path(root) / "agent-workspace").resolve()
+    git = lambda *a, at=source: subprocess.run(["git", "-C", str(at), *a], capture_output=True, text=True)
+    if git("status", "--porcelain").stdout.strip():
+        raise ValueError(f"{source} has uncommitted changes: commit them first, so the agent's workspace holds the "
+                         "code that is running")
+    if not path.exists():
+        exists = git("rev-parse", "--verify", "--quiet", BRANCH).returncode == 0
+        made = git("worktree", "add", str(path), BRANCH) if exists else git("worktree", "add", "-b", BRANCH, str(path))
+        if made.returncode:
+            raise ValueError(f"could not make the workspace: {made.stderr.strip()}")
+    head = git("rev-parse", "HEAD").stdout.strip()
+    if git("merge-base", "--is-ancestor", head, "HEAD", at=path).returncode:
+        # Bring an unchanged workspace up to the running code; leave one with its own work for the person to sort out.
+        if git("status", "--porcelain", at=path).stdout.strip() or git("merge", "--ff-only", head, at=path).returncode:
+            print(f"note: {path} does not hold the running code's latest commit", file=sys.stderr)
+    return path
+
+
+def command(root, claude, model=None):
+    """(arguments, folder to start in). Sets up the three folders."""
+    root = Path(root).expanduser().resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    remembers, own, work = memory(root), root / "self", workspace(root)
+    selfmap.refresh(own)
+    mapkit.shared_catalog(root)
+    servers = {name: mapkit.mcp_config(folder)["mcpServers"]["mapkit"] for name, folder in (("memory", remembers), ("self", own))}
+    run = f"UV_OFFLINE=1 {shlex.quote(str(mapkit.HERE / 'mapkit.py'))} hook"
+    hook = lambda what: [{"hooks": [{"type": "command", "command": f"{run} {what} {shlex.quote(str(remembers))}"}]}]
+    # The maps are changed through their servers, which apply the approval setting; never by writing the files.
+    guarded = [remembers, own.resolve(), (root / "catalog").resolve(), work / ".claude", mapkit.HERE]
+    settings = {"hooks": {"SessionStart": hook("session"), "UserPromptSubmit": hook("prompt")},
+                "permissions": {"deny": [f"Edit(/{folder}/**)" for folder in guarded]}}
+    about = (SKILL.read_text() + f"\n\nYour running code: {mapkit.HERE} (read only). Your workspace: {work} (branch {BRANCH}). "
+             f"The memory map: {remembers}. The self map: {own.resolve()}.")
+    args = [claude, "--permission-mode", "manual", "--setting-sources", "project", "--strict-mcp-config",
+            "--mcp-config", json.dumps({"mcpServers": servers}), "--settings", json.dumps(settings),
+            "--append-system-prompt", about, "--add-dir", str(mapkit.HERE),
+            *(["--model", model] if model else []), "--allowedTools", "mcp__memory", "mcp__self"]
+    return args, work
+
+
+def start(root, model=None):
+    claude = shutil.which("claude")
+    if not claude:
+        raise ValueError("the claude command is not installed or not on the PATH")
+    args, work = command(root, claude, model)
+    print(f"memory and self maps in {Path(root).expanduser()}; workspace {work}", file=sys.stderr)
+    os.chdir(work)
+    os.execv(claude, args)
+
+
+def at_start(folder):
+    """The SessionStart hook: what is in memory, briefly. Claude Code adds what this prints to the session."""
+    data = mapkit.build(folder)
+    waiting = len(approval.queue(folder))
+    out = [f"Long-term memory: {len(data['items'])} items; approve: {approval.mode(folder)}; {waiting} changes waiting for the user.",
+           "Use the memory tools (context, search, query) for detail. Items, newest last:"]
+    out += [f"  {i['id']} ({i['type']}): {i['title']}" for i in data["items"]]
+    if data["questions"]:
+        out += ["Open questions:"] + [f"  {q}" for _, q in data["questions"]]
+    text = "\n".join(out)
+    return text if len(text) < 9000 else text[:2500] + "\n  ...\n" + text[-6000:]
+
+
+def at_prompt(folder, event):
+    """The UserPromptSubmit hook: keep the user's words so memory can cite them."""
+    said = str(event.get("prompt") or "").strip()
+    if not said or said.startswith("/"):
+        return ""
+    if said.lower().startswith("off the record") or SECRET.search(said):
+        return "These words were not saved to memory (off the record, or they look like they hold a secret). Do not map them."
+    note = mapkit.save_note(folder, said, "the user, in a session").relative_to(folder)
+    return (f"The user's words are saved in the memory map at {note} (they start on line 3). If anything in them is worth "
+            "knowing again, add it with the memory edit tool, citing that note.")

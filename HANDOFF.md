@@ -13,7 +13,18 @@ and agent environments are packs or configurations. Claude Code is the harness (
   interchangeable between harnesses; System 1 as interpreter and maintainer, distilled from logged decisions; prompt
   cache cost as a measure (Haiku 5.5 costs 5x for prompts over 100k tokens). Related: `../Dual-Process Harness/`.
 
-## Built on 2026-12-04 (not committed)
+## Added after the commit on branch `general-graph-map` (not committed)
+
+The owner wants to turn this on as an agent that understands and modifies itself (the self map helps) and grows a
+world map from whatever it learns, as generic long-term memory. Built: `core.yaml` (slot, option, catalog in every
+map), `approval.py` (three settings, queue, log, undo, review page), `packs/memory`, `selfmap.py`, `agent.py` with
+two hooks, `skills/agent`. 32 tests.
+
+**Not proven:** the agent has never been launched with a model. The approval setting is enforced for MCP edits; in a
+terminal session shell commands could still bypass it (they prompt in manual permission mode, which is the guard).
+Next: the one-screen CMS layout, entity disambiguation (memory will need it first).
+
+## Built on 2026-12-04 (committed)
 
 Map-local ontology (`define_type`, `define_relation`), packs as small as a list of types, `general` and `software`
 packs, shared catalog (`catalogs/seed`), `recalled` evidence, JSON lines and Turtle export, `find`, `context`,

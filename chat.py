@@ -65,7 +65,7 @@ def summary(tool, args):
         name = tool.removeprefix("mcp__mapkit__")
         if name in ("edit", "catalog_add"):
             where = "the catalog" if name == "catalog_add" else "the map"
-            return f"checked changes to {where} (dry run)" if args.get("dry_run") else f"saved to {where}"
+            return f"checked changes to {where} (dry run)" if args.get("dry_run") else f"sent changes to {where}"
         detail = next((str(args[k]) for k in ("item", "words", "url", "path", "sparql") if args.get(k)), "")
         return f"{name.replace('_', ' ')} {detail[:90]}".strip()
     if tool in ("Read", "Write", "Edit"):
@@ -209,7 +209,7 @@ form button{background:var(--acc);color:#fff;border-color:var(--acc)}#busy{color
 </style>
 <iframe src="__MAP__" title="The map"></iframe>
 <section>
-<header><a href="__BACK__">← __TITLE__</a><span id=web class=cost title="Web research is off once private files are in the folder, unless you switch it on"></span><select id=model title="Model"><option>haiku</option><option>sonnet</option><option>opus</option></select>
+<header><a href="__BACK__">← __TITLE__</a>__REVIEW__<span id=web class=cost title="Web research is off once private files are in the folder, unless you switch it on"></span><select id=model title="Model"><option>haiku</option><option>sonnet</option><option>opus</option></select>
 <button id=stop>Stop</button><button id=fresh title="Start a new conversation; the map stays as it is">New conversation</button></header>
 <div id=log></div>
 <div><div id=busy></div><form id=say><textarea id=text placeholder="__HINT__ Enter sends."></textarea><button>Send</button></form></div>

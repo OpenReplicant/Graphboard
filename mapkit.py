@@ -19,6 +19,10 @@ What a map may contain comes from a pack under packs/ (client.yaml names it) and
     mapkit.py context FOLDER ITEM        an item, what is around it (--hops N) and the open questions about it
     mapkit.py impact FOLDER ITEM         what is affected if ITEM changes
     mapkit.py query FOLDER SPARQL        a SELECT or ASK query over the map as RDF
+    mapkit.py review FOLDER              changes waiting for approval; --approve ID|all, --reject ID|all
+    mapkit.py undo FOLDER                put the map back as it was before the last approved or automatic save
+    mapkit.py self [CLIENTS]             build or refresh mapkit's map of its own code
+    mapkit.py agent [CLIENTS]            turn it on: Claude Code with a long-term memory map and the self map
     mapkit.py export FOLDER              write graph/nodes.jsonl, graph/edges.jsonl and graph/graph.ttl
 """
 
@@ -47,6 +51,7 @@ CLIENTS = Path.home() / "Clients"
 PACKS = HERE / "packs"
 DEFAULT_PACK = "business"   # for new client folders, and old ones whose client.yaml names none
 GENERAL = "general"         # a map of anything: it starts nearly empty and grows its own ontology
+CORE = HERE / "core.yaml"   # what every map has
 EVIDENCE = re.compile(r"^\s*(stated|inferred|recalled)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*$")
 CITED = re.compile(r"^(.+?):L(\d+)(?:-L?(\d+))?$")
 
@@ -120,7 +125,9 @@ def load_pack(name):
         loader = importlib.util.spec_from_file_location(f"pack_{folder.name}", folder / "pack.py")
         code = importlib.util.module_from_spec(loader)
         loader.loader.exec_module(code)
-    return {"name": folder.name, "folder": folder, **vocabulary(spec.get("types"), spec.get("relations")),
+    core = yaml.safe_load(CORE.read_text())
+    base, own = vocabulary(core["types"], core["relations"]), vocabulary(spec.get("types"), spec.get("relations"))
+    return {"name": folder.name, "folder": folder, **{k: {**base[k], **own[k]} for k in own},
             "gaps": getattr(code, "gaps", lambda items: []), "numbers": getattr(code, "numbers", lambda items: []),
             "module": code}
 
@@ -623,6 +630,20 @@ def main(argv=None):
     s.add_argument("sparql")
     s = sub.add_parser("export")
     s.add_argument("folder", type=Path)
+    s = sub.add_parser("review")
+    s.add_argument("folder", type=Path)
+    s.add_argument("--approve")
+    s.add_argument("--reject")
+    s = sub.add_parser("undo")
+    s.add_argument("folder", type=Path)
+    for name in ("self", "agent"):
+        s = sub.add_parser(name)
+        s.add_argument("clients", type=Path, nargs="?", default=CLIENTS)
+        if name == "agent":
+            s.add_argument("--model")
+    s = sub.add_parser("hook")
+    s.add_argument("what", choices=["session", "prompt"])
+    s.add_argument("folder", type=Path)
     # argparse cannot take a positional after an option (note . --from X TEXT, edit . --dry-run FILE): pick it up
     # from what is left over.
     args, rest = p.parse_known_args(argv)
@@ -652,6 +673,33 @@ def main(argv=None):
             else:
                 print("\n".join(str(p) for p in graph.export(args.folder)))
         except ValueError as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
+    if args.command in ("review", "undo", "self", "agent", "hook"):
+        import agent
+        import approval
+        import selfmap
+        try:
+            if args.command == "review":
+                if args.approve or args.reject:
+                    n = approval.decide(args.folder, args.approve or args.reject, bool(args.approve))
+                    print(f"{n} {'approved' if args.approve else 'rejected'}")
+                waiting = approval.queue(args.folder)
+                print(f"approve: {approval.mode(args.folder)}; {len(waiting)} waiting")
+                for e in waiting:
+                    print(f"  {e['id']}  {approval.describe(e['change'])}   [{approval.WHY[e['kind']]}]")
+            elif args.command == "undo":
+                print("undone: " + "; ".join(approval.undo(args.folder)))
+            elif args.command == "self":
+                print(selfmap.refresh(args.clients.expanduser() / "self"))
+            elif args.command == "agent":
+                agent.start(args.clients, args.model)
+            elif args.what == "session":
+                print(agent.at_start(args.folder))
+            else:
+                print(agent.at_prompt(args.folder, json.load(sys.stdin)))
+        except (ValueError, OSError, json.JSONDecodeError) as e:
             print(e, file=sys.stderr)
             return 1
         return 0

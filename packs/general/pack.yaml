@@ -1,13 +1,7 @@
-# A map of anything. It starts with what is needed to talk about slots and what can fill them; every other type and
-# relation is added to the map's own ontology as the conversation finds it.
+# A map of anything. It starts with what every map has (core.yaml); other types and relations are added to the map's
+# own ontology as the conversation finds them.
 title: General
-types:
-  slot:    {note: "something needed, and what an option must be like to fill it"}
-  option:  {note: "something that could fill a slot, where no better type fits"}
-  catalog: {note: "a set of options, or of places to search for them"}
+types: {}
 relations:
-  fills:     {labels: [Would fill, Options]}
-  listedIn:  {labels: [Listed in, Lists]}
-  needs:     {labels: [Needs, Needed by], affects: source}
   partOf:    {labels: [Part of, Contains], affects: target}
   relatedTo: {labels: [Related to, Related to]}

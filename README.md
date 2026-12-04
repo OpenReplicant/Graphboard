@@ -15,10 +15,19 @@ see it, compute over it, and hand a slice of it to a model. One folder per map. 
     ./test.sh                           # offline, from the local package cache
 
 **General maps:** "Start a new map" opens a blank graph beside a chat (`skills/graph/SKILL.md`). The ontology starts
-with slot, option and catalog and grows inside the map (`ontology:` in `map.yaml`). A shared catalog map,
+nearly empty and grows inside the map (`ontology:` in `map.yaml`). A shared catalog map,
 `~/Clients/catalog`, starts from `catalogs/seed` (entries marked `recalled`: model knowledge, not checked).
 That chat has no shell or file tools: only the map's MCP server, and web search while web is on. Web is on until
 private files are added to `material/`; `web: true|false` in `client.yaml` overrides.
+
+**Agent:** `./mapkit.py agent` starts Claude Code with a long-term memory map (`~/Clients/memory`), a map of
+mapkit's own code (`~/Clients/self`, rebuilt each start) and a git worktree (`~/Clients/agent-workspace`, branch
+`self/workspace`) where it may change itself; a person merges. Your words in that session are saved to memory unless
+they start "off the record" or look like they hold a secret. Hooks and rules apply to that launch only.
+
+**Approval:** each map has `approve: review|add|auto` (default add). Through MCP, changes the setting does not allow
+wait on the map's Review page, or `./mapkit.py review FOLDER --approve ID|all`; `undo` reverts the last save. Slot,
+option and catalog are in every map (`core.yaml`).
 
 **MCP:** `mcp_server.py FOLDER` serves one map and the catalog beside it (overview, search, context, impact, query,
 read, note, fetch, edit, catalog_find, catalog_add). New map folders have a `.mcp.json`, so Claude Code opened there

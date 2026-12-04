@@ -1,0 +1,188 @@
+"""Who gets to save. Each map has a setting, approve: in client.yaml, that only a person changes:
+
+    review   every change waits
+    add      sourced additions save; the rest waits (the default)
+    auto     everything that passes the checks saves
+
+What waits sits in .mapkit/queue.json until approved or rejected; every decision is appended to .mapkit/log.jsonl,
+and each save keeps the map as it was, so it can be undone. No setting saves a change the checks refuse."""
+
+import datetime
+import hashlib
+import json
+from pathlib import Path
+
+import yaml
+
+import mapkit
+
+MODES = ("review", "add", "auto")
+WHY = {"add": "a sourced addition", "inferred": "rests on inference, recall or an unchecked source",
+       "change": "changes or removes what exists", "ontology": "changes the ontology",
+       "catalog": "goes to the shared catalog, which every map reads"}
+
+
+def mode(folder):
+    try:
+        set_to = (yaml.safe_load((Path(folder) / "client.yaml").read_text()) or {}).get("approve")
+    except (OSError, yaml.YAMLError, AttributeError):
+        return "review"
+    return set_to if set_to in MODES else "add"
+
+
+def allowed(setting):
+    return {"review": set(), "add": {"add"}, "auto": set(WHY)}[setting]
+
+
+def document(folder):
+    try:
+        doc = yaml.safe_load((Path(folder) / "map.yaml").read_text())
+    except FileNotFoundError:
+        doc = None
+    return doc if isinstance(doc, dict) else {}
+
+
+def kind(folder, change, items):
+    """add, inferred, change or ontology. ITEMS: name -> fields, as the map is now."""
+    if "ask" in change:
+        return "add"
+    if {"define_type", "define_relation", "drop_type", "drop_relation"} & set(change):
+        return "ontology"
+    if "set" not in change:
+        return "change"
+    old = items.get(str(change["set"]))
+    quotes = mapkit.many(change.get("evidence")) + mapkit.many(change.get("add_evidence"))
+    for line in quotes:
+        m = mapkit.EVIDENCE.match(line)
+        if not m or m[1] != "stated" or mapkit.verify(Path(folder).resolve(), m[2], m[3]) != "found":
+            return "inferred"
+    if old is None:
+        return "add" if quotes else "inferred"
+    for key, value in change.items():
+        if key in ("set", "type", "add_evidence"):
+            continue
+        before = old.get(key)
+        grows = before is None or (isinstance(value, list) and set(mapkit.many(before)) <= set(mapkit.many(value)))
+        if key == "evidence" or value is None or not (grows or before == value) or not change.get("add_evidence"):
+            return "change"
+    return "add"
+
+
+def store(folder):
+    path = Path(folder) / ".mapkit"
+    (path / "history").mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def queue(folder):
+    try:
+        return json.loads((Path(folder) / ".mapkit" / "queue.json").read_text())
+    except FileNotFoundError:
+        return []
+
+
+def keep_queue(folder, entries):
+    (store(folder) / "queue.json").write_text(json.dumps(entries, indent=1, ensure_ascii=False, default=str))
+
+
+def log(folder, action, **what):
+    entry = {"at": datetime.datetime.now().isoformat(timespec="seconds"), "action": action, **what}
+    with open(store(folder) / "log.jsonl", "a") as f:
+        f.write(json.dumps(entry, ensure_ascii=False, default=str) + "\n")
+
+
+def digest(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def save(folder, changes):
+    """Apply CHANGES, keeping the map as it was. Returns (done, problems)."""
+    path = Path(folder) / "map.yaml"
+    before = path.read_text() if path.exists() else ""
+    done, new, _ = mapkit.edit_map(folder, changes)
+    if not new:
+        history = store(folder) / "history"
+        n = max((int(p.stem) for p in history.glob("*.json")), default=0) + 1
+        (history / f"{n}.json").write_text(json.dumps({"before": before, "after": digest(path.read_text()), "done": done}))
+    return done, new
+
+
+def submit(folder, changes, dry_run=False, to_catalog=False, setting=None):
+    """What an agent's edit does: check everything, save what the setting allows, queue the rest. Returns lines."""
+    done, new, _ = mapkit.edit_map(folder, [dict(c) for c in changes], dry_run=True)
+    if new:
+        return ["nothing written; these changes would add problems:", *new]
+    setting = setting or mode(folder)
+    items = {str(n): f or {} for g in (document(folder).get("items") or {}).values() for n, f in (g or {}).items()}
+    kinds = ["catalog" if to_catalog else kind(folder, c, items) for c in changes]
+    now = [c for c, k in zip(changes, kinds) if k in allowed(setting)]
+    later = [(c, k) for c, k in zip(changes, kinds) if k not in allowed(setting)]
+    if now and later:
+        try:
+            alone = mapkit.edit_map(folder, [dict(c) for c in now], dry_run=True)[1]
+        except ValueError:
+            alone = True
+        if alone:  # what may save leans on what must wait: it all waits
+            now, later = [], list(zip(changes, kinds))
+    if dry_run:
+        return [*done, f"checked, nothing written (dry run): {len(now)} would save, {len(later)} would wait (approve: {setting})"]
+    out = []
+    if now:
+        saved, new = save(folder, [dict(c) for c in now])
+        if new:
+            return ["nothing written; these changes would add problems:", *new]
+        for c in now:
+            log(folder, "saved", change=c)
+        out += [f"saved: {line}" for line in saved]
+    if later:
+        entries = queue(folder)
+        n = max((e["id"] for e in entries), default=0)
+        for c, k in later:
+            n += 1
+            entries.append({"id": n, "kind": k, "change": c})
+            log(folder, "queued", id=n, kind=k, change=c)
+            out.append(f"waiting for the user ({n}, {WHY[k]}): {describe(c)}")
+        keep_queue(folder, entries)
+    return out or ["nothing to change"]
+
+
+def describe(change):
+    key = next(iter(change), "")
+    rest = ", ".join(f"{k}: {v}" for k, v in change.items() if k not in (key, "evidence", "add_evidence"))
+    return f"{key.replace('_', ' ')} {change.get(key)}" + (f" ({rest})" if rest else "")
+
+
+def decide(folder, which, yes):
+    """Approve or reject waiting changes: WHICH is an id or 'all'. Approvals apply together."""
+    entries = queue(folder)
+    chosen = entries if str(which) == "all" else [e for e in entries if str(e["id"]) == str(which)]
+    if not chosen:
+        raise ValueError(f"nothing waiting called {which}")
+    if yes:
+        try:
+            _, new = save(folder, [dict(e["change"]) for e in chosen])
+        except ValueError as e:
+            new = [str(e)]
+        if new:
+            raise ValueError("cannot apply (it may depend on another waiting change): " + "; ".join(new))
+    for e in chosen:
+        log(folder, "approved" if yes else "rejected", id=e["id"], kind=e["kind"], change=e["change"])
+    keep_queue(folder, [e for e in entries if e not in chosen])
+    return len(chosen)
+
+
+def undo(folder):
+    """Put the map back as it was before the last save, unless something else has changed it since."""
+    history = Path(folder) / ".mapkit" / "history"
+    last = max(history.glob("*.json"), key=lambda p: int(p.stem), default=None)
+    if not last:
+        raise ValueError("nothing to undo")
+    record, path = json.loads(last.read_text()), Path(folder) / "map.yaml"
+    if digest(path.read_text()) != record["after"]:
+        raise ValueError("the map has changed since that save, outside this history; not undone")
+    path.write_text(record["before"])
+    last.unlink()
+    log(folder, "undone", done=record["done"])
+    import graph
+    graph.export(folder)
+    return record["done"]

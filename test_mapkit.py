@@ -19,7 +19,8 @@ class MapTest(unittest.TestCase):
     def test_types_use_the_vocabulary(self):
         pack = mapkit.load_pack("business")
         terms = {t["iri"] for t in yaml.safe_load((pack["folder"] / "ontology/vocabulary.yaml").read_text())["terms"]}
-        self.assertEqual({t["term"] for t in pack["types"].values()} - terms, set())
+        own = yaml.safe_load((pack["folder"] / "pack.yaml").read_text())["types"]
+        self.assertEqual({t["term"] for t in own.values()} - terms, set())
 
     def test_edits_are_all_or_nothing(self):
         with tempfile.TemporaryDirectory() as d:
@@ -97,7 +98,8 @@ class MapTest(unittest.TestCase):
     def test_core_names_no_pack_terms(self):
         # The core must work for any pack: business types and relations live only in packs/business.
         pack = mapkit.load_pack("business")
-        words = set(pack["types"]) | set(pack["relations"])
+        core = yaml.safe_load((HERE / "core.yaml").read_text())   # what every map has is the core's to name
+        words = (set(pack["types"]) | set(pack["relations"])) - set(core["types"]) - set(core["relations"])
         for name in ("mapkit.py", "dashboard.py", "page.html"):
             text = (HERE / name).read_text()
             self.assertEqual([w for w in sorted(words) if re.search(rf"['\"]{w}['\"]", text)], [], name)
@@ -174,7 +176,8 @@ class GeneralMapTest(unittest.TestCase):
             mapkit.load_pack.cache_clear()
             self.addCleanup(mapkit.load_pack.cache_clear)
             pack = mapkit.load_pack("tiny")
-            self.assertEqual((sorted(pack["types"]), pack["relations"], pack["gaps"]([])), (["cat", "dog"], {}, []))
+            self.assertEqual((sorted(set(pack["types"]) - {"slot", "option", "catalog"}), pack["gaps"]([])), (["cat", "dog"], []))
+            self.assertIn("fills", pack["relations"])
 
     def test_the_graph_is_exported_traversed_and_queried(self):
         import graph
@@ -217,7 +220,8 @@ class GeneralMapTest(unittest.TestCase):
                     result = await client.call_tool(name, args)
                     return result.is_error, result.content[0].text
                 bad = await call("edit", changes=[{"set": "a", "type": "slot", "evidence": [self.q(3, "never said")]}])
-                good = await call("edit", changes=[{"set": "a", "type": "slot", "evidence": ["recalled | model | a guess"]}])
+                good = await call("edit", changes=[{"set": "a", "type": "slot", "evidence": [self.q(3, "The shop needs the till")]},
+                                                   {"set": "b", "type": "slot", "evidence": ["recalled | model | a guess"]}])
                 outside = await call("read", path="../catalog/map.yaml")
                 found = await call("catalog_find", words="vocabularies")
                 (self.folder / "material/theirs.txt").write_text("x")
@@ -225,13 +229,112 @@ class GeneralMapTest(unittest.TestCase):
                 return bad, good, outside, found, private
         bad, good, outside, found, private = asyncio.run(run())
         self.assertIn("quote not found", bad[1])
-        self.assertIn("written", good[1])
+        self.assertIn("saved: added slot a", good[1])
+        self.assertIn("waiting for the user", good[1])
+        self.assertEqual([i["id"] for i in mapkit.build(self.folder)["items"]], ["a"])
         self.assertTrue(outside[0] and "no file" in outside[1], outside)
         self.assertIn("ontology-sources", found[1])
         self.assertTrue(private[0] and "private" in private[1], private)
 
     def test_the_seed_catalog_is_clean(self):
         self.assertEqual(mapkit.build(HERE / "catalogs/seed")["problems"], [])
+
+
+class AgentTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name).resolve()
+        import agent
+        self.memory = agent.memory(self.root)
+        self.note = mapkit.save_note(self.memory, "I prefer short replies. Dana runs billing.").name
+        self.q = lambda words: f'stated | notes/{self.note}:L3 | "{words}"'
+
+    def ids(self):
+        return sorted(i["id"] for i in mapkit.build(self.memory)["items"])
+
+    def test_the_setting_decides_what_saves(self):
+        import approval
+        dana = {"set": "dana", "type": "person", "title": "Dana", "evidence": [self.q("Dana runs billing")]}
+        guess = {"set": "billing", "type": "topic", "evidence": [f'inferred | notes/{self.note}:L3 | "Dana runs billing"']}
+        approval.submit(self.memory, [dana, guess])
+        self.assertEqual((self.ids(), [w["kind"] for w in approval.queue(self.memory)]), (["dana"], ["inferred"]))
+        # Rewriting or removing what exists waits; adding a quote to it does not.
+        approval.submit(self.memory, [{"set": "dana", "title": "Dan"}, {"set": "dana", "add_evidence": [self.q("runs billing")]}])
+        self.assertEqual([w["kind"] for w in approval.queue(self.memory)], ["inferred", "change"])
+        self.assertEqual(approval.submit(self.memory, [{"drop": "dana"}], setting="review")[0].split(" (")[0], "waiting for the user")
+        approval.decide(self.memory, 1, True)
+        approval.decide(self.memory, 2, False)
+        self.assertEqual((self.ids(), len(approval.queue(self.memory))), (["billing", "dana"], 1))
+        approval.undo(self.memory)
+        self.assertEqual(self.ids(), ["dana"])
+        actions = [json.loads(l)["action"] for l in (self.memory / ".mapkit/log.jsonl").read_text().splitlines()]
+        self.assertTrue({"saved", "queued", "approved", "rejected", "undone"} <= set(actions))
+
+    def test_what_leans_on_a_waiting_change_waits_too(self):
+        import approval
+        approval.submit(self.memory, [{"define_type": "team"},
+                                      {"set": "ops", "type": "team", "evidence": [self.q("Dana runs billing")]}])
+        self.assertEqual((self.ids(), len(approval.queue(self.memory))), ([], 2))
+        approval.decide(self.memory, "all", True)
+        self.assertEqual(self.ids(), ["ops"])
+
+    def test_hooks_keep_words_but_not_secrets(self):
+        import agent
+        before = len(list((self.memory / "notes").glob("2*.md")))
+        for said in ("/clear", "off the record: x", "my password: hunter2", "key sk-abcdefghijklmnopqrstu"):
+            agent.at_prompt(self.memory, {"prompt": said})
+        self.assertEqual(len(list((self.memory / "notes").glob("2*.md"))), before)
+        self.assertIn("notes/", agent.at_prompt(self.memory, {"prompt": "We ship on Fridays."}))
+        self.assertIn("Long-term memory", agent.at_start(self.memory))
+
+    def test_the_self_map_follows_the_code_and_keeps_what_was_added(self):
+        import selfmap, subprocess
+        code = self.root / "code"
+        code.mkdir()
+        subprocess.run(["git", "init", "-q", str(code)], check=True)
+        (code / "a.py").write_text('"""Does the thing."""\nimport b\n')
+        (code / "b.py").write_text("x = 1\n")
+        folder = self.root / "self"
+        selfmap.refresh(folder, code)
+        mapkit.edit_map(folder, [{"set": "store", "type": "slot", "evidence": ["recalled | model | needed"]},
+                                 {"set": "b-py", "needs": "store", "add_evidence": ['stated | material/code/b.py:L1 | "x = 1"']}])
+        (code / "b.py").write_text("# moved\nx = 1\n")
+        selfmap.refresh(folder, code)
+        data = mapkit.build(folder)
+        items = {i["id"]: i for i in data["items"]}
+        self.assertEqual((data["problems"], items["a-py"]["fields"]["description"], items["b-py"]["rel"]["needs"]),
+                         ([], "Does the thing.", ["store"]))
+        (code / "a.py").unlink()
+        selfmap.refresh(folder, code)
+        self.assertEqual(sorted(i["id"] for i in mapkit.build(folder)["items"]), ["b-py", "store"])
+
+    def test_the_workspace_holds_the_running_code(self):
+        import agent, subprocess
+        code = self.root / "code"
+        code.mkdir()
+        git = lambda *a: subprocess.run(["git", "-C", str(code), "-c", "user.email=t@example.test", "-c", "user.name=t", *a],
+                                        check=True, capture_output=True)
+        git("init", "-q")
+        (code / "a.py").write_text("x = 1\n")
+        with self.assertRaises(ValueError):
+            agent.workspace(self.root, code)
+        git("add", "-A"), git("commit", "-qm", "one")
+        work = agent.workspace(self.root, code)
+        (code / "a.py").write_text("x = 2\n")
+        git("commit", "-qam", "two")
+        agent.workspace(self.root, code)
+        self.assertEqual((work / "a.py").read_text(), "x = 2\n")
+
+    def test_the_agent_launch_guards_the_maps(self):
+        import agent
+        with unittest.mock.patch.object(agent, "workspace", lambda root: root / "work"):
+            args, work = agent.command(self.root, "claude")
+        settings = json.loads(args[args.index("--settings") + 1])
+        self.assertTrue(any("memory" in rule for rule in settings["permissions"]["deny"]))
+        self.assertEqual(args[args.index("--permission-mode") + 1], "manual")
+        self.assertEqual(sorted(json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]), ["memory", "self"])
+        self.assertEqual(mapkit.build(self.root / "self")["problems"], [])
 
 
 class DashboardTest(unittest.TestCase):
@@ -266,6 +369,18 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(yaml.safe_load((self.root / "acme-joinery/client.yaml").read_text())["pack"], "business")
         self.assertIn("whiteboard", (self.root / "acme-joinery/notes/consultation.md").read_text())
         self.assertIn("consulted", self.call("/")[1])
+
+    def test_review_page_approves_and_sets_the_mode(self):
+        import approval
+        self.call("/new", {"pack": "general", "name": "Demo"})
+        folder = self.root / "demo"
+        approval.submit(folder, [{"set": "x", "type": "slot", "evidence": ["recalled | model | why"]}])
+        self.assertIn("set x", self.call("/c/demo/review")[1])
+        self.assertEqual(self.call("/c/demo/review", {"do": "approve", "id": "1"}, {"Origin": "http://evil.example"})[0], 403)
+        self.call("/c/demo/review", {"do": "approve", "id": "1"})
+        self.assertEqual(len(mapkit.build(folder)["items"]), 1)
+        self.call("/c/demo/review", {"do": "mode", "id": "review"})
+        self.assertEqual(approval.mode(folder), "review")
 
     def test_start_a_blank_map(self):
         status, body = self.call("/new", {"pack": "general", "name": ""})

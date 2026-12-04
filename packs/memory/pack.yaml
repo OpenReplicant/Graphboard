@@ -1,0 +1,17 @@
+# Long-term memory: what has been learned, from whom, and what it concerns. It grows its own types as needed.
+title: Memory
+types:
+  person:     {term: "foaf:Person"}
+  project:    {term: "foaf:Project"}
+  topic:      {term: "skos:Concept"}
+  fact:       {note: "something learned that is worth knowing again"}
+  decision:   {note: "something settled, and why"}
+  preference: {note: "how someone wants things done"}
+  goal:       {note: "something wanted"}
+relations:
+  about:      {labels: [About, Learned about it]}
+  partOf:     {labels: [Part of, Contains], affects: target}
+  ownedBy:    {labels: [Owned by, Owns]}
+  serves:     {labels: [Serves, Served by]}
+  supersedes: {labels: [Replaces, Replaced by]}
+  relatedTo:  {labels: [Related to, Related to]}

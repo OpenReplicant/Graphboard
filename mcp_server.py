@@ -18,16 +18,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
+import approval
 import graph
 import mapkit
-
-
-def changes_text(folder, changes, dry_run):
-    done, new, data = mapkit.edit_map(folder, changes, dry_run)
-    if new:
-        return "\n".join(["nothing written; these changes would add problems:", *new])
-    tail = "checked, nothing written (dry run)" if dry_run else f"written; the map now has {len(data['items'])} items"
-    return "\n".join([*done, tail])
 
 
 def told(run):
@@ -122,13 +115,14 @@ def server(folder):
     @mcp.tool()
     @told
     def edit(changes: list[dict], dry_run: bool = False) -> str:
-        """Change the map: all of the changes, or none if any adds a problem. Each is one of
+        """Change the map. All changes are checked first: if any adds a problem, nothing happens. Then the user's
+        approval setting decides which save now and which wait for them; the reply says which. Each is one of
         {set: name, type: t, title, description, <relation>: name or list, <field>: value, evidence: [..]}
         {drop: name}  {ask: question, about: name}  {answered: start of the question}
         {define_type: name, term, note}  {define_relation: name, labels: [from, to], affects: source|target, term}
         {drop_type: name}  {drop_relation: name}.
         Evidence: 'stated|inferred | <file>:L<n> | "<exact words>"', or 'recalled | model | <why you believe it>'."""
-        return changes_text(folder, changes, dry_run)
+        return "\n".join(approval.submit(folder, changes, dry_run))
 
     @mcp.tool()
     @told
@@ -149,7 +143,7 @@ def server(folder):
         target = catalog()
         if note_words and not changes:
             return f"{mapkit.save_note(target, note_words, note_source or 'research').relative_to(target)} (the words start on line 3)"
-        return changes_text(target, changes, dry_run)
+        return "\n".join(approval.submit(target, changes, dry_run, to_catalog=True, setting=approval.mode(folder)))
 
     return mcp
 

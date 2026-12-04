@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import yaml
 
+import approval
 import chat
 import mapkit
 
@@ -69,13 +70,41 @@ def general(folder):
     problems = "".join(f"<li>{e(x)}</li>" for x in data["problems"])
     return page(str(i.get("name") or folder.name),
                 f"<a href=/>← Maps</a><h1>{e(str(i.get('name') or folder.name))}</h1><div class=card>"
-                f"<p><a class=btn href='{base}/chat'>Chat and graph</a> <a class=btn href='{base}/map'>Open the graph</a></p>"
+                f"<p><a class=btn href='{base}/chat'>Chat and graph</a> <a class=btn href='{base}/map'>Open the graph</a> "
+                f"<a class=btn href='{base}/review'>Review ({len(approval.queue(folder))})</a></p>"
                 f"<p class=dim>{len(data['items'])} items. Files to map go in <code>{e(str(folder / 'material'))}</code>.</p>"
                 f"{'<h2>Problems</h2><ul>' + problems + '</ul>' if problems else ''}"
                 f"<form method=post action='{base}/info'><label>Web research (now {'on' if mapkit.web_allowed(folder) else 'off'}). "
                 f"Automatic turns it off once private files are added; on risks them leaving through searches."
                 f"<select name=web>{options}</select></label><button>Save</button></form></div>"
                 f"<div class=card><h2>Files</h2><ul>{files or '<li class=dim>none</li>'}</ul></div>")
+
+
+def review(folder, message=""):
+    """What waits for approval, what was decided lately, and the setting."""
+    base, name = f"/c/{quote(folder.name)}", str(info_of(folder).get("name") or folder.name)
+    button = lambda do, which, label: (f"<form method=post action='{base}/review' style='display:inline'>"
+                                       f"<input type=hidden name=do value={do}><input type=hidden name=id value={which}><button>{label}</button></form> ")
+    current = approval.mode(folder)
+    modes = "".join(button("mode", m, f"{'● ' if m == current else ''}{label}")
+                    for m, label in zip(approval.MODES, ("Review all", "Auto-add", "Auto")))
+    waiting = "".join(
+        f"<div class=card><div class=dim>{e(approval.WHY[w['kind']])}</div><b>{e(approval.describe(w['change']))}</b>"
+        f"<pre>{e(chr(10).join(mapkit.many(w['change'].get('evidence')) + mapkit.many(w['change'].get('add_evidence'))))}</pre>"
+        f"{button('approve', w['id'], 'Approve')}{button('reject', w['id'], 'Reject')}</div>" for w in approval.queue(folder))
+    try:
+        lines = (folder / ".mapkit" / "log.jsonl").read_text().splitlines()[-25:]
+    except FileNotFoundError:
+        lines = []
+    recent = "".join(f"<li><span class=dim>{e(r['at'])} · {e(r['action'])}</span> "
+                     f"{e(approval.describe(r['change']) if 'change' in r else '; '.join(r.get('done', [])))}</li>"
+                     for r in reversed([json.loads(l) for l in lines]))
+    return page(f"Review · {name}", f"<a href='{base}'>← {e(name)}</a><h1>Review</h1><div class=card>Approve: {modes}"
+                f"<div class=dim>Auto-add saves sourced additions. Auto saves everything that passes the checks, before you see it.</div></div>"
+                + (f"<p><b>{e(message)}</b></p>" if message else "")
+                + (waiting and f"<p>{button('approve', 'all', 'Approve all')}{button('reject', 'all', 'Reject all')}</p>{waiting}"
+                   or "<p class=dim>Nothing waiting.</p>")
+                + f"<div class=card><h2>Recent</h2>{button('undo', 'last', 'Undo the last save')}<ul>{recent or '<li class=dim>nothing yet</li>'}</ul></div>")
 
 
 def client(folder):
@@ -209,13 +238,17 @@ class Handler(BaseHTTPRequestHandler):
                 base = f"/c/{quote(folder.name)}"
                 live = {"json": f"{base}/map.json", "events": f"{base}/events", "stamp": mapkit.stamp(folder)}
                 return self.send(mapkit.render({**mapkit.build(folder), "live": live}))
+            if parts[2:] == ["review"]:
+                return self.send(review(folder))
             if parts[2:] == ["chat"]:
                 base = f"/c/{quote(folder.name)}"
                 name = str(info_of(folder).get("name") or folder.name)
                 hint = ("Give it anything: a file in material/, pasted notes, what you were told."
                         if mapkit.pack_of(folder)["name"] == "business" else
                         "What would you like to map? Talk, paste, ask, or name a file in material/.")
-                return self.send(chat.PAGE.replace("__HINT__", hint).replace("__TITLE__", e(name)).replace("__MAP__", f"{base}/map")
+                link = ("" if mapkit.pack_of(folder)["name"] == "business" else
+                        f"<a href='{base}/review' target=_blank style='margin:0'>Review</a>")
+                return self.send(chat.PAGE.replace("__REVIEW__", link).replace("__HINT__", hint).replace("__TITLE__", e(name)).replace("__MAP__", f"{base}/map")
                                  .replace("__BACK__", base).replace("__BASE__", json.dumps(f"{base}/chat")))
             if parts[2:] == ["chat", "log"]:
                 after = parse_qs(urlsplit(self.path).query).get("after", ["0"])[0]
@@ -258,6 +291,20 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as error:
                 return self.send(str(error), 400, "text/plain")
         folder = self.folder(parts[1]) if len(parts) == 3 and parts[0] == "c" else None
+        if folder and parts[2] == "review":
+            do, which, message = form.get("do"), form.get("id", ""), ""
+            try:
+                if do in ("approve", "reject"):
+                    approval.decide(folder, which, do == "approve")
+                elif do == "undo":
+                    approval.undo(folder)
+                elif do == "mode" and which in approval.MODES:
+                    info = info_of(folder)
+                    info["approve"] = which
+                    (folder / "client.yaml").write_text(yaml.safe_dump(info, sort_keys=False, allow_unicode=True))
+            except (ValueError, OSError) as error:
+                message = str(error)
+            return self.send(review(folder, message))
         if folder and parts[2] == "info":
             info = info_of(folder)
             info.update({k: form[k] for k in ("stage", "contact", "next_step") if k in form})
