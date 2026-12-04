@@ -1,4 +1,4 @@
-import contextlib, http.server, io, unittest.mock, json, os, re, shutil, time, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
+import asyncio, contextlib, http.server, io, unittest.mock, json, os, re, shutil, time, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 import yaml
@@ -140,6 +140,100 @@ class MapTest(unittest.TestCase):
             self.assertFalse(any("quote not found" in p for p in data["problems"]))
 
 
+class GeneralMapTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.folder = mapkit.new_client(self.tmp.name, "A system", pack="general")
+        note = mapkit.save_note(self.folder, "The shop needs the till. The till needs power.\nPower costs 40 a week.")
+        self.q = lambda n, words: f'stated | notes/{note.name}:L{n} | "{words}"'
+
+    def grow(self):
+        item = lambda name, **more: {"set": name, "type": "part", "evidence": [self.q(3, "The shop needs the till")], **more}
+        return mapkit.edit_map(self.folder, [
+            {"define_type": "part", "term": "schema:Thing"},
+            {"define_relation": "feeds", "labels": ["Feeds", "Fed by"], "affects": "target"},
+            item("power", feeds="till", cost="40"), item("till"), item("shop", needs="till")])
+
+    def test_a_map_grows_its_own_ontology(self):
+        self.assertEqual(mapkit.build(self.folder)["problems"], [])
+        self.assertEqual(self.grow()[1], [])
+        data = mapkit.build(self.folder)
+        self.assertEqual((data["problems"], len(data["items"])), ([], 3))
+        for bad in ([{"drop_type": "part"}], [{"drop_relation": "feeds"}], [{"define_type": "slot"}], [{"set": "x", "type": "unheard"}]):
+            try:
+                self.assertNotEqual(mapkit.edit_map(self.folder, bad)[1], [], bad)
+            except ValueError:
+                pass
+        self.assertEqual(len(mapkit.build(self.folder)["items"]), 3)
+
+    def test_a_pack_may_be_only_a_list_of_types(self):
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(mapkit, "PACKS", Path(d).resolve()):
+            (Path(d) / "tiny").mkdir()
+            (Path(d) / "tiny/pack.yaml").write_text("types: [cat, dog]\n")
+            mapkit.load_pack.cache_clear()
+            self.addCleanup(mapkit.load_pack.cache_clear)
+            pack = mapkit.load_pack("tiny")
+            self.assertEqual((sorted(pack["types"]), pack["relations"], pack["gaps"]([])), (["cat", "dog"], {}, []))
+
+    def test_the_graph_is_exported_traversed_and_queried(self):
+        import graph
+        self.grow()
+        nodes = [json.loads(l) for l in (self.folder / "graph/nodes.jsonl").read_text().splitlines()]
+        self.assertEqual(next(n for n in nodes if n["id"] == "power")["fields"]["cost"], 40)
+        self.assertEqual(len((self.folder / "graph/edges.jsonl").read_text().splitlines()), 2)
+        # Power feeds the till (carries to the target); the shop needs it (carries to the source).
+        self.assertEqual([i["id"] for i, _, _ in graph.impact(self.folder, "power")[0]], ["till", "shop"])
+        self.assertEqual(graph.impact(self.folder, "shop")[0], [])
+        self.assertIn("power feeds till", graph.context(self.folder, "till"))
+        self.assertEqual(graph.query(self.folder, "SELECT ?x WHERE { ?x mk:cost ?c FILTER(?c > 30) }"), "x\npower")
+        self.assertEqual(graph.query(self.folder, "ASK { item:shop mk:needs item:till . item:till a schema:Thing }"), "yes")
+        for outward in ("SELECT * WHERE { SERVICE <http://example.com/> { ?s ?p ?o } }",
+                        "SELECT * WHERE { SERVICE #x\n <http://example.com/> { ?s ?p ?o } }",
+                        "SELECT * FROM <file:///etc/passwd> WHERE { ?s ?p ?o }", "LOAD <http://example.com/>"):
+            with self.assertRaises(ValueError):
+                graph.query(self.folder, outward)
+
+    def test_web_goes_off_with_private_files_unless_switched_on(self):
+        self.assertTrue(mapkit.web_allowed(self.folder))
+        (self.folder / "material/theirs.txt").write_text("x")
+        self.assertFalse(mapkit.web_allowed(self.folder))
+        (self.folder / "client.yaml").write_text("pack: general\nweb: true\n")
+        self.assertTrue(mapkit.web_allowed(self.folder))
+
+    def test_a_general_chat_has_no_shell_or_file_tools(self):
+        import chat
+        args, _ = chat.command(self.folder, "claude", "hello", "haiku")
+        self.assertEqual(args[args.index("--tools") + 1], "WebSearch")
+        self.assertIn("--strict-mcp-config", args)
+        self.assertFalse(any(a.startswith(("Bash", "Read", "Edit", "Write")) for a in args))
+
+    def test_mcp_server_edits_through_the_checks_and_says_why_it_refuses(self):
+        from mcp import Client
+        import mcp_server
+        async def run():
+            async with Client(mcp_server.server(self.folder)) as client:
+                async def call(name, **args):
+                    result = await client.call_tool(name, args)
+                    return result.is_error, result.content[0].text
+                bad = await call("edit", changes=[{"set": "a", "type": "slot", "evidence": [self.q(3, "never said")]}])
+                good = await call("edit", changes=[{"set": "a", "type": "slot", "evidence": ["recalled | model | a guess"]}])
+                outside = await call("read", path="../catalog/map.yaml")
+                found = await call("catalog_find", words="vocabularies")
+                (self.folder / "material/theirs.txt").write_text("x")
+                private = await call("catalog_add", changes=[])
+                return bad, good, outside, found, private
+        bad, good, outside, found, private = asyncio.run(run())
+        self.assertIn("quote not found", bad[1])
+        self.assertIn("written", good[1])
+        self.assertTrue(outside[0] and "no file" in outside[1], outside)
+        self.assertIn("ontology-sources", found[1])
+        self.assertTrue(private[0] and "private" in private[1], private)
+
+    def test_the_seed_catalog_is_clean(self):
+        self.assertEqual(mapkit.build(HERE / "catalogs/seed")["problems"], [])
+
+
 class DashboardTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -172,6 +266,15 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(yaml.safe_load((self.root / "acme-joinery/client.yaml").read_text())["pack"], "business")
         self.assertIn("whiteboard", (self.root / "acme-joinery/notes/consultation.md").read_text())
         self.assertIn("consulted", self.call("/")[1])
+
+    def test_start_a_blank_map(self):
+        status, body = self.call("/new", {"pack": "general", "name": ""})
+        self.assertEqual(status, 200)
+        self.assertIn("What would you like to map?", body)
+        self.assertTrue((self.root / "catalog/map.yaml").is_file())
+        folder = next(p for p in self.root.iterdir() if p.name.startswith("map-"))
+        self.assertEqual(self.call(f"/c/{folder.name}/map")[0], 200)
+        self.assertIn("Web research", self.call(f"/c/{folder.name}")[1])
 
     def test_stays_inside_the_client_folder(self):
         self.call("/new", {"name": "Acme"})

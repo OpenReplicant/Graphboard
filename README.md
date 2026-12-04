@@ -1,17 +1,36 @@
 # mapkit (working name)
 
-One folder per prospect or client. Their business mapped in adopted terms, every item citing its source, drawn as
-a graph you can show them.
+Map anything (systems, organisations, environments, data, ideas) as a typed graph whose items cite their sources:
+see it, compute over it, and hand a slice of it to a model. One folder per map. Business mapping is one pack.
 
-    ./mapkit.py serve                   # dashboard over ~/Clients at http://127.0.0.1:8750
-    ./mapkit.py serve examples          # the made-up demo
-    ./mapkit.py new "Business name"     # or add a prospect in the dashboard
-    ./mapkit.py check  ~/Clients/<name> # quotes where they say? references resolve? questions to ask
+    ./mapkit.py serve                   # dashboard over ~/Clients at http://127.0.0.1:8750: "Start a new map"
+    ./mapkit.py serve examples          # the made-up business demo
+    ./mapkit.py new "Name" --pack general|software|business
+    ./mapkit.py check  ~/Clients/<name> # quotes where they say? references resolve? open questions
     ./mapkit.py note   ~/Clients/<name> # keep what was said or pasted (stdin), so the map can cite it
     ./mapkit.py fetch  ~/Clients/<name> URL  # save a public page as text in material/public/, to cite it
     ./mapkit.py edit   ~/Clients/<name> # apply changes (YAML on stdin): all, or none if any adds a problem
+    ./mapkit.py find|context|impact|query|export ~/Clients/<name> ...   # search, a slice, what a change reaches, SPARQL
     ./mapkit.py render ~/Clients/<name> # the map as one file you can send (it includes the quotes)
-    uv run --with pyyaml python -m unittest -q test_mapkit
+    ./test.sh                           # offline, from the local package cache
+
+**General maps:** "Start a new map" opens a blank graph beside a chat (`skills/graph/SKILL.md`). The ontology starts
+with slot, option and catalog and grows inside the map (`ontology:` in `map.yaml`). A shared catalog map,
+`~/Clients/catalog`, starts from `catalogs/seed` (entries marked `recalled`: model knowledge, not checked).
+That chat has no shell or file tools: only the map's MCP server, and web search while web is on. Web is on until
+private files are added to `material/`; `web: true|false` in `client.yaml` overrides.
+
+**MCP:** `mcp_server.py FOLDER` serves one map and the catalog beside it (overview, search, context, impact, query,
+read, note, fetch, edit, catalog_find, catalog_add). New map folders have a `.mcp.json`, so Claude Code opened there
+can use it.
+
+**Graph files:** each save writes `graph/nodes.jsonl`, `graph/edges.jsonl` and `graph/graph.ttl`. `map.yaml` is the
+original. Traversal is NetworkX, SPARQL is rdflib. `impact` follows only relations that declare `affects:`.
+
+**Software maps:** copy source into `FOLDER/material/code`, then
+`packs/software/scripts/python_map.py FOLDER | ./mapkit.py edit FOLDER` (Python imports and quoted file names).
+
+## Business maps
 
 **Prospecting:** add a prospect with their website, open the chat, and ask it to research them
 (`skills/prospect/SKILL.md`). Public sources only; it saves each page it cites, starts the map, and writes
@@ -28,9 +47,9 @@ To map one, open Claude Code in it (its `CLAUDE.md` points to `skills/map/SKILL.
 piece at a time: it proposes each change with its quote, saves on your yes, and lists questions to ask next. What you put there goes to the model: get the
 client's permission first.
 
-**Packs:** the core (`mapkit.py`, `page.html`, `dashboard.py`) knows items, relations, quotes and checks, not what
-they mean. A pack under `packs/` says what a map may contain: `pack.yaml` (types, relations), `pack.py` (questions,
-headline numbers), `views.js` (the map's views), `consultation.md`, its vocabulary. There is one: `business`.
+**Packs:** the core knows items, relations, quotes and checks, not what they mean. A pack under `packs/` is a card,
+`pack.yaml`, naming at least its types (a bare list will do); it may add relations, `pack.py` (questions, headline
+numbers), `views.js`, and guidance. There are three: `general`, `software`, `business`.
 
 **Terms** (`packs/business/ontology/`): W3C ORG, FOAF, BPMN 2.0, OCEL, DMN, Valueflows, schema.org, BMM; recovered from
 Substrate commit `9484495`, with four additions in `extensions.yaml`. The SSSOM mappings are carried, not used.

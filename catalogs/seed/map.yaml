@@ -1,0 +1,94 @@
+domain: catalog
+items:
+  catalog:
+    catalogs:
+      title: Catalog of catalogs
+      description: Where to start looking.
+      evidence:
+      - recalled | model | known to the model when this seed was written; not checked online
+    ontology-sources:
+      title: Places to search for vocabularies
+      description: Search these before inventing a type.
+      evidence:
+      - recalled | model | known to the model when this seed was written; not checked online
+      listedIn: catalogs
+    adopted-vocabularies:
+      title: Vocabularies mapkit already uses
+      description: Terms the packs adopt.
+      evidence:
+      - recalled | model | known to the model when this seed was written; not checked online
+      listedIn: catalogs
+  option:
+    lov:
+      title: Linked Open Vocabularies
+      description: An index of RDF vocabularies, searchable by term.
+      evidence:
+      - recalled | model | known to the model when this seed was written; not checked online
+      url: https://lov.linkeddata.es/dataset/lov/
+      listedIn: ontology-sources
+    schema-org:
+      title: schema.org
+      description: 'Broad everyday types: organisations, products, software, events.'
+      evidence:
+      - recalled | model | known to the model when this seed was written; not checked online
+      url: https://schema.org/
+      prefix: schema
+      listedIn:
+      - ontology-sources
+      - adopted-vocabularies
+    obo-foundry:
+      title: OBO Foundry
+      description: Ontologies for biology and medicine.
+      evidence:
+      - recalled | model | known to the model when this seed was written; not checked online
+      url: https://obofoundry.org/
+      listedIn: ontology-sources
+    bioportal:
+      title: BioPortal
+      description: A repository of biomedical ontologies.
+      evidence:
+      - recalled | model | known to the model when this seed was written; not checked online
+      url: https://bioportal.bioontology.org/
+      listedIn: ontology-sources
+    wikidata:
+      title: Wikidata
+      description: A general knowledge graph with types and identifiers.
+      evidence:
+      - recalled | model | known to the model when this seed was written; not checked online
+      url: https://www.wikidata.org/
+      listedIn: ontology-sources
+    w3c-org:
+      title: W3C Organization Ontology
+      description: Organisations, units, roles, membership.
+      evidence:
+      - recalled | model | known to the model when this seed was written; not checked online
+      prefix: org
+      listedIn: adopted-vocabularies
+    foaf:
+      title: FOAF
+      description: People and documents.
+      evidence:
+      - recalled | model | known to the model when this seed was written; not checked online
+      prefix: foaf
+      listedIn: adopted-vocabularies
+    bpmn:
+      title: BPMN 2.0
+      description: Processes, activities, events, gateways.
+      evidence:
+      - recalled | model | known to the model when this seed was written; not checked online
+      prefix: bpmn
+      listedIn: adopted-vocabularies
+    skos:
+      title: SKOS
+      description: 'Concept schemes: broader, narrower, related.'
+      evidence:
+      - recalled | model | known to the model when this seed was written; not checked online
+      prefix: skos
+      listedIn: adopted-vocabularies
+    prov-o:
+      title: PROV-O
+      description: 'Where a thing came from: entities, activities, agents.'
+      evidence:
+      - recalled | model | known to the model when this seed was written; not checked online
+      prefix: prov
+      listedIn: adopted-vocabularies

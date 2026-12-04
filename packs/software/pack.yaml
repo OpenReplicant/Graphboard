@@ -1,0 +1,24 @@
+# A software system: its code, data, services and owners, and what depends on what.
+title: Software system
+types:
+  system:    {term: "schema:SoftwareApplication"}
+  module:    {term: "schema:SoftwareSourceCode"}
+  service:   {term: "schema:WebAPI"}
+  datafile:  {term: "schema:Dataset"}
+  interface: {}
+  library:   {}
+  person:    {term: "foaf:Person"}
+  slot:      {note: "something the system needs, and what an option must be like to fill it", color: "#f59e0b"}
+  option:    {note: "something that could fill a slot", color: "#64748b"}
+  catalog:   {note: "a set of options, or of places to search for them"}
+relations:
+  partOf:  {labels: [Part of, Contains], affects: target}
+  imports: {labels: [Imports, Imported by], affects: source}
+  reads:   {labels: [Reads, Read by], affects: source}
+  writes:  {labels: [Writes, Written by]}
+  calls:   {labels: [Calls, Called by], affects: source}
+  serves:  {labels: [Serves, Served by]}
+  ownedBy: {labels: [Owned by, Owns]}
+  fills:   {labels: [Would fill, Options]}
+  listedIn: {labels: [Listed in, Lists]}
+  needs:   {labels: [Needs, Needed by], affects: source}

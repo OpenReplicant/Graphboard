@@ -1,0 +1,200 @@
+"""The map as a graph that engines can use: JSON lines and Turtle on disk, traversal with NetworkX, SPARQL with rdflib.
+
+map.yaml stays the original; everything here is generated from it."""
+
+import json
+import re
+from pathlib import Path
+from urllib.parse import quote
+
+import yaml
+
+import mapkit
+
+NS = "urn:mapkit:"
+PREFIXES = {"org": "http://www.w3.org/ns/org#", "foaf": "http://xmlns.com/foaf/0.1/", "schema": "https://schema.org/",
+            "bpmn": "http://www.omg.org/spec/BPMN/20100524/MODEL#", "skos": "http://www.w3.org/2004/02/skos/core#",
+            "dcterms": "http://purl.org/dc/terms/", "owl": "http://www.w3.org/2002/07/owl#",
+            "rdfs": "http://www.w3.org/2000/01/rdf-schema#", "prov": "http://www.w3.org/ns/prov#"}
+NUMBER = re.compile(r"^-?(0|[1-9]\d*)(\.\d+)?$")
+
+
+def typed(value):
+    """A number written as one stays a number."""
+    if isinstance(value, str) and NUMBER.match(value):
+        return float(value) if "." in value else int(value)
+    return value if isinstance(value, (str, int, float, bool)) else str(value)
+
+
+def load(folder):
+    """(checked map, nodes, edges). Node fields keep their types; each edge is one record."""
+    folder = Path(folder)
+    data = mapkit.build(folder)
+    try:
+        doc = yaml.safe_load((folder / "map.yaml").read_text()) or {}
+        raw = {str(n): f for g in (doc.get("items") or {}).values() for n, f in (g or {}).items()}
+    except (OSError, yaml.YAMLError, AttributeError):
+        raw = {}
+    nodes, edges, known = [], [], {i["id"] for i in data["items"]}
+    for i in data["items"]:
+        fields = {k: typed((raw.get(i["id"]) or {}).get(k, v)) for k, v in i["fields"].items()}
+        nodes.append({"id": i["id"], "type": i["type"], "term": i["term"], "title": i["title"], "fields": fields,
+                      "evidence": i["evidence"]})
+        edges += [{"source": i["id"], "relation": r, "target": t} for r, ts in i["rel"].items() for t in ts if t in known]
+    return data, nodes, edges
+
+
+def iri(term):
+    """A term as a full address: a known prefix, a web address, or else a name of our own."""
+    term = str(term)
+    prefix, _, rest = term.partition(":")
+    if prefix in PREFIXES:
+        return PREFIXES[prefix] + quote(rest, safe="/#-_.")
+    if term.startswith(("http://", "https://")):
+        return quote(term, safe=":/#?=&-_.%~")
+    return NS + "term:" + quote(term, safe=":-_.")
+
+
+def rdf(folder):
+    """The map as an rdflib graph. Items are item:<name>; mk:type and mk:<relation> use the map's own words, and
+    rdf:type and the relation's term use the adopted ones."""
+    from rdflib import RDF, RDFS, Graph, Literal, Namespace, URIRef
+    data, nodes, edges = load(folder)
+    g, mk, item = Graph(), Namespace(NS), Namespace(NS + "item:")
+    g.bind("mk", mk)
+    g.bind("item", item)
+    for prefix, address in PREFIXES.items():
+        g.bind(prefix, Namespace(address), replace=True)
+    at = lambda name: item[quote(name, safe="-_.")]
+    key = lambda name: mk[quote(name, safe="-_.")]
+    for n in nodes:
+        s = at(n["id"])
+        g.add((s, RDF.type, URIRef(iri(n["term"]))))
+        g.add((s, mk.type, Literal(n["type"])))
+        g.add((s, RDFS.label, Literal(n["title"])))
+        for k, v in n["fields"].items():
+            g.add((s, key(k), Literal(v)))
+        for e in n["evidence"]:
+            g.add((s, mk.source, Literal(e["source"])))
+    for e in edges:
+        for predicate in {key(e["relation"]), URIRef(iri(data["relation_terms"].get(e["relation"], f"mk:{e['relation']}")))}:
+            if not str(predicate).startswith(NS + "term:"):
+                g.add((at(e["source"]), predicate, at(e["target"])))
+    return g
+
+
+def export(folder):
+    """Write FOLDER/graph/: nodes.jsonl, edges.jsonl and, where rdflib is there, graph.ttl."""
+    out = Path(folder) / "graph"
+    out.mkdir(exist_ok=True)
+    _, nodes, edges = load(folder)
+    written = []
+    for name, rows in (("nodes.jsonl", nodes), ("edges.jsonl", edges)):
+        (out / name).write_text("".join(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in rows))
+        written.append(out / name)
+    try:
+        (out / "graph.ttl").write_text(rdf(folder).serialize(format="turtle"))
+        written.append(out / "graph.ttl")
+    except ImportError:
+        (out / "graph.ttl").unlink(missing_ok=True)
+    return written
+
+
+def network(folder):
+    import networkx
+    data, nodes, edges = load(folder)
+    g = networkx.MultiDiGraph()
+    g.add_nodes_from((n["id"], n) for n in nodes)
+    g.add_edges_from((e["source"], e["target"], e) for e in edges)
+    return data, g
+
+
+def need(g, name):
+    if name not in g:
+        close = [n for n in g if name.lower() in n.lower()][:5]
+        raise ValueError(f"no item called {name!r}" + (f"; near: {', '.join(close)}" if close else ""))
+
+
+def line(item):
+    return f"{item['id']} ({item['type']}): {item['title']}"
+
+
+def context(folder, name, hops=1, limit=60):
+    """What a model needs about NAME: the item with its sources, what lies within HOPS links, and open questions."""
+    import networkx
+    data, g = network(folder)
+    need(g, name)
+    near = networkx.single_source_shortest_path_length(g.to_undirected(as_view=True), name, cutoff=max(0, hops))
+    chosen = sorted(near, key=lambda n: (near[n], n))[:limit]
+    me = g.nodes[name]
+    out = [line(me)] + [f"  {k}: {v}" for k, v in me["fields"].items()]
+    out += [f"  source ({e['trust']}, {e['status']}): {e['source']} {e['quote']}" for e in me["evidence"]]
+    links = [e for _, _, e in g.edges(data=True) if e["source"] in chosen and e["target"] in chosen]
+    if links:
+        out += ["links:"] + [f"  {e['source']} {e['relation']} {e['target']}" for e in links]
+    if len(chosen) > 1:
+        out += ["around it:"] + ["  " + line(g.nodes[n]) for n in chosen if n != name]
+    if len(near) > limit:
+        out.append(f"({len(near) - limit} more not shown)")
+    asked = [q for about, q in data["questions"] if about in chosen]
+    if asked:
+        out += ["open questions:"] + ["  " + q for q in asked]
+    return "\n".join(out)
+
+
+def impact(folder, name, hops=0):
+    """What a change to NAME reaches, following only relations that say they carry change (affects:).
+    Returns [(item, distance, path)], where path reads from NAME outward. HOPS 0: no limit."""
+    data, g = network(folder)
+    need(g, name)
+    carries = {}
+    for _, _, e in g.edges(data=True):
+        way = data["affects"].get(e["relation"])
+        if way:
+            a, b = (e["target"], e["source"]) if way == "source" else (e["source"], e["target"])
+            carries.setdefault(a, []).append((b, e["relation"]))
+    seen, edge, out = {name: [name]}, [name], []
+    distance = 0
+    while edge and (not hops or distance < hops):
+        distance += 1
+        following = []
+        for a in edge:
+            for b, relation in sorted(carries.get(a, [])):
+                if b not in seen:
+                    seen[b] = seen[a] + [f"({relation})", b]
+                    following.append(b)
+                    out.append((g.nodes[b], distance, " ".join(seen[b])))
+        edge = following
+    return out, sorted(data["affects"])
+
+
+def impact_text(folder, name, hops=0):
+    found, relations = impact(folder, name, hops)
+    if not relations:
+        return "no relation in this map says it carries change (affects: source or target), so nothing can be followed"
+    head = f"{len(found)} affected if {name} changes, following {', '.join(relations)}:"
+    return "\n".join([head] + [f"  {d}: {line(i)}   via {path}" for i, d, path in found])
+
+
+def query(folder, sparql, limit=200):
+    """A SELECT or ASK query over the map. Nothing outside the map is read."""
+    import rdflib.plugins.sparql
+    rdflib.plugins.sparql.SPARQL_LOAD_GRAPHS = False
+    if re.search(r"(?<![\w:?$-])(service|load|from)(?![\w:-])", sparql, re.I):
+        raise ValueError("queries read only this map: no SERVICE, LOAD or FROM")
+    prefixes = "".join(f"PREFIX {p}: <{a}>\n" for p, a in {**PREFIXES, "mk": NS, "item": NS + "item:"}.items())
+    try:
+        result = rdf(folder).query(prefixes + sparql)
+        if result.type == "ASK":
+            return "yes" if result.askAnswer else "no"
+        if result.type != "SELECT":
+            raise ValueError("only SELECT and ASK")
+        short = lambda v: "" if v is None else str(v).removeprefix(NS + "item:").removeprefix(NS)
+        rows = ["\t".join(short(v) for v in row) for row in result]
+    except ValueError:
+        raise
+    except Exception as e:  # rdflib raises many kinds for a bad query
+        raise ValueError(f"the query could not be run: {mapkit.squash(e)[:300]}")
+    head = "\t".join(str(v) for v in result.vars)
+    more = [f"({len(rows) - limit} more rows)"] if len(rows) > limit else []
+    return "\n".join([head, *rows[:limit], *more]) if rows else "no rows"

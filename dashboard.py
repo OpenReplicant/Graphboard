@@ -47,16 +47,40 @@ def home(root):
     for folder in sorted(p for p in root.iterdir() if (p / "client.yaml").is_file()):
         i = info_of(folder)
         cards.append(f"<a class=card href='/c/{quote(folder.name)}'><h2>{e(str(i.get('name') or folder.name))}</h2>"
-                     f"<span class=pill>{e(str(i.get('stage', '')))}</span>"
-                     f"<div class=dim>{e(str(i.get('next_step') or 'no next step'))}</div></a>")
-    return page("mapkit", f"<h1>Clients</h1><div class=card><form method=post action=/new>"
+                     f"<span class=pill>{e(str(i.get('stage') or i.get('pack') or ''))}</span>"
+                     f"<div class=dim>{e(str(i.get('next_step') or ('no next step' if 'stage' in i else '')))}</div></a>")
+    return page("mapkit", f"<h1>Maps</h1><div class=card><form method=post action=/new><input type=hidden name=pack value=general>"
+                f"<input name=name placeholder='A name (optional)' size=30> <button>Start a new map</button> "
+                f"<span class=dim>a blank graph and an empty chat</span></form></div><div class=card><form method=post action=/new>"
                 f"<input name=name placeholder='Business name' required size=30> "
                 f"<input name=website placeholder='Their website (optional)' size=30> <button>Add prospect</button></form>"
                 f"<div class=dim>Folders in {e(str(root))}</div></div>"
                 f"<div class=grid>{''.join(cards) or '<div class=dim>No one yet.</div>'}</div>")
 
 
+def general(folder):
+    """A general map's page: its chat and graph, whether the web is on, and its files."""
+    i, data, base = info_of(folder), mapkit.build(folder), f"/c/{quote(folder.name)}"
+    now = {True: "on", False: "off"}.get(i.get("web"), "automatic")
+    options = "".join(f"<option{' selected' if s == now else ''}>{s}</option>" for s in ("automatic", "on", "off"))
+    files = "".join(
+        f"<li><a href='{base}/file/{quote(str(p.relative_to(folder)))}'>{e(str(p.relative_to(folder)))}</a></li>"
+        for p in sorted(folder.rglob("*")) if p.is_file() and not any(x.startswith(".") for x in p.relative_to(folder).parts))
+    problems = "".join(f"<li>{e(x)}</li>" for x in data["problems"])
+    return page(str(i.get("name") or folder.name),
+                f"<a href=/>← Maps</a><h1>{e(str(i.get('name') or folder.name))}</h1><div class=card>"
+                f"<p><a class=btn href='{base}/chat'>Chat and graph</a> <a class=btn href='{base}/map'>Open the graph</a></p>"
+                f"<p class=dim>{len(data['items'])} items. Files to map go in <code>{e(str(folder / 'material'))}</code>.</p>"
+                f"{'<h2>Problems</h2><ul>' + problems + '</ul>' if problems else ''}"
+                f"<form method=post action='{base}/info'><label>Web research (now {'on' if mapkit.web_allowed(folder) else 'off'}). "
+                f"Automatic turns it off once private files are added; on risks them leaving through searches."
+                f"<select name=web>{options}</select></label><button>Save</button></form></div>"
+                f"<div class=card><h2>Files</h2><ul>{files or '<li class=dim>none</li>'}</ul></div>")
+
+
 def client(folder):
+    if info_of(folder).get("pack") not in (None, "business"):
+        return general(folder)
     i, data, base = info_of(folder), mapkit.build(folder), f"/c/{quote(folder.name)}"
     notes = folder / "notes" / "consultation.md"
     field = lambda k, label: f"<label>{label}<input name={k} value='{e(str(i.get(k) or ''), quote=True)}'></label>"
@@ -188,7 +212,10 @@ class Handler(BaseHTTPRequestHandler):
             if parts[2:] == ["chat"]:
                 base = f"/c/{quote(folder.name)}"
                 name = str(info_of(folder).get("name") or folder.name)
-                return self.send(chat.PAGE.replace("__TITLE__", e(name)).replace("__MAP__", f"{base}/map")
+                hint = ("Give it anything: a file in material/, pasted notes, what you were told."
+                        if mapkit.pack_of(folder)["name"] == "business" else
+                        "What would you like to map? Talk, paste, ask, or name a file in material/.")
+                return self.send(chat.PAGE.replace("__HINT__", hint).replace("__TITLE__", e(name)).replace("__MAP__", f"{base}/map")
                                  .replace("__BACK__", base).replace("__BASE__", json.dumps(f"{base}/chat")))
             if parts[2:] == ["chat", "log"]:
                 after = parse_qs(urlsplit(self.path).query).get("after", ["0"])[0]
@@ -219,6 +246,11 @@ class Handler(BaseHTTPRequestHandler):
         parts = [unquote(p) for p in urlsplit(self.path).path.split("/") if p]
         if parts == ["new"]:
             try:
+                if form.get("pack") == mapkit.GENERAL:
+                    name = form.get("name", "").strip() or f"Map {time.strftime('%Y-%m-%d %H%M%S')}"
+                    mapkit.shared_catalog(self.root)
+                    folder = mapkit.new_client(self.root, name, pack=mapkit.GENERAL)
+                    return self.go(f"/c/{quote(folder.name)}/chat")
                 folder = mapkit.new_client(self.root, form.get("name", ""), website=form.get("website", ""))
                 return self.go(f"/c/{quote(folder.name)}")
             except FileExistsError:
@@ -229,6 +261,10 @@ class Handler(BaseHTTPRequestHandler):
         if folder and parts[2] == "info":
             info = info_of(folder)
             info.update({k: form[k] for k in ("stage", "contact", "next_step") if k in form})
+            if form.get("web") in ("automatic", "on", "off"):
+                info.pop("web", None)
+                if form["web"] != "automatic":
+                    info["web"] = form["web"] == "on"
             (folder / "client.yaml").write_text(yaml.safe_dump(info, sort_keys=False, allow_unicode=True))
         elif folder and parts[2] == "notes":
             (folder / "notes").mkdir(exist_ok=True)

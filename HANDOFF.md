@@ -1,4 +1,35 @@
-# Handoff, 2026-12-02
+# Handoff, 2026-12-04
+
+## Direction (supersedes "build business-first, don't generalise" below)
+
+mapkit is **graph mapping: a way to understand things** (systems, environments, people, data, worlds). The owner
+chose KISS: it need not be an agent environment. Business, software systems (for a MAPE-K agent), long-term memory
+and agent environments are packs or configurations. Claude Code is the harness (skills, MCP, later hooks).
+
+- A **catalog** is, in the owner's sense, knowing what compatible options exist to fill a **slot**; it applies to
+  anything, including ontologies (a catalog of catalogs). Packs are meant to become a simple configuration card that
+  stands up an instance or zips the right files together.
+- Discussed, not built: a context graph as an environment (world graph + context graph + log), served by MCP so it is
+  interchangeable between harnesses; System 1 as interpreter and maintainer, distilled from logged decisions; prompt
+  cache cost as a measure (Haiku 5.5 costs 5x for prompts over 100k tokens). Related: `../Dual-Process Harness/`.
+
+## Built on 2026-12-04 (not committed)
+
+Map-local ontology (`define_type`, `define_relation`), packs as small as a list of types, `general` and `software`
+packs, shared catalog (`catalogs/seed`), `recalled` evidence, JSON lines and Turtle export, `find`, `context`,
+`impact`, `query` (`graph.py`), `mcp_server.py`, `skills/graph`, blank graph-and-chat screen. 25 tests (`./test.sh`).
+Trial: `~/Clients/mapkit-system` maps mapkit's own code; direct importers of `mapkit.py` from `impact` match grep.
+
+**Not proven:** the general chat has not been run with a model. No web search or catalog growth tried live. The pack
+card does not yet zip or copy files into an instance. Relations carry no sources of their own. SPARQL and traversal
+only: no ontology inference. Oxigraph (pyoxigraph) was raised as a faster SPARQL engine; not downloaded.
+
+The sections below are from 2026-12-02 and describe the business pack; "State" there is out of date (it is committed
+through `237ed99`; prospecting was tried once on a real firm and produced an empty map).
+
+---
+
+# Earlier handoff, 2026-12-02
 
 ## What the owner wants
 

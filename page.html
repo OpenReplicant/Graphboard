@@ -41,7 +41,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const dark = matchMedia('(prefers-color-scheme:dark)').matches;
 const ink = dark ? '#e9eaee' : '#171a21', dim = dark ? '#99a0b0' : '#6a7080', card = dark ? '#1b1e26' : '#ffffff';
-const COLOR = Object.fromEntries(Object.entries(D.style.types).map(([t, s]) => [t, s.color]));
+const COLOR = new Proxy({}, {get: (_, t) => D.style.types[t]?.color});   // read from D, which changes under a live map
 const rel = (i, r) => (i.rel[r] || []).filter(t => I[t]);
 const wrap = (s, n) => { const out = ['']; for (const w of s.split(' ')) { if ((out.at(-1) + ' ' + w).trim().length > n && out.at(-1)) out.push(w); else out[out.length - 1] = (out.at(-1) + ' ' + w).trim(); } return out.slice(0, 3).join('\n'); };
 
@@ -53,7 +53,7 @@ async function draw(keep) {
   graph?.destroy();
   drawn = view.build();
   graph = new G6.Graph({container: 'graph', autoResize: true, padding: 24, animation: false,
-    data: {nodes: drawn.nodes, edges: drawn.edges},
+    data: {nodes: drawn.nodes, edges: drawn.edges}, ...(drawn.layout && drawn.nodes.length ? {layout: drawn.layout} : {}),
     edge: {type: drawn.edge, style: {stroke: dim, strokeOpacity: .65, lineWidth: 1.6, endArrow: true, endArrowSize: 7},
       state: {on: {stroke: '#6d78f0', strokeOpacity: 1, lineWidth: 2.6, labelText: d => d.data.rel, labelFill: ink, labelBackground: true, labelBackgroundFill: card, labelFontSize: 11}, off: {strokeOpacity: .1}}},
     node: {state: {on: {lineWidth: 4, stroke: '#6d78f0'}, near: {lineWidth: 2.5}, off: {opacity: .28, labelOpacity: .35},
@@ -62,7 +62,7 @@ async function draw(keep) {
   graph.on('node:click', e => { if (!e.target.id.startsWith('lane:')) show(e.target.id); });
   graph.on('canvas:click', () => { mark(null); overview(); });
   await graph.render();
-  if (zoom) { await graph.zoomTo(zoom, false); await graph.translateTo(at, false); } else await fit();
+  if (zoom) { await graph.zoomTo(zoom, false); await graph.translateTo(at, false); } else if (drawn.nodes.length) await fit();
 }
 // Show all of it, but never blown up past its own size.
 async function fit() { await graph.fitView(); if (graph.getZoom() > 1.1) { await graph.zoomTo(1.1); await graph.fitCenter(); } }
@@ -78,7 +78,6 @@ function mark(id) {
 }
 
 const ref = id => { const b = el('button', I[id]?.title || id, 'link'); b.onclick = () => show(id); return b; };
-const SAYS = D.style.relations;
 function show(id) {
   const i = I[id]; if (!i) return;
   selected = id;
@@ -86,18 +85,18 @@ function show(id) {
   if (i.fields.description) side.append(el('p', i.fields.description));
   for (const [k, label] of Object.entries(PACK.fields || {})) if (i.fields[k]) side.append(el('div', `${label}: ${i.fields[k]}`));
   const groups = {};
-  for (const e of edges) { if (e.source === id) (groups[SAYS[e.data.rel]?.[0] || e.data.rel] ||= []).push(e.target); if (e.target === id) (groups[SAYS[e.data.rel]?.[1] || e.data.rel + ' of'] ||= []).push(e.source); }
+  for (const e of edges) { if (e.source === id) (groups[D.style.relations[e.data.rel]?.[0] || e.data.rel] ||= []).push(e.target); if (e.target === id) (groups[D.style.relations[e.data.rel]?.[1] || e.data.rel + ' of'] ||= []).push(e.source); }
   for (const [label, list] of Object.entries(groups)) { const d = el('div', label + ': '); list.forEach((x, n) => d.append(n ? ', ' : '', ref(x))); side.append(d); }
   side.append(el('h2', 'Sources'));
   if (!i.evidence.length) side.append(el('div', 'Nothing cited.', 'missing'));
-  for (const e of i.evidence) { const q = el('blockquote', e.quote), c = el('cite', `${e.trust} · ${e.source} · `); c.append(el('span', {found: '✓ found in file', missing: '✗ not found', unchecked: 'not checked'}[e.status], e.status)); q.append(c); side.append(q); }
+  for (const e of i.evidence) { const q = el('blockquote', e.quote), c = el('cite', `${e.trust} · ${e.source} · `); c.append(el('span', e.trust === 'recalled' ? 'no source' : {found: '✓ found in file', missing: '✗ not found', unchecked: 'not checked'}[e.status], e.status)); q.append(c); side.append(q); }
   const back = el('button', '← Overview', 'link'); back.onclick = () => { mark(null); overview(); }; side.append(back);
   mark(id);
 }
 function list(title, rows) { if (!rows.length) return; const u = el('ul'); for (const [id, text] of rows) { const li = el('li'), b = el('button', text, 'link'); b.onclick = () => show(id); li.append(b); u.append(li); } $('side').append(el('h2', title), u); }
 function overview() {
   selected = null;
-  $('side').replaceChildren(el('p', 'Click anything for its sources. Drag to move, scroll to zoom.', 'dim'));
+  $('side').replaceChildren(el('p', D.items.length ? 'Click anything for its sources. Drag to move, scroll to zoom.' : 'Nothing mapped yet. It appears here as it is saved.', 'dim'));
   list('Just changed', fresh.filter(id => I[id]).map(id => [id, I[id].title]));
   list('Questions to ask', D.questions);
   list('Gaps in the map', D.gaps);
