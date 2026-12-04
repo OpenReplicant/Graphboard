@@ -455,6 +455,53 @@ class ParameterTest(unittest.TestCase):
         self.assertEqual((effort["values"]["value"], effort["proof"]["value"]["status"]), ("low", "found"))
 
 
+class LocalInstanceTest(unittest.TestCase):
+    def setUp(self):
+        import local
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name) / "mind-root"
+        self.folder = local.create(self.root, "lmstudio/tiny")
+        self.cfg = local.config(self.root)
+
+    def test_a_new_instance_is_blank(self):
+        self.assertEqual((mapkit.build(self.folder)["items"], mapkit.build(self.folder)["problems"]), ([], []))
+        self.assertIsNone(__import__("local").config(Path(self.tmp.name)))
+
+    def test_no_login_or_foreign_setting_reaches_a_local_model(self):
+        import local
+        env = local.environment(self.root, self.cfg, {"PATH": "p", "ANTHROPIC_API_KEY": "real", "CLAUDE_CODE_OAUTH_TOKEN": "real",
+                                                       "CLAUDECODE": "1", "AWS_BEARER_TOKEN_BEDROCK": "real"})
+        self.assertNotIn("real", env.values())
+        self.assertEqual((env["ANTHROPIC_AUTH_TOKEN"], env["ANTHROPIC_DEFAULT_HAIKU_MODEL"], env["PATH"]), ("mapkit-local", "lmstudio/tiny", "p"))
+        self.assertTrue(env["CLAUDE_CONFIG_DIR"].startswith(str(self.root.resolve())))
+        args = local.chat_command(self.folder, "claude", "hello", self.cfg)
+        self.assertEqual(args[args.index("--tools") + 1], "")
+        self.assertIn("--system-prompt", args)
+
+    def test_small_models_get_ready_evidence_and_a_bare_line_reference_waits(self):
+        import approval, local
+        note = mapkit.save_note(self.folder, "My workshop has a laser.", "the user").relative_to(self.folder).as_posix()
+        sent = local.prompt(self.folder, "My workshop has a laser.", note)
+        self.assertIn(f'stated | {note}:L3 | "My workshop has a laser."', sent)
+        out = approval.submit(self.folder, [{"set": "laser", "type": "option", "evidence": [f"stated | {note}:L3"]}])
+        self.assertIn("waiting", out[0])
+        self.assertIn("My workshop has a laser.", approval.queue(self.folder)[0]["change"]["evidence"][0])
+        refused = approval.submit(self.folder, [{"set": "saw", "type": "option"}])
+        self.assertIn("evidence is written", " ".join(refused))
+        self.assertFalse(mapkit.web_allowed(self.folder))
+
+    def test_the_check_wants_a_tool_call_and_the_gateway_stays_on_this_machine(self):
+        import local, subprocess
+        self.assertIn("can call tools", local.check(self.root, send=lambda: {"content": [{"type": "tool_use"}]}))
+        with self.assertRaises(ValueError):
+            local.check(self.root, send=lambda: {"content": [{"type": "text", "text": "hello"}]})
+        ran = []
+        local.gateway(self.root, run=lambda args, **k: ran.append(args) or subprocess.CompletedProcess(args, 0, "", ""))
+        self.assertIn("APP_HOST=127.0.0.1", ran[0])
+        self.assertEqual(ran[0][ran[0].index("--pull") + 1], "never")
+
+
 class AgentTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

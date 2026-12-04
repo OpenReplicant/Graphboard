@@ -64,6 +64,18 @@ original. Traversal is NetworkX, SPARQL is rdflib. `impact` follows only relatio
 **Software maps:** copy source into `FOLDER/material/code`, then
 `packs/software/scripts/python_map.py FOLDER | ./mapkit.py edit FOLDER` (Python imports and quoted file names).
 
+## A blank mind on a local model
+
+Needs Docker with the `maximhq/bifrost` image already present, and a local OpenAI-compatible server (here LM Studio).
+
+    ./mapkit.py instance ~/mind --model lmstudio/k2-horizon-3.7b
+    ./mapkit.py gateway ~/mind            # Bifrost, this machine only; --down stops it
+    ./mapkit.py instance ~/mind --check   # does the model answer and call tools?
+    ./mapkit.py serve ~/mind
+
+Claude Code runs with its own config folder and a placeholder key, so your login is not sent. Anthropic does not
+support Claude Code with other models. Tried once: one message on a CPU took 177 s; its changes waited in Review.
+
 ## Business maps
 
 **Prospecting:** add a prospect with their website, open the chat, and ask it to research them

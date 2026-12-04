@@ -19,6 +19,7 @@ from pathlib import Path
 import yaml
 
 import approval
+import local
 import mapkit
 import selfmap
 
@@ -84,10 +85,11 @@ def start(root, model=None):
     claude = shutil.which("claude")
     if not claude:
         raise ValueError("the claude command is not installed or not on the PATH")
-    args, work = command(root, claude, model)
+    cfg = local.config(Path(root).expanduser())
+    args, work = command(root, claude, str(cfg["name"]) if cfg else model)
     print(f"memory and self maps in {Path(root).expanduser()}; workspace {work}", file=sys.stderr)
     os.chdir(work)
-    os.execv(claude, args)
+    os.execve(claude, args, local.environment(Path(root).expanduser(), cfg) if cfg else dict(os.environ))
 
 
 def at_start(folder):

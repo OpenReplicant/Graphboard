@@ -23,6 +23,9 @@ What a map may contain comes from a pack under packs/ (client.yaml names it) and
     mapkit.py undo FOLDER                put the map back as it was before the last approved or automatic save
     mapkit.py self [CLIENTS]             build or refresh mapkit's map of its own code
     mapkit.py agent [CLIENTS]            turn it on: Claude Code with a long-term memory map and the self map
+    mapkit.py instance ROOT --model NAME a blank mind on a local model (--gateway, --upstream, --token-env)
+    mapkit.py instance ROOT --check      one request through the gateway: does the model answer and call tools?
+    mapkit.py gateway ROOT [--down]      start or stop Bifrost for an instance (docker, this machine only)
     mapkit.py candidates FOLDER SLOT     what can fill SLOT: fits, fails or unknown; --ask adds the open questions
     mapkit.py connections FOLDER         every connection judged: do its two ports fit?
     mapkit.py rollup FOLDER ITEM         a branch along partOf: what is in it, what crosses its edge (--depth N)
@@ -60,6 +63,7 @@ DEFAULT_PACK = "business"   # for new client folders, and old ones whose client.
 GENERAL = "general"         # a map of anything: it starts nearly empty and grows its own ontology
 CORE = HERE / "core.yaml"   # what every map has
 EVIDENCE = re.compile(r"^\s*(stated|inferred|recalled)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*$")
+EVIDENCE_FORM = 'evidence is written  stated | notes/FILE.md:L3 | "words from that line"  or  recalled | model | why'
 CITED = re.compile(r"^(.+?):L(\d+)(?:-L?(\d+))?$")
 
 
@@ -218,14 +222,14 @@ def build(folder, doc=None):
         for line in many(fields.get("evidence")):
             m = EVIDENCE.match(line)
             if not m:
-                problems.append(f"{slug}: evidence line not understood: {line[:60]}")
+                problems.append(f"{slug}: evidence line not understood: {line[:60]} ({EVIDENCE_FORM})")
                 continue
             status = verify(folder, m[2], m[3])
             if status == "missing":
                 problems.append(f"{slug}: quote not found at {m[2]}")
             evidence.append({"trust": m[1], "source": m[2], "quote": m[3], "status": status})
         if not evidence:
-            problems.append(f"{slug}: no evidence")
+            problems.append(f"{slug}: no evidence ({EVIDENCE_FORM})")
         item = {"id": slug, "type": type_, "term": TYPES[type_]["term"], "title": str(fields.get("title") or slug),
                 "evidence": evidence, "rel": {r: many(fields[r]) for r in RELATIONS if fields.get(r)},
                 "fields": {k: squash(", ".join(map(str, v)) if isinstance(v, list) else v) for k, v in fields.items()
@@ -684,6 +688,16 @@ def main(argv=None):
     s = sub.add_parser("query")
     s.add_argument("folder", type=Path)
     s.add_argument("sparql")
+    s = sub.add_parser("instance")
+    s.add_argument("root", type=Path)
+    s.add_argument("--model")
+    s.add_argument("--gateway", default="http://127.0.0.1:8080/anthropic")
+    s.add_argument("--upstream", default="http://127.0.0.1:1234")
+    s.add_argument("--token-env")
+    s.add_argument("--check", action="store_true")
+    s = sub.add_parser("gateway")
+    s.add_argument("root", type=Path)
+    s.add_argument("--down", action="store_true")
     s = sub.add_parser("candidates")
     s.add_argument("folder", type=Path)
     s.add_argument("slot")
@@ -761,6 +775,23 @@ def main(argv=None):
                 print(modules.listing(args.folder))
             else:
                 print(modules.run(args.folder, args.tool, args.dry_run))
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
+    if args.command in ("instance", "gateway"):
+        import local
+        try:
+            if args.command == "gateway":
+                print(local.gateway(args.root, args.down))
+            elif args.check:
+                print(local.check(args.root))
+            elif not args.model:
+                raise ValueError("say which model, as the gateway names it: --model lmstudio/NAME")
+            else:
+                folder = local.create(args.root, args.model, args.gateway, args.upstream, args.token_env)
+                print(f"a blank mind at {folder}\nnext:  mapkit.py gateway {args.root}\n       mapkit.py instance {args.root} --check\n"
+                      f"       mapkit.py serve {args.root}")
         except ValueError as e:
             print(e, file=sys.stderr)
             return 1

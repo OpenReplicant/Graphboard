@@ -9,6 +9,7 @@ import yaml
 import approval
 import compat
 import graph
+import local
 import mapkit
 import modules
 
@@ -60,7 +61,7 @@ def data(folder):
                for w in approval.queue(folder)]
     return {**built, "name": str(info.get("name") or folder.name), "pack_name": pack["name"], "slots": slots,
             "types": words["types"], "relations": words["relations"], "affects": words["affects"], "files": files(folder), "waiting": waiting, "recent": recent,
-            "mode": approval.mode(folder), "web": {True: "on", False: "off"}.get(info.get("web"), "automatic"),
+            "model": (local.config(folder.parent) or {}).get("name"), "mode": approval.mode(folder), "web": {True: "on", False: "off"}.get(info.get("web"), "automatic"),
             "web_now": mapkit.web_allowed(folder),
             "tools": [{"name": n, "role": role[:-1], "does": s.get("does", "")} for n, role, s in modules.tools(pack)]}
 

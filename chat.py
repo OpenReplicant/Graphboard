@@ -12,6 +12,7 @@ import subprocess
 import threading
 from pathlib import Path
 
+import local
 import mapkit
 
 HERE = Path(__file__).resolve().parent
@@ -122,7 +123,13 @@ class Chat:
         claude = shutil.which("claude")
         if not claude:
             raise ValueError("the claude command is not installed or not on the PATH")
-        args, env = command(self.folder, claude, message, model)
+        cfg = local.config(self.folder.resolve().parent)
+        if cfg:   # their words are kept as a note, so even a small model can quote them
+            note = mapkit.save_note(self.folder, message, "the user, in the chat").relative_to(self.folder).as_posix()
+            args = local.chat_command(self.folder, claude, local.prompt(self.folder, message, note), cfg)
+            env = local.environment(self.folder.resolve().parent, cfg)
+        else:
+            args, env = command(self.folder, claude, message, model)
         session = self.store / "session"
         if session.is_file() and session.read_text().strip():
             args += ["--resume", session.read_text().strip()]
@@ -155,7 +162,8 @@ class Chat:
                     self.store.mkdir(exist_ok=True)
                     (self.store / "session").write_text(event["session_id"])
                 seconds = (event.get("duration_ms") or 0) / 1000
-                self.add("cost", f"{seconds:.0f} s · ${event.get('total_cost_usd') or 0:.3f}")
+                paid = "" if local.config(self.folder.resolve().parent) else f" · ${event.get('total_cost_usd') or 0:.3f}"
+                self.add("cost", f"{seconds:.0f} s{paid}")
         process.wait()
         errors = process.stderr.read()
         process.stdout.close()

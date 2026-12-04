@@ -169,6 +169,7 @@ let drawing = 0;
 async function draw() {
   const [section, arg] = route(), mine = ++drawing;
   $('name').textContent = D.name; $('pack').textContent = D.pack_name + ' pack';
+  if (D.model && $('model').options.length !== 1) $('model').replaceChildren(el('option', {textContent: D.model}));
   $('mode').replaceChildren(...[['review', 'Review all'], ['add', 'Auto-add'], ['auto', 'Auto']].map(([k, label]) => el('button', {textContent: label, className: k === D.mode ? 'on' : '', onclick: () => act({do: 'mode', to: k})})));
   const on = section === 'item' ? 'items' : section === 'source' ? 'sources' : section;
   $('nav').replaceChildren(...Object.entries(SECTIONS).flatMap(([k, s]) => [k === 'review' && el('hr'), el('button', {className: k === on ? 'on' : '', onclick: () => location.hash = '/' + k}, el('span', {textContent: s.label}), el('span', {className: 'dim', textContent: s.count()}))].filter(Boolean)));
@@ -195,6 +196,7 @@ function about() {
 const focusGraph = () => { frame?.contentWindow?.postMessage({mapkit: 'hide', types: [...hidden]}, location.origin); if (frame && selected) frame.contentWindow?.postMessage({mapkit: 'focus', id: selected}, location.origin); };
 addEventListener('message', e => { if (e.origin !== location.origin || !frame || e.source !== frame.contentWindow) return;
   if (e.data?.mapkit === 'select') { selected = I[e.data.id] ? e.data.id : null; about(); }
+  if (e.data?.mapkit === 'open' && I[e.data.id]) location.hash = '/item/' + encodeURIComponent(e.data.id);
   if (e.data?.mapkit === 'ready') focusGraph(); });
 
 async function load(redraw = true) {

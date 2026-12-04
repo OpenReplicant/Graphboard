@@ -10,6 +10,7 @@ and each save keeps the map as it was, so it can be undone. No setting saves a c
 import datetime
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -112,8 +113,35 @@ def save(folder, changes):
     return done, new
 
 
+BARE = re.compile(r"^\s*(stated|inferred)\s*\|\s*([^|]+?):L(\d+)\s*$")
+
+
+def complete(folder, changes):
+    """An evidence line that names a line but quotes nothing gets the whole line as its quote. It is marked inferred:
+    pointing at a line is not saying it states the claim, so it waits for the user unless the setting is auto."""
+    def one(line):
+        m = BARE.match(str(line))
+        if not m:
+            return line
+        path = (Path(folder) / m[2]).resolve()
+        if not path.is_relative_to(Path(folder).resolve()) or not path.is_file():
+            return line
+        lines = path.read_text(errors="replace").splitlines()
+        n = int(m[3])
+        text = mapkit.squash(lines[n - 1]) if 0 < n <= len(lines) else ""
+        return f'inferred | {m[2]}:L{n} | "{text}"' if text else line
+
+    out = []
+    for change in changes:
+        if isinstance(change, dict):
+            change = {k: [one(x) for x in mapkit.many(v)] if k in ("evidence", "add_evidence") else v for k, v in change.items()}
+        out.append(change)
+    return out
+
+
 def submit(folder, changes, dry_run=False, to_catalog=False, setting=None):
     """What an agent's edit does: check everything, save what the setting allows, queue the rest. Returns lines."""
+    changes = complete(folder, changes) if isinstance(changes, list) else changes
     done, new, _ = mapkit.edit_map(folder, [dict(c) for c in changes], dry_run=True)
     if new:
         return ["nothing written; these changes would add problems:", *new]

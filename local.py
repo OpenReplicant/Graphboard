@@ -1,0 +1,161 @@
+"""An instance on a local model: a folder of maps with a mapkit.yaml saying which model answers.
+
+    model:
+      gateway: http://127.0.0.1:8080/anthropic   anything that speaks Anthropic's Messages API (here, Bifrost)
+      name: lmstudio/k2-horizon-3.7b             as the gateway names it
+      upstream: http://127.0.0.1:1234            optional: where the gateway made by `gateway` sends requests
+      token_env: MAPKIT_GATEWAY_KEY              optional: the variable holding the gateway's key
+      max_output: 4096
+
+Claude Code is run with its own config folder (ROOT/.claude-home) and the gateway's key, so it holds no claude.ai
+login to send anywhere, and none of your settings, memory or plugins: it starts blank."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import yaml
+
+import mapkit
+
+CONFIG = "mapkit.yaml"
+SKILL = mapkit.HERE / "skills" / "local" / "SKILL.md"
+GATEWAY = "http://127.0.0.1:8080/anthropic"
+UPSTREAM = "http://127.0.0.1:1234"
+PLACEHOLDER = "mapkit-local"                 # a key that is nobody's: without one, a saved login would be sent
+# Variables that could point Claude Code somewhere else or hand it a credential.
+FOREIGN = re.compile(r"^(ANTHROPIC_|CLAUDE|AWS_BEARER|CLOUD_ML|VERTEX_)")
+# Tools left out for a small model: each costs room in its context.
+SPARE = ("query", "fetch", "catalog_add", "catalog_find", "run_tool", "pack_tools")
+
+
+def config(root):
+    """The model settings for the instance at ROOT, or None for an ordinary folder of maps."""
+    try:
+        found = (yaml.safe_load((Path(root) / CONFIG).read_text()) or {}).get("model")
+    except FileNotFoundError:
+        return None
+    except (OSError, yaml.YAMLError, AttributeError) as error:
+        raise ValueError(f"{Path(root) / CONFIG}: {error}")
+    if not isinstance(found, dict) or not found.get("name") or not str(found.get("gateway", "")).startswith(("http://", "https://")):
+        raise ValueError(f"{Path(root) / CONFIG}: model needs a name and a gateway address")
+    return found
+
+
+def token(cfg):
+    name = cfg.get("token_env")
+    if not name:
+        return PLACEHOLDER
+    if not os.environ.get(name):
+        raise ValueError(f"set {name} to the gateway's key first")
+    return os.environ[name]
+
+
+def environment(root, cfg, base=None):
+    env = {k: v for k, v in (os.environ if base is None else base).items() if not FOREIGN.match(k)}
+    name = str(cfg["name"])
+    env.update({"CLAUDE_CONFIG_DIR": str(Path(root).resolve() / ".claude-home"), "ANTHROPIC_BASE_URL": str(cfg["gateway"]),
+                "ANTHROPIC_AUTH_TOKEN": token(cfg), "ANTHROPIC_MODEL": name,
+                **{f"ANTHROPIC_DEFAULT_{size}_MODEL": name for size in ("HAIKU", "SONNET", "OPUS")},
+                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(cfg.get("max_output", 4096)),
+                "MAPKIT_NO_WEB": "1"})
+    return env
+
+
+def prompt(folder, message, note):
+    """The message as sent, with an evidence line ready to copy for each line of the user's words."""
+    lines = (Path(folder) / note).read_text(errors="replace").splitlines()
+    ready = [f'stated | {note}:L{n} | "{mapkit.squash(line)}"' for n, line in enumerate(lines, 1) if n > 2 and line.strip()]
+    return f"{message}\n\n[These words are saved. Evidence lines you can copy exactly:\n" + "\n".join(ready[:12]) + "]"
+
+
+def chat_command(folder, claude, message, cfg):
+    """Like chat.command, for a local model: a short system prompt of our own, the map's server and nothing else."""
+    return [claude, "-p", message, "--model", str(cfg["name"]), "--output-format", "stream-json", "--verbose",
+            "--tools", "", "--strict-mcp-config", "--setting-sources", "project", "--disable-slash-commands",
+            "--mcp-config", json.dumps(mapkit.mcp_config(folder)), "--allowedTools", "mcp__mapkit",
+            "--disallowedTools", *[f"mcp__mapkit__{tool}" for tool in SPARE], "--system-prompt", SKILL.read_text()]
+
+
+def create(root, name, gateway=GATEWAY, upstream=UPSTREAM, token_env=None):
+    """A new instance: its settings, one blank map, and the gateway's configuration."""
+    root = Path(root).expanduser().resolve()
+    if (root / CONFIG).exists():
+        raise ValueError(f"{root / CONFIG} is already there")
+    root.mkdir(parents=True, exist_ok=True)
+    model = {"gateway": gateway, "name": name, "upstream": upstream, **({"token_env": token_env} if token_env else {}), "max_output": 4096}
+    (root / CONFIG).write_text(yaml.safe_dump({"model": model}, sort_keys=False))
+    folder = mapkit.new_client(root, "mind", pack=mapkit.GENERAL)
+    info = yaml.safe_load((folder / "client.yaml").read_text()) or {}
+    info["web"] = False                          # web search is Anthropic's; a local model has none
+    (folder / "client.yaml").write_text(yaml.safe_dump(info, sort_keys=False, allow_unicode=True))
+    provider = name.split("/")[0] if "/" in name else "local"
+    gateway_dir = root / ".gateway"
+    gateway_dir.mkdir(exist_ok=True)
+    (gateway_dir / "config.json").write_text(json.dumps({
+        "$schema": "https://www.getbifrost.ai/schema",
+        "providers": {provider: {"keys": [{"name": f"{provider}-key", "value": "not-needed", "models": ["*"], "weight": 1.0}],
+                                 "network_config": {"base_url": upstream, "allow_private_network": True,
+                                                    "default_request_timeout_in_seconds": 600},
+                                 "custom_provider_config": {"base_provider_type": "openai"}}},
+        "client": {"enforce_auth_on_inference": False}}, indent=1))
+    gateway_dir.chmod(0o777)                      # the container writes its database here
+    (gateway_dir / "config.json").chmod(0o666)
+    return folder
+
+
+def container(root):
+    return "mapkit-gateway-" + mapkit.slugify(Path(root).resolve().name)
+
+
+def gateway(root, down=False, run=subprocess.run):
+    """Start (or stop) Bifrost for this instance: only on this machine, from an image already here."""
+    root = Path(root).expanduser().resolve()
+    cfg, docker = config(root), shutil.which("docker")
+    if not cfg or not docker:
+        raise ValueError("needs an instance (mapkit.py instance) and docker")
+    if down:
+        done = run([docker, "stop", container(root)], capture_output=True, text=True)
+    else:
+        port = re.search(r":(\d+)", cfg["gateway"].split("//", 1)[1])
+        done = run([docker, "run", "-d", "--rm", "--name", container(root), "--pull", "never", "--network", "host",
+                    "-e", "APP_HOST=127.0.0.1", "-e", f"APP_PORT={port[1] if port else 8080}",
+                    "-v", f"{root / '.gateway'}:/app/data", "maximhq/bifrost:latest"], capture_output=True, text=True)
+    if done.returncode:
+        raise ValueError(done.stderr.strip() or "docker failed")
+    return f"gateway {'stopped' if down else 'started'}: {container(root)}"
+
+
+def check(root, send=None):
+    """One small request through the gateway, asking the model to call a tool. Returns what happened."""
+    root = Path(root).expanduser().resolve()
+    cfg = config(root)
+    if not cfg:
+        raise ValueError(f"{root} is not an instance: no {CONFIG}")
+    body = {"model": cfg["name"], "max_tokens": 600, "stream": False,
+            "messages": [{"role": "user", "content": "Save a note that says: hello. Use the tool."}],
+            "tools": [{"name": "note", "description": "Save text as a note",
+                       "input_schema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}]}
+
+    def post():
+        request = urllib.request.Request(str(cfg["gateway"]).rstrip("/") + "/v1/messages", json.dumps(body).encode(),
+                                         {"Content-Type": "application/json", "anthropic-version": "2023-06-01",
+                                          "Authorization": f"Bearer {token(cfg)}"})
+        with urllib.request.urlopen(request, timeout=600) as response:
+            return json.load(response)
+
+    try:
+        answer = (send or post)()
+    except urllib.error.HTTPError as error:
+        raise ValueError(f"the gateway refused ({error.code}): {error.read().decode(errors='replace')[:300]}")
+    except (urllib.error.URLError, OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"no answer from {cfg['gateway']}: {error}. Is the gateway up (mapkit.py gateway {root})?")
+    called = [b for b in answer.get("content", []) if b.get("type") == "tool_use"]
+    if not called:
+        raise ValueError(f"{cfg['name']} answered but did not call the tool; mapkit needs a model that can")
+    return f"{cfg['name']} answers through {cfg['gateway']} and can call tools"
