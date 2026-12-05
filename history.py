@@ -39,6 +39,7 @@ def note(fields, change, because, as_of=None):
 
 def read(written):
     """An item's was: as written -> (entries as text, what is wrong with it or None)."""
-    entries = [{"property": str(w["property"]), "value": ", ".join(str(v) for v in many(w["value"])), "until": str(w["until"])}
+    entries = [{"property": str(w["property"]), "value": ", ".join(str(v) for v in many(w["value"])), "until": str(w["until"]),
+                **({"from": str(w["from"])} if w.get("from") else {})}       # said of an item since merged into this one
                for w in many(written) if isinstance(w, dict) and KEYS <= set(w)]
     return entries, None if len(entries) == len(many(written)) else "was: each entry needs property, value and until"

@@ -2,3 +2,4 @@ __pycache__/
 map.html
 examples/*/graph/
 bench/results/
+.claude/worktrees/

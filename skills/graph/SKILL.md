@@ -31,40 +31,32 @@ Every item cites where it came from:
 - `recalled | model | why you believe it` - from your own knowledge, with no source. Use it sparingly, say so to the
   user, and replace it when a source turns up.
 
+## Putting right
+
+A wrong name, two items for one thing, or a wrong type: send `rename`, `merge` or `retype` (and `rename_type`,
+`rename_relation` for the map's own words) with `edit`; never drop and add again. Links, questions, evidence and history
+follow, and the old name stays as an alias. Merge only when the user or a source says they are one; if unsure, `ask`.
+These wait for the user unless their approval setting lets them through.
+
 ## Relations that carry change
 
 Where a change to one end affects the other, give the relation `affects: source` (a change to the target affects the
 item that has the relation, as in "needs") or `affects: target`. `impact` follows only these. Leave it off where
 nothing follows.
 
-## Slots, options, catalogs
+## Parts and the catalog
 
-- A **slot** is something needed; say what an option must be like to fill it.
-- An **option** (or any item) that could fill it gets `fills: <slot>`.
-- A **catalog** holds options, or places to search for them; its entries get `listedIn: <catalog>`.
+Build things as parts (`partOf`). For a large map start with `rollup` on a high branch and open only what you need.
 
-Give a slot what it `requires` of properties, e.g. `requires: {license: {one_of: [MIT]}, teeth: {min: 30}}`
-(operators: equals, one_of, has, min, max; `"@item.property"` takes the value from another item). Give options those
-properties, with `proof: {property: evidence line}`. `candidates` then says which fit, which fail and why, and what
-is unknown: turn unknowns into questions or searches, and say when a fit rests on unsourced properties.
+What you learn that is general and public, about what exists, offer to add with `catalog_add` so the next map starts
+further ahead. Never put anything about the user, their work or their material there.
 
-Values that follow from others go in `derive: {property: expression}` (`module * teeth`, `@pinion.teeth`,
-`sum(@<partOf.mass)`), never typed in by hand. Rules between properties go in `requires: {that: [expression]}`.
+## Alternatives, settings, connections
 
-## Knobs
-
-Something tuned on a part, not filled by alternatives, is a `parameter` item (`paramOf` the part) with `value`,
-`default`, `min`, `max`, `choices`, `unit`. Use a `slot` when the candidates are things with properties of their own.
-
-## Parts, ports, connections
-
-Build things as parts (`partOf`). Where how they join matters, give a part `port` items (`portOf`) saying what each
-offers and `requires` of the other side, and a `connection` item that `joins` two ports, with its own sources.
-`connections` judges them. For a large map start with `rollup` on a high branch and open only what you need.
-
-When a slot comes up, look in this map and `catalog_find` before searching further. What you learn that is general
-and public, about what options exist, offer to add with `catalog_add` so the next map starts further ahead. Never
-put anything about the user, their work or their material there.
+Only where the user needs it: a need with alternatives judged against requirements (types `slot`, `option`,
+`catalog`), a setting tuned on a part (`parameter`), parts joined through checked `port`s and `connection`s, or values
+worked out from others (`derive:`). These are the design module: using one of these words turns it on for the map.
+Its guide is `../../packs/design/guide.md`; it comes after this one, or in the reply to the change that turns it on.
 
 ## Replies
 

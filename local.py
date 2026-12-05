@@ -23,6 +23,7 @@ import yaml
 
 import approval
 import mapkit
+import recall
 
 CONFIG = "mapkit.yaml"
 SKILL = mapkit.HERE / "skills" / "local" / "SKILL.md"
@@ -32,10 +33,11 @@ PLACEHOLDER = "mapkit-local"                 # a key that is nobody's: without o
 # Variables that could point Claude Code somewhere else or hand it a credential.
 FOREIGN = re.compile(r"^(ANTHROPIC_|CLAUDE|AWS_BEARER|CLOUD_ML|VERTEX_)")
 # Tools left out for a small model: each costs room in its context.
-# Also `overview` (the map comes with each message) and `note` (their words are saved already).
-SPARE = ("query", "fetch", "catalog_add", "catalog_find", "run_tool", "pack_tools", "overview", "note", "edit")
+# Also `overview` and `recall` (memory comes with each message) and `note` (their words are saved already).
+SPARE = ("query", "fetch", "catalog_add", "catalog_find", "run_tool", "pack_tools", "overview", "note", "edit", "recall")
 CALLS = 10                                   # tool calls for one message before it is stopped
 TURNS = 6                                    # recent messages and replies sent along
+SMALL = 60                                   # items a map may hold and still be sent whole
 
 
 def config(root):
@@ -78,27 +80,45 @@ def environment(root, cfg, base=None):
     return env
 
 
-def memory(folder, entries=()):
-    """What the model starts each message knowing: the map, what waits, and the latest turns. It is put together
-    here, so nothing depends on the model remembering to look, and the conversation never outgrows a small context."""
+def shown(item):
+    """One item as the memory lists it."""
+    links = "; ".join(f"{rel} {', '.join(to)}" for rel, to in item["rel"].items())
+    facts = "; ".join(f"{k}: {str(v)[:60]}" for k, v in list((item.get("fields") or {}).items())[:6])
+    past = "; ".join(f"{w['property']} was {w['value'][:40]} until {w['until']}" for w in (item.get("was") or [])[-2:])
+    return (f"- {item['id']} ({item['type']}) {item['title']}" + (f" {{{facts}}}" if facts else "")
+            + (f" [{links}]" if links else "") + (f" (before: {past})" if past else ""))
+
+
+def listed(folder, data, message, said):
+    """The memory's lines about items: all of a small map; of a larger one, those recall picks for MESSAGE."""
+    items = data["items"]
+    count = f"Items in the map ({len(items)})"
+    found = recall.recall(folder, message, [e["text"] for e in said], data=data) if len(items) > SMALL else None
+    if found is None:                                     # small, or recall is off
+        return [count + ":", *[shown(i) for i in items[:SMALL]], *(["- ... more: use `search`"] if len(items) > SMALL else [])]
+    by = {i["id"]: i for i in items}
+    out = [f"{count}. Listed here: only those that seem to bear on this message; use `search` for others:"]
+    for entry in found["items"]:
+        out.append(shown(by[entry["id"]]) + "".join(f' (written: "{l}")' for l in entry.get("lines", [])))
+    if not found["items"]:
+        out.append("- (none stood out)")
+    return out + ([f"({found['note']})"] if found.get("note") else [])
+
+
+def memory(folder, entries=(), message=""):
+    """What the model starts each message knowing: the map (or what of it bears on MESSAGE), what waits, and the latest
+    turns. It is put together here, so nothing depends on the model remembering to look, and the conversation never
+    outgrows a small context."""
     data = mapkit.build(folder)
     types, links, _ = mapkit.everyday(data)
+    said = [e for e in entries if e["who"] in ("you", "claude")][-TURNS:]
     out = ["Types in this map: " + ("; ".join(f"{n} ({m[:60]})" if m else n for n, m in types.items()) or "none yet"),
            "Link names in this map: " + ", ".join(links),
-           f"Items in the map ({len(data['items'])}):"]
-    for item in data["items"][:60]:
-        links = "; ".join(f"{rel} {', '.join(to)}" for rel, to in item["rel"].items())
-        facts = "; ".join(f"{k}: {str(v)[:60]}" for k, v in list((item.get("fields") or {}).items())[:6])
-        past = "; ".join(f"{w['property']} was {w['value'][:40]} until {w['until']}" for w in (item.get("was") or [])[-2:])
-        out.append(f"- {item['id']} ({item['type']}) {item['title']}" + (f" {{{facts}}}" if facts else "")
-                   + (f" [{links}]" if links else "") + (f" (before: {past})" if past else ""))
-    if len(data["items"]) > 60:
-        out.append("- ... more: use `search`")
+           *listed(folder, data, message, said)]
     waiting = approval.queue(folder)
     if waiting:
         out.append("Waiting for the user's approval (not in the map yet, do not send again):")
         out += [f"- {approval.describe(e['change'])[:160]}" for e in waiting[-20:]]
-    said = [e for e in entries if e["who"] in ("you", "claude")][-TURNS:]
     if said:
         out.append("Latest conversation:")
         out += [f"- {'them' if e['who'] == 'you' else 'you'}: {mapkit.squash(e['text'])[:300]}" for e in said]
@@ -109,7 +129,7 @@ def prompt(folder, message, note, entries=()):
     """The message as sent: their words, what is remembered, and an evidence line ready to copy for each line."""
     lines = (Path(folder) / note).read_text(errors="replace").splitlines()
     ready = [f'stated | {note}:L{n} | "{mapkit.squash(line)}"' for n, line in enumerate(lines, 1) if n > 2 and line.strip()]
-    return (f"{message}\n\n[Memory, for reference:\n{memory(folder, entries)}]\n\n"
+    return (f"{message}\n\n[Memory, for reference:\n{memory(folder, entries, message)}]\n\n"
             "[Their words above are saved. Evidence lines you can copy exactly:\n" + "\n".join(ready[:12]) + "]")
 
 

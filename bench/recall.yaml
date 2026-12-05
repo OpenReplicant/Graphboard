@@ -1,0 +1,177 @@
+# Cases for recall (recall.py): a map, a message, the items that must come back, and items that should not crowd them
+# out (crowd: the start of a padding item's name). All made up. Written before the module. Two halves on different maps: tune on `tune`, only report `held`.
+#
+#   maps:   items: [name, type, title, {relation: [names], property: value}, quote?]
+#                  quote: "words" (a line of the map's note), or [that line, a line, a line after it]
+#           then:  later changes, so that what they replace becomes history
+#   cases:  {id, half, kind, say, said: [[who, text]], must: [names], crowd: [names that must not rank above them]}
+#           quiet: true     small talk: nothing is needed, and little should come
+#
+# The scorer pads each map with a few hundred dull items (see `filler`), many of them under the same places.
+
+filler:
+  count: 300
+  words: [red, blue, old, spare, small, large, green, plastic, metal, wooden]
+  things: [box, crate, jar, folder, cable, clamp, label, bracket, hose, tray, manual, receipt, charger, bag, hook]
+  # Shares words with the cases: these are what crowds.
+  near: [Laser pointer, Bike lock, Printer paper, Lens cloth, Radio battery, Boat hook, Motor mount, Hive tool,
+         Dog bowl, Winch handle, Stove glove, Kayak paddle, Trailer strap, Freezer bag, Saw blade, Drill bit]
+
+maps:
+  tune:
+    items:
+      - [sam, person, Sam, {job: joiner}, "my name is Sam"]
+      - [juniper, assistant, Juniper, {role: "the assistant, the mind itself"}]
+      - [dana-okonkwo, person, Dana Okonkwo, {job: electrician, phone: "0700 11"}]
+      - [priya, person, Priya, {job: welder}]
+      - [marta, person, Marta, {}]
+      - [leo, person, Leo, {}]
+      - [workshop, place, Workshop, {}]
+      - [garage, place, Garage, {}]
+      - [loft, place, Loft, {}]
+      - [back-garden, place, Back garden, {}]
+      - [kitchen, place, Kitchen, {}]
+      - [laser-cutter, machine, Laser cutter, {partOf: [workshop], needs: [fume-extractor], watts: "60"}]
+      - [fume-extractor, machine, Fume extractor, {partOf: [workshop]}]
+      - [printer, machine, 3D printer, {partOf: [workshop], needs: [petg-spool]}]
+      - [petg-spool, material, PETG spool, {suppliedBy: [reelworks]}]
+      - [reelworks, company, Reelworks, {website: reelworks.example}]
+      - [zinc-lens, part, Zinc selenide lens, {partOf: [laser-cutter], suppliedBy: [brightline]}]
+      - [brightline, company, Brightline Optics, {email: "sales@brightline.example"}]
+      - [drill-press, machine, Drill press, {partOf: [garage]}]
+      - [band-saw, machine, Band saw, {partOf: [workshop]}]
+      - [dehumidifier, appliance, Dehumidifier, {partOf: [loft]}]
+      - [sofa, furniture, Sofa, {partOf: [loft], condition: torn arm}]
+      - [hatchback, vehicle, Car, {partOf: [garage], colour: grey}]
+      - [fridge, appliance, Fridge, {partOf: [kitchen]}]
+      - [cargo-bike, vehicle, Cargo bike, {ownedBy: [priya]}]
+      - [kayak, boat, Kayak, {ownedBy: [leo], partOf: [garage]}]
+      - [north-hive, beehive, North hive, {partOf: [back-garden], keptBy: [sam], frames: "8"}]
+      - [biscuit, dog, Biscuit, {walkedBy: [leo]}]
+      - [birdhouse, project, Birdhouse, {status: unfinished}, "I am making a birdhouse for the blue tits"]
+      - [compressor, machine, Air compressor, {partOf: [garage]}, ["The air compressor sits by the door.", "Notes from the weekend.", "It keeps tripping the breaker."]]
+      - [kiln, machine, Pottery kiln, {partOf: [workshop]}, ["I picked up a pottery kiln.", "Marta is cross about the electricity bill.", "The thermocouple is cracked."]]
+      - [lathe, machine, Wood lathe, {partOf: [workshop], status: working}]
+      - [accounts, document, Accounts spreadsheet, {}]
+      - [boiler, appliance, Boiler, {partOf: [kitchen], servicedBy: [dana-okonkwo]}]
+    then:
+      - {set: cargo-bike, ownedBy: marta}
+      - {set: drill-press, partOf: workshop}
+      - {set: drill-press, partOf: garage}
+      - {set: lathe, status: broken}
+      - {set: lathe, status: working}
+      - {set: priya, job: teacher}
+
+  held:
+    items:
+      - [noor, person, Noor, {job: nurse}, "I'm Noor, by the way"]
+      - [fern, assistant, Fern, {role: "the assistant"}]
+      - [tomas-lindqvist, person, Tomas Lindqvist, {job: treasurer, phone: "0700 22"}]
+      - [ada, person, Ada, {job: sailmaker}]
+      - [rui, person, Rui, {}]
+      - [boathouse, place, Boathouse, {}]
+      - [clubhouse, place, Clubhouse, {}]
+      - [slipway, place, Slipway, {}]
+      - [allotment, place, Allotment, {}]
+      - [kittiwake, boat, Kittiwake dinghy, {partOf: [boathouse], ownedBy: [ada], needs: [mainsail]}]
+      - [mainsail, part, Mainsail, {repairedBy: [harbour-canvas]}]
+      - [harbour-canvas, company, Harbour Canvas, {phone: "0700 33"}]
+      - [outboard, machine, Outboard motor, {partOf: [boathouse], needs: [two-stroke-oil]}]
+      - [two-stroke-oil, material, Two-stroke oil, {suppliedBy: [quayside]}]
+      - [quayside, company, Quayside Chandlery, {opens: Saturdays}]
+      - [trailer, vehicle, Launching trailer, {partOf: [slipway], condition: rusty wheel}]
+      - [lifejackets, equipment, Lifejackets, {partOf: [boathouse], count: "14"}]
+      - [vhf-radio, equipment, VHF radio, {partOf: [clubhouse]}]
+      - [physician, person, Dr Okafor, {job: physician}]
+      - [bicycle, vehicle, Bicycle, {ownedBy: [noor], colour: green}]
+      - [settee, furniture, Settee, {partOf: [clubhouse]}]
+      - [freezer, appliance, Chest freezer, {partOf: [clubhouse]}]
+      - [greenhouse, structure, Greenhouse, {partOf: [allotment], keptBy: [noor]}]
+      - [water-butt, container, Water butt, {partOf: [allotment]}]
+      - [cat-mango, cat, Mango, {fedBy: [rui]}]
+      - [regatta, event, Spring regatta, {organisedBy: [tomas-lindqvist], date: April}]
+      - [winch, machine, Slip winch, {partOf: [slipway]}, ["There's a winch at the top of the slipway.", "Walked down early today.", "The pawl sticks when it is cold."]]
+      - [stove, appliance, Wood stove, {partOf: [clubhouse]}, ["We have a wood stove now.", "Ada brought cake.", "The flue has not been swept."]]
+      - [generator, machine, Generator, {partOf: [boathouse], status: working}]
+      - [ledger, document, Membership ledger, {}]
+      - [mooring, place, Mooring seven, {rentedBy: [rui]}]
+      - [rib, boat, Safety boat, {partOf: [boathouse], needs: [outboard]}]
+    then:
+      - {set: kittiwake, ownedBy: rui}
+      - {set: generator, status: seized}
+      - {set: generator, status: working}
+      - {set: settee, partOf: boathouse}
+      - {set: settee, partOf: clubhouse}
+      - {set: ada, job: harbourmaster}
+
+cases:
+  # ---- tune
+  - {id: t-direct-laser, half: tune, kind: direct, say: "the laser cutter needs a clean", must: [laser-cutter], crowd: [laser-pointer]}
+  - {id: t-direct-two, half: tune, kind: direct, say: "can Marta borrow the kayak?", must: [marta, kayak], crowd: [kayak-paddle]}
+  - {id: t-direct-type, half: tune, kind: direct, say: "how are the beehives doing?", must: [north-hive]}
+  - {id: t-direct-bike, half: tune, kind: direct, say: "the cargo bike has a flat", must: [cargo-bike], crowd: [bike-lock]}
+  - {id: t-partial-surname, half: tune, kind: partial, say: "ring Okonkwo tomorrow", must: [dana-okonkwo]}
+  - {id: t-partial-joined, half: tune, kind: partial, say: "the bandsaw blade snapped", must: [band-saw], crowd: [saw-blade]}
+  - {id: t-partial-short, half: tune, kind: partial, say: "empty the dehumid", must: [dehumidifier]}
+  - {id: t-partial-plural, half: tune, kind: partial, say: "are the compressors serviced?", must: [compressor]}
+  - {id: t-syn-couch, half: tune, kind: synonym, say: "the couch wants reupholstering", must: [sofa]}
+  - {id: t-syn-auto, half: tune, kind: synonym, say: "my automobile failed its roadworthiness test", must: [hatchback]}
+  - {id: t-syn-pet, half: tune, kind: synonym, say: "has the puppy had a stroll today?", must: [biscuit]}
+  - {id: t-syn-cold, half: tune, kind: synonym, say: "the refrigerator is humming loudly", must: [fridge]}
+  - {id: t-near-supplier, half: tune, kind: neighbour, say: "who can I order a new zinc selenide lens from?", must: [zinc-lens, brightline]}
+  - {id: t-near-need, half: tune, kind: neighbour, say: "what else has to run when I use the laser cutter?", must: [laser-cutter, fume-extractor], crowd: [laser-pointer]}
+  - {id: t-near-two, half: tune, kind: neighbour, say: "the 3D printer is nearly out, where do we reorder?", must: [printer, petg-spool, reelworks], crowd: [printer-paper]}
+  - {id: t-near-service, half: tune, kind: neighbour, say: "the boiler is making a noise, who do we call?", must: [boiler, dana-okonkwo]}
+  - {id: t-near-walker, half: tune, kind: neighbour, say: "who takes Biscuit out?", must: [biscuit, leo], crowd: [dog-bowl]}
+  - {id: t-hist-bike, half: tune, kind: history, say: "who owned the cargo bike before?", must: [cargo-bike, priya, marta], crowd: [bike-lock]}
+  - {id: t-hist-mine, half: tune, kind: history, say: "what did Priya own previously?", must: [priya, cargo-bike]}
+  - {id: t-hist-where, half: tune, kind: history, say: "where was the drill press before this?", must: [drill-press, workshop]}
+  - {id: t-hist-value, half: tune, kind: history, say: "was anything ever broken?", must: [lathe]}
+  - {id: t-self-job, half: tune, kind: speaker, say: "what do I do for a living?", must: [sam]}
+  - {id: t-self-you, half: tune, kind: speaker, say: "what's your name?", must: [juniper]}
+  - {id: t-self-new, half: tune, kind: speaker, say: "I've taken up fencing", must: [sam]}
+  - {id: t-self-hive, half: tune, kind: speaker, say: "which hive do I keep?", must: [sam, north-hive]}
+  - {id: t-line-breaker, half: tune, kind: source, say: "something keeps tripping the breaker", must: [compressor]}
+  - {id: t-line-thermo, half: tune, kind: source, say: "order a replacement thermocouple", must: [kiln]}
+  - {id: t-line-quote, half: tune, kind: source, say: "when do tits start nesting?", must: [birdhouse]}
+  - {id: t-follow-it, half: tune, kind: followup, said: [[you, "tell me about the kayak"], [claude, "It belongs to Leo."]], say: "how old is it?", must: [kayak]}
+  - {id: t-follow-she, half: tune, kind: followup, said: [[you, "I saw Marta yesterday"], [claude, "Good."]], say: "she wants her money back", must: [marta]}
+  - {id: t-crowd-lens, half: tune, kind: crowd, say: "the zinc lens is scratched", must: [zinc-lens], crowd: [lens-cloth]}
+  - {id: t-quiet-hi, half: tune, kind: talk, say: "hi there", quiet: true}
+  - {id: t-quiet-thanks, half: tune, kind: talk, say: "great, thanks for that", quiet: true}
+
+  - {id: t-quiet-after, half: tune, kind: talk, said: [[you, "tell me about the kayak"], [claude, "It belongs to Leo."]], say: "lovely, cheers", quiet: true}
+
+  # ---- held out
+  - {id: h-direct-dinghy, half: held, kind: direct, say: "the Kittiwake dinghy has a leak", must: [kittiwake]}
+  - {id: h-direct-two, half: held, kind: direct, say: "is Rui going to the Spring regatta?", must: [rui, regatta]}
+  - {id: h-direct-type, half: held, kind: direct, say: "which appliances need testing?", must: [freezer, stove]}
+  - {id: h-direct-radio, half: held, kind: direct, say: "the VHF radio is crackling", must: [vhf-radio], crowd: [radio-battery]}
+  - {id: h-partial-surname, half: held, kind: partial, say: "Lindqvist wants the figures", must: [tomas-lindqvist]}
+  - {id: h-partial-joined, half: held, kind: partial, say: "count the life jackets", must: [lifejackets]}
+  - {id: h-partial-short, half: held, kind: partial, say: "check the generat", must: [generator]}
+  - {id: h-partial-plural, half: held, kind: partial, say: "do the winches need grease?", must: [winch], crowd: [winch-handle]}
+  - {id: h-syn-sofa, half: held, kind: synonym, say: "somebody spilt tea on the couch", must: [settee]}
+  - {id: h-syn-doctor, half: held, kind: synonym, say: "which medic do we know?", must: [physician]}
+  - {id: h-syn-cat, half: held, kind: synonym, say: "has the kitten eaten?", must: [cat-mango]}
+  - {id: h-syn-rain, half: held, kind: synonym, say: "the rainwater barrel is overflowing", must: [water-butt]}
+  - {id: h-near-repair, half: held, kind: neighbour, say: "the mainsail is torn, who mends it?", must: [mainsail, harbour-canvas]}
+  - {id: h-near-oil, half: held, kind: neighbour, say: "what does the outboard motor run on and where do we get it?", must: [outboard, two-stroke-oil, quayside], crowd: [motor-mount]}
+  - {id: h-near-organiser, half: held, kind: neighbour, say: "who do I phone about the Spring regatta?", must: [regatta, tomas-lindqvist]}
+  - {id: h-near-mooring, half: held, kind: neighbour, say: "is anyone paying for Mooring seven?", must: [mooring, rui]}
+  - {id: h-near-safety, half: held, kind: neighbour, say: "can the safety boat go out today?", must: [rib, outboard], crowd: [boat-hook]}
+  - {id: h-hist-dinghy, half: held, kind: history, say: "who had the Kittiwake before Rui?", must: [kittiwake, ada]}
+  - {id: h-hist-owned, half: held, kind: history, say: "what did Ada used to own?", must: [ada, kittiwake]}
+  - {id: h-hist-where, half: held, kind: history, say: "where did the settee live previously?", must: [settee, boathouse]}
+  - {id: h-hist-value, half: held, kind: history, say: "has anything seized up in the past?", must: [generator]}
+  - {id: h-self-job, half: held, kind: speaker, say: "what's my job?", must: [noor]}
+  - {id: h-self-you, half: held, kind: speaker, say: "do you have a nickname?", must: [fern]}
+  - {id: h-self-new, half: held, kind: speaker, say: "I've started learning the cello", must: [noor]}
+  - {id: h-self-bike, half: held, kind: speaker, say: "my bicycle was stolen", must: [noor, bicycle], crowd: [bike-lock]}
+  - {id: h-line-pawl, half: held, kind: source, say: "why would a pawl stick?", must: [winch]}
+  - {id: h-line-flue, half: held, kind: source, say: "book someone to sweep the flue", must: [stove], crowd: [stove-glove]}
+  - {id: h-follow-it, half: held, kind: followup, said: [[you, "what about the trailer?"], [claude, "It has a rusty wheel."]], say: "can it be fixed?", must: [trailer]}
+  - {id: h-follow-he, half: held, kind: followup, said: [[you, "Rui rang"], [claude, "What did he want?"]], say: "he needs a key", must: [rui]}
+  - {id: h-crowd-trailer, half: held, kind: crowd, say: "the launching trailer wheel is seized", must: [trailer], crowd: [trailer-strap]}
+  - {id: h-quiet-hi, half: held, kind: talk, say: "good morning!", quiet: true}
+  - {id: h-quiet-ok, half: held, kind: talk, say: "ok that makes sense", quiet: true}

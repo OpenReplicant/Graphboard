@@ -7,11 +7,11 @@ from pathlib import Path
 import yaml
 
 import approval
-import compat
 import graph
 import local
 import mapkit
 import modules
+import reshape
 
 HIDDEN = ("graph",)
 
@@ -36,19 +36,6 @@ def files(folder):
 def data(folder):
     folder = Path(folder).resolve()
     built, info, pack = mapkit.build(folder), card(folder), mapkit.pack_of(folder)
-    items = {i["id"]: i for i in built["items"]}
-    slots = {}
-    for slot in built["items"]:
-        if slot["type"] != "slot":
-            continue
-        found = []
-        for option in built["items"]:
-            if slot["id"] in option["rel"].get("fills", []):
-                f, u, unsourced = compat.judge(option, slot, items) if slot["requires"] else ([], [], [])
-                found.append({"id": option["id"], "verdict": compat.verdict(f, u) if slot["requires"] else "unjudged",
-                              "failures": f, "unknowns": u, "unsourced": unsourced})
-        slots[slot["id"]] = found
-    words = mapkit.map_vocabulary(pack, approval.document(folder), [])
     try:
         lines = (folder / ".mapkit" / "log.jsonl").read_text().splitlines()[-30:]
     except FileNotFoundError:
@@ -57,52 +44,27 @@ def data(folder):
                "what": approval.describe(r["change"]) if "change" in r else "; ".join(r.get("done", []))}
               for r in (json.loads(l) for l in reversed(lines))]
     waiting = [{"id": w["id"], "why": w.get("why") or approval.WHY[w["kind"]], "what": approval.describe(w["change"]),
+                "same_as": (w.get("same") or {}).get("item"),
                 "evidence": mapkit.many(w["change"].get("evidence")) + mapkit.many(w["change"].get("add_evidence"))}
                for w in approval.queue(folder)]
-    return {**built, "name": str(info.get("name") or folder.name), "pack_name": pack["name"], "slots": slots,
-            "types": words["types"], "relations": words["relations"], "affects": words["affects"], "files": files(folder), "waiting": waiting, "recent": recent,
+    seen = {**built, "name": str(info.get("name") or folder.name), "pack_name": pack["name"],
+            "types": built["style"]["types"], "relations": built["style"]["relations"], "files": files(folder), "waiting": waiting, "recent": recent,
             "model": (local.config(folder.parent) or {}).get("name"), "mode": approval.mode(folder), "web": {True: "on", False: "off"}.get(info.get("web"), "automatic"),
             "web_now": mapkit.web_allowed(folder),
             "tools": [{"name": n, "role": role[:-1], "does": s.get("does", "")} for n, role, s in modules.tools(pack)]}
-
-
-def tune(folder, name, text):
-    """Set a parameter's value, or clear it back to its default when TEXT is empty. The choice is noted so the map can
-    cite it. It records the value; nothing outside the map is reconfigured."""
-    folder = Path(folder).resolve()
-    items = {i["id"]: i for i in mapkit.build(folder)["items"]}
-    item = items.get(name)
-    if not item or item["type"] != "parameter":
-        raise ValueError(f"{name} is not a parameter")
-    doc = approval.document(folder)
-    raw = (doc.get("items") or {}).get("parameter", {}).get(name) or {}
-    proof = dict(raw.get("proof") or {})
-    if not str(text).strip():
-        proof.pop("value", None)
-        changes = [{"set": name, "value": None, "proof": None}, *([{"set": name, "proof": proof}] if proof else [])]
-    else:
-        text = " ".join(str(text).split())
-        value = yaml.safe_load(text) if text.lower() not in ("on", "off", "yes", "no") else text
-        if not isinstance(value, (str, int, float)):
-            raise ValueError("a value is one word or number")
-        found = compat.knob({**item, "values": {**item["values"], "value": value}})
-        if found["verdict"] == "fails":
-            raise ValueError("; ".join(found["failures"]))
-        said = f"The user set {name} to {text} in the dashboard."
-        note = mapkit.save_note(folder, said, "the user, in the dashboard").relative_to(folder).as_posix()
-        changes = [{"set": name, "value": value, "proof": {"value": f'stated | {note}:L3 | "{said}"'}}]
-    done, problems = approval.save(folder, changes)
-    if problems:
-        raise ValueError("; ".join(problems))
-    approval.log(folder, "tuned", done=[f"{name} = {text or 'default'}"])
+    for run in mapkit.hooks(built["modules"], "screen"):
+        seen.update(run(folder, built))
+    return seen
 
 
 def act(folder, body):
     folder, do = Path(folder).resolve(), body.get("do")
-    if do == "tune":
-        tune(folder, str(body.get("item")), body.get("value", ""))
-    elif do in ("approve", "reject"):
-        approval.decide(folder, str(body.get("id")), do == "approve")
+    if do in reshape.SCREEN:
+        return reshape.from_screen(folder, body)
+    if do in ("approve", "reject"):
+        approval.decide(folder, str(body.get("id")), do == "approve", who="content view")
+    elif do == "same":
+        return approval.same_as(folder, str(body.get("id")), who="content view")
     elif do == "undo":
         approval.undo(folder)
     elif do in ("mode", "web"):
@@ -119,7 +81,10 @@ def act(folder, body):
     elif do == "run":
         return modules.run(folder, str(body.get("tool")))
     else:
-        raise ValueError("not an action")
+        offered = {k: v for found in mapkit.hooks(mapkit.build(folder).get("modules", []), "ACTIONS") for k, v in found.items()}
+        if do not in offered:
+            raise ValueError("not an action")
+        offered[do](folder, body)
     return "ok"
 
 

@@ -71,7 +71,8 @@ def command(root, claude, model=None):
     # The maps are changed through their servers, which apply the approval setting; never by writing the files.
     guarded = [remembers, own.resolve(), (root / "catalog").resolve(), work / ".claude", mapkit.HERE]
     settings = {"hooks": {"SessionStart": hook("session"), "UserPromptSubmit": hook("prompt")},
-                "permissions": {"deny": [f"Edit(/{folder}/**)" for folder in guarded]}}
+                "permissions": {"deny": [*[f"Edit(/{folder}/**)" for folder in guarded],
+                                         *[f"Edit(/{root / name})" for name in ("mapkit.yaml", "same-lines.yaml")]]}}
     about = (SKILL.read_text() + f"\n\nYour running code: {mapkit.HERE} (read only). Your workspace: {work} (branch {BRANCH}). "
              f"The memory map: {remembers}. The self map: {own.resolve()}.")
     args = [claude, "--permission-mode", "manual", "--setting-sources", "project", "--strict-mcp-config",

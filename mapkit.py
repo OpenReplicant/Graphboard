@@ -19,19 +19,20 @@ What a map may contain comes from a pack under packs/ (client.yaml names it) and
     mapkit.py context FOLDER ITEM        an item, what is around it (--hops N) and the open questions about it
     mapkit.py impact FOLDER ITEM         what is affected if ITEM changes
     mapkit.py query FOLDER SPARQL        a SELECT or ASK query over the map as RDF
-    mapkit.py review FOLDER              changes waiting for approval; --approve ID|all, --reject ID|all
+    mapkit.py review FOLDER              changes waiting for approval; --approve ID|all, --reject ID|all, --same ID
+    mapkit.py calibrate ROOT             what your answers support for the same-or-new lines; --apply (you, at a
+                                         terminal), --target 0.05, --records
     mapkit.py undo FOLDER                put the map back as it was before the last approved or automatic save
     mapkit.py self [CLIENTS]             build or refresh mapkit's map of its own code
     mapkit.py agent [CLIENTS]            turn it on: Claude Code with a long-term memory map and the self map
     mapkit.py instance ROOT --model NAME a blank mind on a local model (--gateway, --upstream, --token-env)
     mapkit.py instance ROOT --check      one request through the gateway: does the model answer and call tools?
     mapkit.py gateway ROOT [--down]      start or stop Bifrost for an instance (docker, this machine only)
-    mapkit.py candidates FOLDER SLOT     what can fill SLOT: fits, fails or unknown; --ask adds the open questions
-    mapkit.py connections FOLDER         every connection judged: do its two ports fit?
     mapkit.py rollup FOLDER ITEM         a branch along partOf: what is in it, what crosses its edge (--depth N)
     mapkit.py tools FOLDER               the encoders, processors and decoders the map's pack lists
     mapkit.py run FOLDER TOOL            run one (--dry-run); changes go through checks and approval
     mapkit.py export FOLDER              write graph/nodes.jsonl, graph/edges.jsonl and graph/graph.ttl
+    mapkit.py candidates|connections     from the design module (packs/design): slots filled, ports joined
 """
 
 import argparse
@@ -54,8 +55,8 @@ from pathlib import Path
 
 import yaml
 
-import compat
 import history
+import reshape
 
 HERE = Path(__file__).resolve().parent
 CLIENTS = Path.home() / "Clients"
@@ -98,7 +99,7 @@ def verify(folder, source, quote):
 
 PALETTE = ["#4f5bd5", "#0ea5a4", "#ef6c3b", "#8b5cf6", "#22a55b", "#f59e0b", "#3b82f6", "#a16207", "#db2777", "#64748b"]
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,59}$")
-RESERVED = {"title", "description", "evidence", "type", "types", "relations", "requires", "proof", "derive", "was"}
+RESERVED = {"title", "description", "evidence", "type", "types", "relations", "requires", "proof", "derive", "was", "aliases"}
 
 
 def type_spec(name, spec):
@@ -131,52 +132,80 @@ def vocabulary(types, relations):
 
 
 @functools.cache
-def load_pack(name):
+def modules_in(where):
+    """The modules: packs whose card says module:, each adding words, and what they do, to the maps that take it on."""
+    cards = {p.parent.name: yaml.safe_load(p.read_text()) for p in sorted(where.glob("*/pack.yaml"))}
+    return {n: c for n, c in cards.items() if "module" in c}
+
+
+@functools.cache
+def code_of(folder):
+    """A pack's pack.py, loaded, or None."""
+    if not (folder / "pack.py").is_file():
+        return None
+    loader = importlib.util.spec_from_file_location(f"pack_{folder.name}", folder / "pack.py")
+    code = importlib.util.module_from_spec(loader)
+    loader.loader.exec_module(code)
+    return code
+
+
+def hooks(names, hook):
+    """HOOK as each of the modules NAMES provides it, if it does. This is all the core knows of what a module does:
+    item and items (checking a map), screen and ACTIONS (the content screen), commands, mcp_tools and EDIT."""
+    found = (code_of((PACKS / n).resolve()) for n in names)
+    return [getattr(code, hook) for code in found if hasattr(code, hook)]
+
+
+def guides(names):
+    """What the modules NAMES tell an agent."""
+    return "\n".join((PACKS / n / "guide.md").read_text() for n in names if (PACKS / n / "guide.md").is_file())
+
+
+@functools.cache
+def load_pack(name, also=()):
     """A pack is a card, pack.yaml, naming at least its types. It may add relations, checks (pack.py: gaps, numbers),
-    views (views.js) and guidance (guide.md)."""
+    views (views.js) and guidance (guide.md). Its modules: names modules it takes on, and ALSO more of them; the pack's
+    own words come over theirs."""
     folder = (PACKS / str(name)).resolve()
     if not folder.is_relative_to(PACKS) or not (folder / "pack.yaml").is_file():
         raise ValueError(f"no pack called {name!r} in {PACKS}")
     spec = yaml.safe_load((folder / "pack.yaml").read_text())
-    code = None
-    if (folder / "pack.py").is_file():
-        loader = importlib.util.spec_from_file_location(f"pack_{folder.name}", folder / "pack.py")
-        code = importlib.util.module_from_spec(loader)
-        loader.loader.exec_module(code)
-    core = yaml.safe_load(CORE.read_text())
-    base, own = vocabulary(core["types"], core["relations"]), vocabulary(spec.get("types"), spec.get("relations"))
-    return {"name": folder.name, "folder": folder, "card": spec, **{k: {**base[k], **own[k]} for k in own},
+    code = code_of(folder)
+    taken = tuple(dict.fromkeys([*([folder.name] if "module" in spec else []), *many(spec.get("modules")), *also]))
+    unknown = [m for m in taken if m not in modules_in(PACKS)]
+    if unknown:
+        raise ValueError(f"no module called {unknown[0]!r} in {PACKS}")
+    cards = [yaml.safe_load(CORE.read_text()), *[modules_in(PACKS)[m] for m in taken if m != folder.name], spec]
+    words = [vocabulary(c.get("types"), c.get("relations")) for c in cards]
+    return {"name": folder.name, "folder": folder, "card": spec, "modules": taken,
+            **{k: {n: v for w in words for n, v in w[k].items()} for k in words[0]},
             "gaps": getattr(code, "gaps", lambda items: []), "numbers": getattr(code, "numbers", lambda items: []),
             "module": code}
 
 
-PLAIN = ("partOf", "needs")   # of core.yaml's relations, the ones ordinary things use; its other words are machinery
+def spoken(pack, doc):
+    """The modules whose words DOC (a map.yaml's contents) already uses, where PACK does not define the word itself:
+    such a map has them without being told."""
+    names = lambda v: {str(n) for n in v} if isinstance(v, (dict, list)) else set()
+    part = lambda d, k: d[k] if isinstance(d, dict) and isinstance(d.get(k), dict) else {}
+    groups, own = part(doc, "items"), part(doc, "ontology")
+    fields = {str(k) for g in groups.values() if isinstance(g, dict) for f in g.values() if isinstance(f, dict) for k in f}
+    types = (names(groups) | names(own.get("types"))) - set(pack["types"])
+    words = (fields | names(own.get("relations"))) - set(pack["relations"])
+    return [n for n, c in modules_in(PACKS).items()
+            if types & names(c.get("types")) or words & (names(c.get("relations")) | set(many(c["module"].get("fields"))))]
 
 
 def everyday(data):
     """The types (name -> what it means) and link names fit for remembering ordinary things, in a built map: all it
-    has, less the machinery of core.yaml that nothing in it uses yet. Returns (types, links, machinery types)."""
-    core = yaml.safe_load(CORE.read_text())
+    has, less the modules' machinery that nothing in it uses yet. Returns (types, links, machinery types)."""
+    cards = modules_in(PACKS).values()
     used = {i["type"] for i in data["items"]}
     linked = {r for i in data["items"] for r in i["rel"]}
-    machinery = set(core["types"]) - used
+    machinery = {str(n) for c in cards for n in c.get("types") or {}} - used
+    parts = {str(n) for c in cards for n in c.get("relations") or {}} - linked
     types = {n: str(s.get("note") or "") for n, s in data["style"]["types"].items() if n not in machinery}
-    links = [r for r in data["style"]["relations"] if r not in core["relations"] or r in PLAIN or r in linked]
-    return types, links, machinery
-
-
-PLAIN = ("partOf", "needs")   # of core.yaml's relations, the ones ordinary things use; its other words are machinery
-
-
-def everyday(data):
-    """The types (name -> what it means) and link names fit for remembering ordinary things, in a built map: all it
-    has, less the machinery of core.yaml that nothing in it uses yet. Returns (types, links, machinery types)."""
-    core = yaml.safe_load(CORE.read_text())
-    used = {i["type"] for i in data["items"]}
-    linked = {r for i in data["items"] for r in i["rel"]}
-    machinery = set(core["types"]) - used
-    types = {n: str(s.get("note") or "") for n, s in data["style"]["types"].items() if n not in machinery}
-    links = [r for r in data["style"]["relations"] if r not in core["relations"] or r in PLAIN or r in linked]
+    links = [r for r in data["style"]["relations"] if r not in parts]
     return types, links, machinery
 
 
@@ -199,11 +228,12 @@ def map_vocabulary(pack, doc, problems):
 
 
 def pack_of(folder):
+    """The pack client.yaml names, with the modules it says this map uses."""
     try:
         info = yaml.safe_load((Path(folder) / "client.yaml").read_text()) or {}
     except (OSError, yaml.YAMLError):
         info = {}
-    return load_pack(info.get("pack") or DEFAULT_PACK)
+    return load_pack(info.get("pack") or DEFAULT_PACK, tuple(many(info.get("modules"))))
 
 
 def build(folder, doc=None):
@@ -216,7 +246,7 @@ def build(folder, doc=None):
     except (ValueError, OSError, yaml.YAMLError, KeyError) as e:
         problems.append(f"pack cannot be loaded: {squash(e)}")
         return data
-    data["pack"] = pack["name"]
+    data["pack"], data["modules"] = pack["name"], list(pack["modules"])
     info = folder / "client.yaml"
     try:
         data["title"] = str((yaml.safe_load(info.read_text()) or {}).get("name") or data["title"])
@@ -227,6 +257,8 @@ def build(folder, doc=None):
     try:
         if doc is None:
             doc = yaml.safe_load((folder / "map.yaml").read_text()) or {}
+        pack = load_pack(pack["name"], (*pack["modules"], *spoken(pack, doc)))
+        data["modules"] = list(pack["modules"])
         words = map_vocabulary(pack, doc, problems)
         TYPES, RELATIONS = words["types"], words["relations"]
         data["style"] = {"types": TYPES, "relations": RELATIONS}
@@ -265,27 +297,12 @@ def build(folder, doc=None):
                 "evidence": evidence, "rel": {r: many(fields[r]) for r in RELATIONS if fields.get(r)},
                 "fields": {k: squash(", ".join(map(str, v)) if isinstance(v, list) else v) for k, v in fields.items()
                            if k not in RELATIONS and k not in ("title", "evidence") and plain(v)}}
-        # Properties as written, what a slot requires of them, and where each property came from.
-        item["values"] = {k: v for k, v in fields.items() if k in item["fields"]}
-        item["written"] = list(item["values"])
-        item["requires"], item["derive"], item["proof"] = fields.get("requires") or {}, fields.get("derive") or {}, {}
+        item["aliases"] = many(fields.get("aliases"))
         item["was"], broken = history.read(fields.get("was"))
         if broken:
             problems.append(f"{slug}: {broken}")
-        wrong = compat.problems(item["requires"], item["derive"])
-        problems.extend(f"{slug}: {p}" for p in wrong)
-        if wrong:
-            item["requires"], item["derive"] = {}, {}
-        proof = fields.get("proof") or {}
-        for prop, line in (proof.items() if isinstance(proof, dict) else []):
-            m = EVIDENCE.match(str(line))
-            if not m or prop not in item["values"]:
-                problems.append(f"{slug}: proof of {prop} needs the property and an evidence line")
-                continue
-            status = verify(folder, m[2], m[3])
-            if status == "missing":
-                problems.append(f"{slug}: quote not found at {m[2]} (proof of {prop})")
-            item["proof"][prop] = {"trust": m[1], "source": m[2], "quote": m[3], "status": status}
+        for run in hooks(pack["modules"], "item"):
+            run(folder, item, fields, problems)
         seen[slug] = item
         data["items"].append(item)
     for item in data["items"]:
@@ -308,30 +325,12 @@ def build(folder, doc=None):
             problems.append(f"question about {about}, which is not in the map")
         asked.append([about, squash(q["ask"])])
     data["questions"] = asked
-    bad, missing = compat.derive(seen)
-    problems.extend(f"{name}: {text}" for name, text in bad)
-    for item in data["items"]:
-        for prop in item["derive"]:
-            if prop in item["values"] and prop not in item["written"]:
-                v = item["values"][prop]
-                item["fields"][prop] = f"{v:g}" if isinstance(v, float) else str(v)
-    joined = compat.connections(seen)
-    for c in joined:
-        seen[c["id"]]["judged"] = [compat.summary(c)]
-    for slot in data["items"]:
-        if slot["requires"]:
-            options = [(i, compat.judge(i, slot, seen)) for i in data["items"] if slot["id"] in i["rel"].get("fills", [])]
-            if options:
-                slot["judged"] = [compat.summary({"title": i["title"], "verdict": compat.verdict(f, u), "failures": f, "unknowns": u})
-                                  for i, (f, u, _) in options]
-    unfit = [[c["id"], compat.summary(c)] for c in joined if c["verdict"] != "fits"]
-    for item in data["items"]:
-        if item["type"] == "parameter":
-            found = compat.knob(item)
-            item["knob"] = found
-            if found["verdict"] == "fails":
-                unfit.append([item["id"], compat.summary(found)])
-    data["gaps"] = missing + unfit + pack["gaps"](data["items"])
+    found = []
+    for run in hooks(pack["modules"], "items"):
+        bad, gaps = run(seen)
+        problems.extend(bad)
+        found += gaps
+    data["gaps"] = found + pack["gaps"](data["items"])
     data["inferred"] = sum(any(e["trust"] == "inferred" for e in i["evidence"]) for i in data["items"])
     data["numbers"] = pack["numbers"](data["items"])
     return data
@@ -360,7 +359,7 @@ def what_ifs(folder):
     return out
 
 
-def apply_changes(doc, changes):
+def apply_changes(doc, changes, folder):
     """Apply CHANGES to a map.yaml's contents (DOC, changed in place). Returns what was done, as lines.
 
     - {set: name, type: t, <field>: value, ...}  create the item, or change only the fields given; null removes one.
@@ -372,6 +371,7 @@ def apply_changes(doc, changes):
     - {define_type: name, term: t, note: n}        add or change one of the map's own types.
     - {define_relation: name, labels: [from, to], affects: source|target, term: t}
     - {drop_type: name} / {drop_relation: name}    remove one of the map's own, if nothing uses it.
+    - rename, merge, retype, rename_type, rename_relation: see reshape.py.
     """
     if not isinstance(changes, list):
         raise ValueError("changes must be a list")
@@ -383,6 +383,10 @@ def apply_changes(doc, changes):
         if not isinstance(change, dict):
             raise ValueError(f"not a change: {change!r}")
         change = dict(change)
+        verbs = [v for v in ("set", "drop", "ask", "answered", "define_type", "define_relation", "drop_type",
+                             "drop_relation", *reshape.VERBS) if v in change]
+        if len(verbs) > 1:      # the approval setting judges a change by what it is, so it can only be one thing
+            raise ValueError(f"one thing a change: send {' and '.join(verbs)} separately")
         if "set" in change:
             name, type_ = str(change.pop("set")), change.pop("type", None)
             add = many(change.pop("add_evidence", None))
@@ -390,7 +394,7 @@ def apply_changes(doc, changes):
             if "was" in change:
                 raise ValueError("was: is written by the map as values are replaced; do not send it")
             if name in where and type_ and type_ != where[name]:
-                raise ValueError(f"{name} is a {where[name]}; drop it first to make it a {type_}")
+                raise ValueError(f"{name} is a {where[name]}; to make it a {type_}, send {{retype: {name}, type: {type_}}}")
             if name not in where:
                 if not type_:
                     raise ValueError(f"{name} is new: say its type")
@@ -449,8 +453,12 @@ def apply_changes(doc, changes):
                 raise ValueError(f"{name} is still used")
             del own[name]
             done.append(f"dropped {kind[:-1]} {name}")
+        elif reshape.verb(change):
+            done += reshape.apply(doc, change, pack_of(folder), RESERVED)
+            where = {str(n): t for t, group in items.items() for n in (group or {})}
         else:
-            raise ValueError(f"not a change I know (set, drop, ask, answered, define_type, define_relation): {change!r}")
+            raise ValueError(f"not a change I know (set, drop, ask, answered, define_type, define_relation, "
+                             f"{', '.join(reshape.VERBS)}): {change!r}")
     doc["items"] = {t: g for t, g in items.items() if g}
     return done
 
@@ -469,9 +477,10 @@ def edit_map(folder, changes, dry_run=False):
     before = build(folder)
     doc = yaml.safe_load(path.read_text()) if path.exists() else None
     doc = doc if isinstance(doc, dict) else {"domain": folder.resolve().name}
-    done = apply_changes(doc, changes)
+    done = apply_changes(doc, changes, folder)
     after = build(folder, doc)
-    new = [p for p in after["problems"] if p not in before["problems"]]
+    had = reshape.carried(before["problems"], changes)
+    new = [p for p in after["problems"] if p not in had]
     if not new and not dry_run:
         temp = path.with_suffix(".yaml.tmp")
         temp.write_text(yaml.dump(doc, Dumper=Written, sort_keys=False, allow_unicode=True, width=120))
@@ -744,12 +753,6 @@ def main(argv=None):
     s = sub.add_parser("gateway")
     s.add_argument("root", type=Path)
     s.add_argument("--down", action="store_true")
-    s = sub.add_parser("candidates")
-    s.add_argument("folder", type=Path)
-    s.add_argument("slot")
-    s.add_argument("--ask", action="store_true")
-    s = sub.add_parser("connections")
-    s.add_argument("folder", type=Path)
     s = sub.add_parser("rollup")
     s.add_argument("folder", type=Path)
     s.add_argument("item")
@@ -766,6 +769,12 @@ def main(argv=None):
     s.add_argument("folder", type=Path)
     s.add_argument("--approve")
     s.add_argument("--reject")
+    s.add_argument("--same", help="a held new item is the one it was held against")
+    s = sub.add_parser("calibrate")
+    s.add_argument("root", type=Path)
+    s.add_argument("--apply", action="store_true")
+    s.add_argument("--target", type=float, default=0.05)
+    s.add_argument("--records", action="store_true")
     s = sub.add_parser("undo")
     s.add_argument("folder", type=Path)
     for name in ("self", "agent"):
@@ -776,6 +785,8 @@ def main(argv=None):
     s = sub.add_parser("hook")
     s.add_argument("what", choices=["session", "prompt"])
     s.add_argument("folder", type=Path)
+    for add in hooks(modules_in(PACKS), "commands"):
+        add(sub)
     # argparse cannot take a positional after an option (note . --from X TEXT, edit . --dry-run FILE): pick it up
     # from what is left over.
     args, rest = p.parse_known_args(argv)
@@ -785,6 +796,8 @@ def main(argv=None):
         args.file = Path(rest[0])
     elif rest:
         p.error(f"unrecognized arguments: {' '.join(rest)}")
+    if hasattr(args, "handle"):
+        return args.handle(args)
     if args.command == "serve":
         import dashboard
         return dashboard.serve(args.clients, args.port)
@@ -808,14 +821,11 @@ def main(argv=None):
             print(e, file=sys.stderr)
             return 1
         return 0
-    if args.command in ("connections", "rollup", "tools", "run"):
+    if args.command in ("rollup", "tools", "run"):
         import graph
         import modules
         try:
-            if args.command == "connections":
-                items = {i["id"]: i for i in build(args.folder)["items"]}
-                print(compat.connections_text(compat.connections(items)))
-            elif args.command == "rollup":
+            if args.command == "rollup":
                 print(graph.rollup(args.folder, args.item, args.depth))
             elif args.command == "tools":
                 print(modules.listing(args.folder))
@@ -842,16 +852,11 @@ def main(argv=None):
             print(e, file=sys.stderr)
             return 1
         return 0
-    if args.command == "candidates":
+    if args.command == "calibrate":
+        import same
         try:
-            found = compat.candidates(args.folder, args.slot)
-            print(compat.text(args.slot, found))
-            known = {q for _, q in build(args.folder)["questions"]}
-            new = [c for c in compat.questions(args.slot, found) if c["ask"] not in known]
-            if args.ask and new:
-                edit_map(args.folder, new)
-                print(f"{len(new)} questions added")
-        except ValueError as e:
+            print(same.command(args.root, args.apply, args.target, args.records))
+        except (ValueError, OSError, EOFError) as e:
             print(e, file=sys.stderr)
             return 1
         return 0
@@ -861,13 +866,16 @@ def main(argv=None):
         import selfmap
         try:
             if args.command == "review":
-                if args.approve or args.reject:
-                    n = approval.decide(args.folder, args.approve or args.reject, bool(args.approve))
+                who = "cli" if sys.stdin.isatty() else None       # without a terminal, nothing is learned from it
+                if args.same:
+                    print(approval.same_as(args.folder, args.same, who))
+                elif args.approve or args.reject:
+                    n = approval.decide(args.folder, args.approve or args.reject, bool(args.approve), who)
                     print(f"{n} {'approved' if args.approve else 'rejected'}")
                 waiting = approval.queue(args.folder)
                 print(f"approve: {approval.mode(args.folder)}; {len(waiting)} waiting")
                 for e in waiting:
-                    print(f"  {e['id']}  {approval.describe(e['change'])}   [{approval.WHY[e['kind']]}]")
+                    print(f"  {e['id']}  {approval.describe(e['change'])}   [{e.get('why') or approval.WHY[e['kind']]}]")
             elif args.command == "undo":
                 print("undone: " + "; ".join(approval.undo(args.folder)))
             elif args.command == "self":

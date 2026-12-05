@@ -178,7 +178,8 @@ class GeneralMapTest(unittest.TestCase):
             pack = mapkit.load_pack("tiny")
             core = yaml.safe_load((HERE / "core.yaml").read_text())["types"]
             self.assertEqual((sorted(set(pack["types"]) - set(core)), pack["gaps"]([])), (["cat", "dog"], []))
-            self.assertIn("fills", pack["relations"])
+            self.assertIn("partOf", pack["relations"])
+            self.assertNotIn("fills", pack["relations"])      # a module's word, not every map's
 
     def test_the_graph_is_exported_traversed_and_queried(self):
         import graph
@@ -455,6 +456,120 @@ class ParameterTest(unittest.TestCase):
         self.assertEqual((effort["values"]["value"], effort["proof"]["value"]["status"]), ("low", "found"))
 
 
+class DesignModuleTest(unittest.TestCase):
+    """Slots, parameters and connections are a module: a plain map has none of it until it speaks its words."""
+    WORDS = ({"parameter", "slot", "option", "catalog", "port", "connection"}, {"paramOf", "fills", "listedIn", "portOf", "joins"})
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.folder = mapkit.new_client(self.tmp.name, "plain", pack="general")
+        self.line = "recalled | model | test"
+        mapkit.edit_map(self.folder, [{"define_type": "thing"}, {"set": "box", "type": "thing", "colour": "red", "evidence": [self.line]}])
+
+    def assert_plain(self, data):
+        self.assertEqual(data["modules"], [])
+        self.assertFalse(self.WORDS[0] & set(data["style"]["types"]))
+        self.assertFalse(self.WORDS[1] & set(data["style"]["relations"]))
+
+    def offered(self, folder, *calls):
+        """(tool names, the edit tool's description) at the start, each call's reply, then the tool names after."""
+        from mcp import Client
+        import mcp_server
+
+        async def run():
+            async with Client(mcp_server.server(folder)) as client:
+                listed = lambda: client.list_tools(cache_mode="bypass")
+                first = (await listed()).tools
+                replies = []
+                for name, args in calls:
+                    result = await client.call_tool(name, args)
+                    replies.append(result.content[0].text)
+                return {t.name for t in first}, next(t for t in first if t.name == "edit"), replies, {t.name for t in (await listed()).tools}
+        return asyncio.run(run())
+
+    def test_a_plain_map_has_none_of_the_machinery(self):
+        import chat, cms
+        data = mapkit.build(self.folder)
+        self.assert_plain(data)
+        self.assertFalse({"values", "requires", "derive", "proof", "written"} & set(data["items"][0]))
+        screen = cms.data(self.folder)
+        self.assertNotIn("slots", screen)
+        self.assertFalse(self.WORDS[0] & set(screen["types"]))
+        with self.assertRaises(ValueError):
+            cms.act(self.folder, {"do": "tune", "item": "box", "value": "1"})
+        tools, edit, (overview,), _ = self.offered(self.folder, ("overview", {}))
+        self.assertFalse({"candidates", "connections"} & tools)
+        self.assertIn("rollup", tools)
+        self.assertNotIn("requires", edit.description)
+        self.assertEqual(sorted(edit.input_schema["properties"]), ["changes", "dry_run"])
+        self.assertFalse(any(w in overview for w in ("paramOf", "portOf", "connection =")))
+        about = chat.command(self.folder, "claude", "hi", "haiku")[0][-1]
+        self.assertNotIn("# The design module", about)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(mapkit.main(["connections", str(self.folder)]), 0)
+        self.assertIn("nothing in this map joins ports", out.getvalue())
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(mapkit.main(["candidates", str(self.folder), "box"]), 1)
+        self.assertIn("requires nothing yet", err.getvalue())
+
+    def test_a_map_takes_the_module_on_by_speaking_its_words(self):
+        import chat
+        note = mapkit.save_note(self.folder, "The box needs a lid.").relative_to(self.folder).as_posix()
+        slot = {"set": "lid", "type": "slot", "evidence": [f'stated | {note}:L3 | "needs a lid"']}
+        waits = {**slot, "evidence": [self.line]}              # what waits for the user takes nothing on yet
+        tools, _, (queued, reply), after = self.offered(self.folder, ("edit", {"changes": [waits]}),
+                                                        ("edit", {"changes": [{**slot, "set": "rim"}]}))
+        self.assertNotIn("candidates", tools)
+        self.assertIn("waiting for the user", queued)
+        self.assertNotIn("# The design module", queued)
+        self.assertIn("saved: added slot rim", reply)
+        self.assertIn("# The design module", reply)
+        self.assertTrue({"candidates", "connections"} <= after)
+        self.assertEqual(mapkit.build(self.folder)["modules"], ["design"])
+        tools, edit, _, _ = self.offered(self.folder)           # a server started afterwards offers it from the first
+        self.assertIn("candidates", tools)
+        self.assertIn("requires", edit.description)
+        self.assertIn("# The design module", chat.command(self.folder, "claude", "hi", "haiku")[0][-1])
+        self.assertEqual(mapkit.edit_map(self.folder, [{"drop": "rim"}])[1], [])
+        self.assert_plain(mapkit.build(self.folder))
+        # A relation or a field alone is enough; the module's names stay taken, as they were.
+        for change in ({"set": "box", "joins": "box"}, {"set": "box", "derive": {"two": "1 + 1"}}):
+            self.assertEqual(mapkit.edit_map(self.folder, [change], dry_run=True)[2]["modules"], ["design"], change)
+        for taken in ({"define_type": "port"}, {"define_relation": "joins"}):
+            self.assertTrue(any("already defines" in p for p in mapkit.edit_map(self.folder, [taken])[1]), taken)
+
+    def test_a_pack_or_a_map_opts_in_and_a_packs_own_word_does_not(self):
+        info = self.folder / "client.yaml"
+        info.write_text("pack: general\nmodules: [design]\n")
+        self.assertIn("slot", mapkit.build(self.folder)["style"]["types"])
+        info.write_text("pack: general\nmodules: [nothing]\n")
+        self.assertTrue(any("no module" in p for p in mapkit.build(self.folder)["problems"]))
+        self.assertIn("fills", mapkit.load_pack("software")["relations"])
+        self.assertEqual(mapkit.load_pack("software")["modules"], ("design",))
+        business = mapkit.build(EXAMPLE)                        # it has a fills relation of its own
+        self.assertEqual((business["modules"], business["problems"]), ([], []))
+        self.assertTrue(any("fills" in i["rel"] for i in business["items"]))
+        for folder in (HERE / "examples/gears", HERE / "catalogs/seed"):
+            self.assertEqual(mapkit.build(folder)["modules"], ["design"], folder)
+
+    def test_the_screen_serves_the_modules_part(self):
+        import cms
+        httpd = dashboard.server(self.tmp.name, 0)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        base = f"http://127.0.0.1:{httpd.server_address[1]}/c/{self.folder.name}"
+        with urllib.request.urlopen(base + "/module/design.js") as r:
+            self.assertEqual(r.headers.get_content_type(), "text/javascript")
+            self.assertIn("MODULES.design", r.read().decode())
+        for other in ("/module/software.js", "/module/..%2F..%2Fvendor.js"):
+            with self.assertRaises(urllib.error.HTTPError):
+                urllib.request.urlopen(base + other)
+        self.assertNotIn("knobControl(i.", (HERE / "cms.html").read_text())
+        self.assertEqual(cms.data(HERE / "examples/gears")["slots"].keys(), {"driven-gear"})
+
+
 class LocalInstanceTest(unittest.TestCase):
     def setUp(self):
         import local
@@ -563,6 +678,41 @@ class LocalInstanceTest(unittest.TestCase):
         self.assertEqual([(w["property"], w["value"]) for w in bike["was"]], [("ownedBy", "priya")])
         self.assertIn("no ownedBy link", approval.remember(self.folder, "bike", "thing", line[0], link="ownedBy", to="a", instead="b")[0])
 
+    def test_a_question_cannot_carry_a_change_past_approval(self):
+        import approval
+        line = ["recalled | model | a test"]
+        mapkit.edit_map(self.folder, [{"define_type": "thing"}, {"set": "a", "type": "thing", "evidence": line}])
+        for change in ({"ask": "why?", "drop": "a"}, {"ask": "why?", "set": "a", "colour": "red"}):
+            out = " ".join(approval.submit(self.folder, [change], setting="add"))
+            self.assertIn("one thing a change", out)
+        self.assertEqual([i["id"] for i in mapkit.build(self.folder)["items"]], ["a"])
+        self.assertNotIn("colour", mapkit.build(self.folder)["items"][0]["fields"])
+
+    def test_a_held_item_stays_held_when_sent_again(self):
+        import approval, same
+        note = mapkit.save_note(self.folder, "I have a cutter.", "the user").relative_to(self.folder).as_posix()
+        quoted = f'stated | {note}:L3 | "I have a cutter."'
+        with unittest.mock.patch.object(approval, "mode", lambda folder: "auto"):
+            approval.remember(self.folder, "laser-cutter", "machine", "recalled | model | x")
+            config = self.folder.parent / "mapkit.yaml"
+            config.write_text(config.read_text() + "same: {decider: 'http://127.0.0.1:9'}\n")
+            with unittest.mock.patch.object(same, "ask", lambda url, state: (0.5, "stub")):
+                self.assertIn("may be the same", " ".join(approval.remember(self.folder, "cutter", "machine", "recalled | model | y")))
+            out = " ".join(approval.remember(self.folder, "cutter", "machine", quoted))
+            self.assertIn("may be the same", out)
+            approval.submit(self.folder, [{"set": "cutter", "type": "machine", "evidence": [quoted], "colour": "red"}], setting="auto")
+        self.assertEqual([i["id"] for i in mapkit.build(self.folder)["items"]], ["laser-cutter"])
+
+    def test_same_or_new_ignores_a_proxy(self):
+        import same, urllib.request
+        used = []
+        with unittest.mock.patch.object(urllib.request.OpenerDirector, "open",
+                                        lambda opener, *a, **k: used.append(opener) or (_ for _ in ()).throw(OSError("stop"))):
+            with unittest.mock.patch.dict(os.environ, {"http_proxy": "http://proxy.example.com:1"}):
+                with self.assertRaises(OSError):
+                    same.ask("http://127.0.0.1:9", {})
+        self.assertFalse(any(isinstance(h, urllib.request.ProxyHandler) and h.proxies for h in used[0].handlers))
+
     def test_same_or_new_is_a_module_that_only_asks_when_turned_on(self):
         import approval, same
         line = 'recalled | model | the laser'
@@ -640,6 +790,174 @@ class LocalInstanceTest(unittest.TestCase):
         self.assertEqual(ran[0][ran[0].index("--pull") + 1], "never")
 
 
+class CalibrationTest(unittest.TestCase):
+    def setUp(self):
+        import local
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = (Path(self.tmp.name) / "mind-root").resolve()
+        self.folder = local.create(self.root, "lmstudio/tiny")
+        config = self.root / "mapkit.yaml"
+        config.write_text(config.read_text() + "same: {decider: 'http://127.0.0.1:9'}\n")
+
+    def say(self, name, p, model="stub", **k):
+        import approval, same
+        with unittest.mock.patch.object(same, "ask", lambda url, state: (p, model)), \
+             unittest.mock.patch.object(approval, "mode", lambda folder: "auto"):
+            return " ".join(approval.remember(self.folder, name, "machine", f"recalled | model | said {name}", **k))
+
+    def held(self, name, p=0.5, **k):
+        import approval
+        self.assertIn("may be the same", self.say(name, p, **k))
+        return approval.queue(self.folder)[-1]["id"]
+
+    def labels(self):
+        import calibrate, same
+        return {r["new"]: r["label"] and (r["label"]["value"], r["label"]["who"], r["label"]["bulk"])
+                for r in calibrate.read(same.record(self.folder))}
+
+    def items(self):
+        return {i["id"]: i for i in mapkit.build(self.folder)["items"]}
+
+    def test_only_what_the_user_does_with_a_held_item_is_an_answer(self):
+        import approval
+        self.say("laser-cutter", 0.0)                                       # the first thing: nothing to ask about
+        self.say("lathe", 0.01)                                             # surely new, saved without asking
+        self.assertIn("send name=", self.say("the-laser", 0.97).lower())    # redirected
+        self.assertEqual(self.labels(), {"lathe": None, "the-laser": None})
+        approval.decide(self.folder, self.held("drill"), True, who="dashboard")
+        approval.decide(self.folder, self.held("saw"), False, who="dashboard")
+        self.assertEqual(self.labels()["drill"], (False, "dashboard", False))   # approved as new: different
+        self.assertEqual(self.labels()["saw"], (None, "dashboard", False))      # rejected: not said which
+        number = self.held("cutter", prop="watts", value="40")
+        done = approval.same_as(self.folder, number, who="dashboard")
+        self.assertIn("not carried over: watts: 40", done)
+        self.assertEqual(self.labels()["cutter"], (True, "dashboard", False))
+        self.assertNotIn("cutter", self.items())
+        into = approval.items_of(self.folder)
+        self.assertTrue(any("said cutter" in str(f.get("evidence")) for f in into.values()))
+        self.assertEqual(approval.queue(self.folder), [])
+        approval.undo(self.folder)                                          # an answer undone is no longer one
+        self.assertIsNone(self.labels()["cutter"])
+        approval.decide(self.folder, self.held("press"), True)              # nobody named: an agent's shell
+        self.assertIsNone(self.labels()["press"])
+        self.held("vice"); self.held("anvil")
+        approval.decide(self.folder, "all", True, who="dashboard")          # all at once is not looking at each
+        self.assertEqual(self.labels()["anvil"], (False, "dashboard", True))
+        number = self.held("kiln")
+        approval.save(self.folder, [{"set": "kiln", "type": "machine", "evidence": ["recalled | model | elsewhere"]}])
+        approval.decide(self.folder, number, True, who="dashboard")         # saved meanwhile: nothing was judged
+        self.assertIsNone(self.labels()["kiln"])
+
+    def test_an_item_held_against_a_waiting_one_cannot_be_merged_yet(self):
+        import approval
+        note = mapkit.save_note(self.folder, "A laser.", "the user").relative_to(self.folder).as_posix()
+        approval.remember(self.folder, "laser-cutter", "machine", f'stated | {note}:L3 | "A laser."')
+        number = self.held("cutter")
+        with self.assertRaisesRegex(ValueError, "approve it first"):
+            approval.same_as(self.folder, number, who="dashboard")
+        with self.assertRaises(ValueError):
+            approval.same_as(self.folder, approval.queue(self.folder)[0]["id"], who="dashboard")   # not a held one
+
+    def test_review_shows_the_question_and_records_where_it_was_answered(self):
+        import approval, cms
+        self.say("laser-cutter", 0.0)
+        number = self.held("cutter")
+        shown = dashboard.review(self.folder)
+        self.assertIn("may be the same as laser-cutter", shown)
+        self.assertIn("It is laser-cutter", shown)
+        self.assertEqual(cms.data(self.folder)["waiting"][0]["same_as"], "laser-cutter")
+        cms.act(self.folder, {"do": "same", "id": number})
+        self.assertEqual(self.labels()["cutter"], (True, "content view", False))
+        cms.act(self.folder, {"do": "approve", "id": self.held("drill")})
+        self.assertEqual(self.labels()["drill"], (False, "content view", False))
+        number = self.held("saw")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), unittest.mock.patch.object(sys, "stdin", io.StringIO()):
+            self.assertEqual(mapkit.main(["review", str(self.folder)]), 0)
+            self.assertEqual(mapkit.main(["review", str(self.folder), "--approve", str(number)]), 0)
+        self.assertIn("may be the same", out.getvalue())
+        self.assertIsNone(self.labels()["saw"])                             # no terminal: nothing learned
+
+    def test_the_method(self):
+        import calibrate
+        self.assertEqual(calibrate.needed(0.05), 73)
+        self.assertGreater(calibrate.wilson_upper(0, 72), 0.05)
+        self.assertLess(calibrate.wilson_upper(0, 73), 0.05)
+        curve = calibrate.isotonic([1, 2, 3, 4], [0, 1, 0, 1])
+        self.assertEqual([curve(x) for x in (1, 2, 3, 4)], [0, 0.5, 0.5, 1])
+        points = [(0.5 + i / 1000, True) for i in range(73)] + [(0.1, False)] * 20
+        self.assertEqual(calibrate.widest(points, 0.05)["at"], 0.5)
+        self.assertIsNone(calibrate.widest(points[1:], 0.05))
+        easy = [(0.9 + i / 100000, True) for i in range(600)] + [(0.3, False)] * 10
+        self.assertEqual(calibrate.widest(easy, 0.05)["at"], 0.9)          # many easy ones do not buy the doubtful
+
+    @staticmethod
+    def asked(n, p, value, basis="x", bulk=False, tag=""):
+        label = {"value": value, "basis": basis, "who": "t", "when": "", "bulk": bulk}
+        return [{"state": f"{tag}{p}-{value}-{i}", "p": p + i * 1e-6, "label": label} for i in range(n)]
+
+    def test_lines_move_only_as_far_as_the_answers_carry_them(self):
+        import calibrate
+        fit = lambda records: calibrate.fit(records, 0.845, 0.05)
+        line = lambda f, side: (f[side]["from"], round(f[side]["line"], 3))
+        few = fit(self.asked(72, 0.6, True) + self.asked(72, 0.2, False))
+        self.assertEqual((line(few, "yes"), line(few, "no")), (("shipped", 0.845), ("shipped", 0.05)))
+        enough = self.asked(80, 0.6, True) + self.asked(80, 0.2, False)
+        f = fit(enough)
+        self.assertEqual((line(f, "yes"), line(f, "no")), (("answers", 0.6), ("answers", 0.2)))
+        self.assertLess(f["yes"]["line"], 0.6)                              # the answer at the line is inside it
+        self.assertGreater(f["no"]["line"], 0.2 + 79e-6)
+        silent = fit(enough + self.asked(10, 0.1, None, "rejected"))        # rejections may be duplicates
+        self.assertEqual((line(silent, "yes"), line(silent, "no")), (("answers", 0.6), ("shipped", 0.05)))
+        bulk = fit(self.asked(80, 0.6, True, bulk=True) + self.asked(80, 0.2, False, bulk=True))
+        self.assertEqual((bulk["answered"], bulk["yes"]["from"]), (0, "shipped"))
+        self.assertEqual(fit([self.asked(1, 0.6, True)[0] for _ in range(80)])["answered"], 1)   # one question, 80 times
+        bad = fit(self.asked(20, 0.9, False))
+        self.assertEqual((line(bad, "yes"), line(bad, "no")), (("shipped", 0.845), ("shipped", 0.05)))
+        low = fit(self.asked(80, 0.02, True))
+        self.assertEqual((low["yes"]["from"], low["no"]["from"]), ("answers", "shipped"))
+        self.assertLessEqual(low["no"]["line"], low["yes"]["line"])
+
+    def test_lines_bind_to_model_and_wording_and_only_the_user_applies_them(self):
+        import calibrate, same
+        for records, p, value in ((80, 0.6, True), (80, 0.2, False)):
+            for i in range(records):
+                made = calibrate.decided(same.record(self.folder), same.KIND, same.WORDING_ID, "stub",
+                                         {"n": f"{value}{i}"}, p, same.SAME, same.NEW, "ask", new=f"x{i}", item="y")
+                calibrate.labelled(same.record(self.folder), made, value, "x", "t")
+        err, out = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+             unittest.mock.patch.object(sys, "stdin", io.StringIO("apply\n")):
+            self.assertEqual(mapkit.main(["calibrate", str(self.root)]), 0)
+            self.assertEqual(mapkit.main(["calibrate", str(self.root), "--apply"]), 1)
+        self.assertIn("80 the same, 80 different", out.getvalue())
+        self.assertIn("run this yourself", err.getvalue())
+        self.assertFalse(same.applied(self.root).exists())
+        terminal = lambda text: unittest.mock.patch.object(sys, "stdin", type("T", (io.StringIO,), {"isatty": lambda s: True})(text))
+        screen = type("T", (io.StringIO,), {"isatty": lambda s: True})
+        for typed, there in (("no\n", False), ("apply\n", True)):
+            with terminal(typed), contextlib.redirect_stdout(screen()):
+                self.assertEqual(mapkit.main(["calibrate", str(self.root), "--apply"]), 0)
+            self.assertEqual(same.applied(self.root).exists(), there)
+        self.say("laser-cutter", 0.0)
+        self.assertIn("send name=", self.say("a", 0.7).lower())             # this model: its own lines
+        self.assertIn("saved", self.say("b", 0.1))
+        self.assertIn("may be the same", self.say("c", 0.7, model="other"))   # another model: the shipped ones
+        self.assertIn("may be the same", self.say("d", 0.1, model="other"))
+        with unittest.mock.patch.object(same, "WORDING_ID", "refer-2"):
+            self.assertIn("may be the same", self.say("e", 0.7))
+        used = [r for r in calibrate.read(same.record(self.folder)) if r.get("new") == "a"][0]
+        self.assertEqual(round(used["thresholds"]["yes_above"], 3), 0.6)
+        self.assertEqual(used["format"], "decision/1")
+        shown = io.StringIO()
+        with contextlib.redirect_stdout(shown):
+            mapkit.main(["calibrate", str(self.root)])
+            mapkit.main(["calibrate", str(self.root), "--records"])
+        self.assertIn("(applied)", shown.getvalue())
+        self.assertIn('"label": {"value": true', shown.getvalue())
+
+
 class BenchTest(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, str(Path(__file__).resolve().parent / "bench"))
@@ -667,6 +985,152 @@ class BenchTest(unittest.TestCase):
         backwards = {"laser-cutter": item("laser-cutter"), "fume-extractor": item("fume-extractor", {"needs": ["laser-cutter"]})}
         self.assertEqual(self.run_.grade(case, before, good, "ok"), [])
         self.assertTrue(self.run_.grade(case, before, backwards, "ok"))
+
+
+class RecallTest(unittest.TestCase):
+    """The tuning half of bench/recall.yaml, no model: every case but the synonyms comes back whole, and taking any
+    part of recall.py out loses one."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "bench"))
+        import recall_score
+        cls.score = recall_score
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.bench = recall_score.load()
+        cls.folder = recall_score.seed(cls.tmp.name, "tune", cls.bench, cls.bench["filler"]["count"])
+        cls.data = mapkit.build(cls.folder)
+        cls.rows = recall_score.run({"tune": (cls.folder, cls.data)}, cls.bench, "recall", "tune", blocks=False)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        self.config = self.folder.parent / "mapkit.yaml"
+        self.addCleanup(self.config.unlink, missing_ok=True)
+
+    def test_what_words_and_links_can_find_comes_back(self):
+        asked = [r for r in self.rows if "at" in r and r["kind"] != "synonym"]
+        self.assertEqual([r["id"] for r in asked if not r["whole"]], [])
+        self.assertEqual([r["id"] for r in self.rows if r.get("quiet")], [])
+        self.assertLessEqual(sum(r["crowded"] for r in self.rows if "at" in r), 1)      # the second step to a supplier
+
+    def test_every_part_is_needed_by_some_case(self):
+        for part in self.score.PARTS:
+            with self.subTest(part), self.score.without(part):
+                rows = self.score.run({"tune": (self.folder, self.data)}, self.bench, "recall", "tune", blocks=False)
+                self.assertNotEqual(self.score.broke(self.rows, rows), [])
+
+    def test_a_large_memory_holds_what_bears_on_the_message_and_a_small_one_everything(self):
+        import local
+        sent = local.memory(self.folder, [], "something keeps tripping the breaker")
+        self.assertIn("- compressor (machine)", sent)
+        self.assertIn('(written: "It keeps tripping the breaker.")', sent)
+        self.assertNotIn("- sofa", sent)
+        self.assertIn(f"Items in the map ({len(self.data['items'])})", sent)
+        self.assertIn("(none stood out)", local.memory(self.folder, [], "hi there"))
+        turns = [{"who": "you", "text": "tell me about the kayak"}, {"who": "cost", "text": "x"}]
+        self.assertIn("- kayak (boat)", local.memory(self.folder, turns, "how old is it?"))
+        note = mapkit.save_note(self.folder, "the couch is torn, my sofa", "the user").relative_to(self.folder).as_posix()
+        self.assertIn("- sofa (furniture)", local.prompt(self.folder, "the sofa is torn", note))
+        with unittest.mock.patch.object(local, "SMALL", len(self.data["items"])):
+            whole = local.memory(self.folder, [], "the sofa")
+        self.assertEqual(whole.count("\n- "), len(self.data["items"]))
+        self.assertNotIn("bear on this message", whole)
+        self.config.write_text("recall: false\n")
+        off = local.memory(self.folder, [], "the sofa")
+        self.assertIn("... more: use `search`", off)
+        self.assertEqual(off.count("\n- "), local.SMALL + 1)
+        self.assertIn("mcp__mapkit__recall", local.chat_command(self.folder, "claude", "hi", {"name": "x", "gateway": "g"}))
+
+    def test_embeddings_are_optional_local_and_fall_back(self):
+        import recall
+        asked = []
+
+        def server(url, body=None):
+            asked.append(url)
+            if body is None:
+                return {"data": [{"id": "other"}, {"id": "text-embedding-embeddinggemma-test"}]}
+            self.assertEqual(body["model"], "text-embedding-embeddinggemma-test")
+            alike = lambda line: [1.0, 0.0] if "Sofa" in line or "couch" in line else [0.0, 1.0]
+            return {"data": [{"index": n, "embedding": alike(line)} for n, line in enumerate(body["input"])]}
+
+        ids = lambda found: [e["id"] for e in found["items"]]
+        self.assertNotIn("sofa", ids(recall.recall(self.folder, "the couch", data=self.data)))
+        self.config.write_text("recall: {embeddings: 'http://127.0.0.1:9'}\n")
+        with unittest.mock.patch.object(recall, "send", server):
+            found = recall.recall(self.folder, "the couch", data=self.data)
+            self.assertEqual((ids(found)[0], found["method"], len(ids(found))), ("sofa", "words+embeddings", recall.NEAREST))
+            asked.clear()
+            recall.recall(self.folder, "the couch", data=self.data)
+            self.assertEqual(len(asked), 2)                         # the model's name and the question: items are kept
+            asked.clear()
+            recall.recall(self.folder, "hi there", data=self.data)
+            self.assertEqual(asked, [])
+        found = recall.recall(self.folder, "the sofa", data=self.data)          # nobody is listening on port 9
+        self.assertEqual((ids(found)[0], found["method"]), ("sofa", "words"))
+        self.assertIn("embeddings not used", found["note"])
+        import local
+        self.assertIn("embeddings not used", local.memory(self.folder, [], "the sofa"))
+        for bad in ("recall: {embeddings: 'http://embed.example.com'}\n", "recall: yes please\n"):
+            self.config.write_text(bad)
+            with self.assertRaises(ValueError):
+                recall.recall(self.folder, "the couch", data=self.data)
+
+    def test_the_server_is_not_followed_elsewhere(self):
+        import recall
+        reached = []
+
+        class Away(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+
+            def do_GET(self):
+                reached.append(self.path)
+                self.send_response(302 if self.path == "/v1/models" else 200)
+                self.send_header("Location", "/elsewhere")
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+        httpd = http.server.HTTPServer(("127.0.0.1", 0), Away)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        with unittest.mock.patch.dict(os.environ, {"http_proxy": "http://127.0.0.1:9", "no_proxy": ""}):
+            with self.assertRaises(urllib.error.HTTPError):
+                recall.send(f"http://127.0.0.1:{httpd.server_address[1]}/v1/models")
+        self.assertEqual(reached, ["/v1/models"])
+
+    def test_what_was_only_recalled_is_not_a_quote_and_a_friend_is_not_the_user(self):
+        import recall
+        self.assertEqual(recall.recall(self.folder, "seeded for a test", data=self.data)["items"], [])
+        item = lambda name, quote: {"id": name.lower(), "type": "person", "title": name, "fields": {},
+                                    "evidence": [{"trust": "stated", "source": "notes/a.md:L3", "quote": quote}]}
+        people = recall.people([item("Priya", '"I am Priya\'s neighbour"'), item("Noor", '"call me Noor"')], {})
+        self.assertEqual(people, ("noor", None))
+
+    def test_the_user_can_be_named_in_the_settings(self):
+        import recall
+        self.config.write_text("recall: {speaker: leo, self: marta}\n")
+        ids = [e["id"] for e in recall.recall(self.folder, "do you know what I like?", data=self.data)["items"]]
+        self.assertEqual(sorted(ids[:2]), ["leo", "marta"])
+
+    def test_recall_answers_in_json_by_command_and_over_mcp(self):
+        import subprocess
+        run = lambda *args, **k: subprocess.run([sys.executable, str(HERE / "recall.py"), *args], capture_output=True, text=True, **k)
+        by_argument = json.loads(run(str(self.folder), "ring Okonkwo").stdout)
+        self.assertEqual(by_argument["items"][0]["id"], "dana-okonkwo")
+        request = json.dumps({"message": "how old is it?", "said": ["tell me about the kayak"], "limit": 1})
+        self.assertEqual([e["id"] for e in json.loads(run(str(self.folder), input=request).stdout)["items"]], ["kayak"])
+        wrong = run(str(self.folder.parent), "x")
+        self.assertEqual((wrong.returncode, "not a map folder" in json.loads(wrong.stdout)["error"]), (1, True))
+        from mcp import Client
+        import mcp_server
+
+        async def call():
+            async with Client(mcp_server.server(self.folder)) as client:
+                return (await client.call_tool("recall", {"message": "ring Okonkwo", "limit": 2})).content[0].text
+        self.assertEqual(json.loads(asyncio.run(call()))["items"][0]["id"], "dana-okonkwo")
 
 
 class AgentTest(unittest.TestCase):
@@ -863,6 +1327,233 @@ for e in ({"type": "assistant", "message": {"content": [{"type": "text", "text":
     def test_refuses_other_sites(self):
         self.assertEqual(self.call("/new", {"name": "x"}, {"Origin": "http://evil.example"})[0], 403)
         self.assertEqual(self.call("/", headers={"Host": "evil.example"})[0], 403)
+
+
+class ReshapeTest(unittest.TestCase):
+    """Rename, merge and retype."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.folder = mapkit.new_client(self.tmp.name, "Shop", pack="general")
+        note = mapkit.save_note(self.folder, "The laser is in the shed.\nThe cutter is in the garage.\nPriya uses both.")
+        self.note = self.folder / "notes" / note.name
+        q = lambda n, words: f'stated | notes/{note.name}:L{n} | "{words}"'
+        self.laser, self.cutter, self.priya = (q(3, "The laser is in the shed"), q(4, "The cutter is in the garage"),
+                                               q(5, "Priya uses both"))
+        item = lambda name, type_, line, **more: {"set": name, "type": type_, "evidence": [line], **more}
+        self.edit({"define_type": "machine"}, {"define_type": "person"}, {"define_type": "place"},
+                  {"define_relation": "uses", "labels": ["Uses", "Used by"], "affects": "source"},
+                  item("shed", "place", self.laser), item("garage", "place", self.cutter),
+                  item("laser", "machine", self.laser, title="The laser", partOf="shed", watts=40, tags=["red"],
+                       needs="cutter", status="broken", colour="blue", proof={"status": self.laser, "colour": self.laser}),
+                  item("cutter", "machine", self.cutter, title="Cutter", partOf="garage", watts="40", tags=["big"],
+                       status="working"),
+                  item("priya", "person", self.priya, uses=["laser", "cutter"]),
+                  item("bench", "place", self.priya, needs="laser", derive={"power": "@laser.watts * 2"},
+                       requires={"watts": {"min": "@laser.watts"}, "that": ["sum(@<uses.watts) < @laser.watts + 100"]}),
+                  {"ask": "Who services it?", "about": "laser"})
+        self.edit({"set": "priya", "uses": ["cutter"]})                       # leaves a history that names the laser
+        self.edit({"set": "priya", "uses": ["laser", "cutter"]})
+
+    def edit(self, *changes):
+        done, new, _ = mapkit.edit_map(self.folder, list(changes))
+        self.assertEqual(new, [])
+        return done
+
+    def items(self):
+        data = mapkit.build(self.folder)
+        self.assertEqual(data["problems"], [])
+        return {i["id"]: i for i in data["items"]}
+
+    def asked(self, about):
+        return [q for a, q in mapkit.build(self.folder)["questions"] if a == about]
+
+    def written(self, name):
+        doc = yaml.safe_load((self.folder / "map.yaml").read_text())
+        return next(g[name] for g in doc["items"].values() if name in g)
+
+    def test_rename_takes_every_reference_with_it_and_keeps_the_old_name(self):
+        note = self.note.read_bytes()
+        self.edit({"rename": "laser", "to": "co2-laser", "title": "CO2 laser"})
+        items = self.items()
+        self.assertNotIn("laser", items)
+        self.assertEqual((items["priya"]["rel"]["uses"], items["bench"]["rel"]["needs"]), (["co2-laser", "cutter"], ["co2-laser"]))
+        self.assertEqual(items["priya"]["was"][0]["value"], "co2-laser")
+        self.assertEqual(self.asked("co2-laser"), ["Who services it?"])
+        self.assertEqual(items["bench"]["fields"]["power"], "80")
+        self.assertEqual(items["bench"]["requires"], {"watts": {"min": "@co2-laser.watts"},
+                                                      "that": ["sum(@<uses.watts) < @co2-laser.watts + 100"]})
+        self.assertEqual((items["co2-laser"]["title"], items["co2-laser"]["values"]["aliases"]),
+                         ("CO2 laser", ["laser", "The laser"]))
+        self.assertIn("co2-laser", [i["id"] for i in mapkit.find(self.folder, "the laser")])
+        self.assertEqual(self.note.read_bytes(), note)
+        self.edit({"rename": "co2-laser", "to": "laser"})                     # back: a name in use is not an old one
+        self.assertEqual(self.items()["laser"]["values"]["aliases"], ["The laser", "co2-laser"])
+        self.edit({"rename": "laser", "title": "Big laser"})                  # the title alone
+        self.assertEqual(self.items()["laser"]["values"]["aliases"], ["The laser", "co2-laser", "CO2 laser"])
+
+    def test_merge_combines_two_items_into_one_without_losing_or_inventing_anything(self):
+        note = self.note.read_bytes()
+        self.edit({"set": "cutter", "needs": "laser"})
+        before = set(self.items())
+        self.edit({"merge": "laser", "into": "cutter"})
+        items = self.items()
+        self.assertEqual(set(items), before - {"laser"})
+        raw = self.written("cutter")
+        self.assertEqual(raw["evidence"], [self.cutter, self.laser])
+        # The kept item's value stays plain; what differs is history and a question, never two values.
+        self.assertEqual((raw["status"], raw["partOf"], raw["colour"], raw["watts"], raw["tags"]),
+                         ("working", "garage", "blue", "40", ["big", "red"]))
+        self.assertEqual(raw["proof"], {"colour": self.laser})
+        past = {(w["property"], str(w["value"])): w for w in raw["was"]}
+        self.assertEqual(past["status", "broken"]["because"], [self.laser])
+        self.assertIn(("partOf", "shed"), past)
+        asked = self.asked("cutter")
+        self.assertIn("Who services it?", asked)
+        self.assertTrue(any("status" in q and "broken" in q and "working" in q for q in asked), asked)
+        self.assertTrue(any("partOf" in q and "shed" in q for q in asked), asked)
+        self.assertFalse(any("watts" in q or "tags" in q for q in asked), asked)
+        # No self-links, in either direction; both are on record.
+        self.assertNotIn("needs", items["cutter"]["rel"])
+        self.assertEqual(sorted(str(w["value"]) for w in raw["was"] if w["property"] == "link"),
+                         ["cutter needs laser", "laser needs cutter"])
+        self.assertEqual((items["priya"]["rel"]["uses"], items["bench"]["rel"]["needs"]), (["cutter"], ["cutter"]))
+        self.assertEqual(items["priya"]["was"][0]["value"], "cutter")
+        self.assertEqual(items["bench"]["requires"]["watts"], {"min": "@cutter.watts"})
+        self.assertEqual(items["cutter"]["values"]["aliases"], ["laser", "The laser"])
+        self.assertEqual(self.note.read_bytes(), note)
+
+    def test_merging_items_of_two_types_and_a_derived_value_keeps_the_target(self):
+        self.edit({"set": "bench", "derive": None}, {"set": "shed", "power": 5}, {"set": "bench", "derive": {"power": "1 + 1"}})
+        self.edit({"merge": "bench", "into": "shed"})
+        raw = self.written("shed")
+        self.assertEqual((self.items()["shed"]["type"], raw["power"]), ("place", 5))
+        self.assertNotIn("derive", raw)
+        self.assertTrue(any(w["property"] == "derive power" and w["value"] == "1 + 1" for w in raw["was"]))
+        self.edit({"merge": "priya", "into": "garage"})
+        self.assertTrue(any((w["property"], w["value"]) == ("type", "person") for w in self.written("garage")["was"]))
+        self.assertTrue(any("type" in q and "person" in q for q in self.asked("garage")))
+
+    def test_retype_and_renaming_types_and_relations(self):
+        self.edit({"retype": "bench", "type": "machine", "add_evidence": [self.priya]})
+        bench = self.items()["bench"]
+        self.assertEqual((bench["type"], bench["was"][-1]["property"], bench["was"][-1]["value"]), ("machine", "type", "place"))
+        self.edit({"rename_type": "machine", "to": "equipment"})
+        self.assertEqual({i["type"] for i in self.items().values()}, {"equipment", "place", "person"})
+        self.assertNotIn("machine", mapkit.build(self.folder)["style"]["types"])
+        self.assertEqual(self.items()["bench"]["was"][-1]["value"], "place")
+        self.edit({"rename_relation": "uses", "to": "operates"})
+        items, data = self.items(), mapkit.build(self.folder)
+        self.assertEqual((items["priya"]["rel"], data["affects"]["operates"], data["style"]["relations"]["operates"]),
+                         ({"operates": ["laser", "cutter"]}, "source", ["Uses", "Used by"]))
+        self.assertEqual(items["priya"]["was"][0]["property"], "operates")
+        self.assertEqual(items["bench"]["requires"]["that"], ["sum(@<operates.watts) < @laser.watts + 100"])
+
+    def test_a_type_name_freed_in_the_same_edit_takes_no_items_with_it(self):
+        self.edit({"define_type": "thing"}, {"set": "gadget", "type": "thing", "evidence": [self.priya]})
+        done = self.edit({"retype": "gadget", "type": "machine"}, {"drop_type": "thing"}, {"rename_type": "person", "to": "thing"})
+        self.assertEqual((len(done), self.items()["priya"]["type"], self.items()["gadget"]["type"]), (3, "thing", "machine"))
+
+    def test_a_reshape_that_cannot_be_done_writes_nothing(self):
+        saved = (self.folder / "map.yaml").read_text()
+        for bad in ({"rename": "nobody", "to": "x"}, {"rename": "laser", "to": "cutter"}, {"rename": "laser", "to": "Two words"},
+                    {"rename": "laser"}, {"merge": "laser", "into": "laser"}, {"merge": "laser", "into": "nobody"},
+                    {"merge": "laser", "into": "cutter", "x": 1}, {"retype": "laser", "type": "unheard"},
+                    {"retype": "laser", "type": "machine"}, {"rename_type": "slot", "to": "gap"},
+                    {"rename_type": "machine", "to": "place"}, {"rename_relation": "needs", "to": "wants"},
+                    {"rename_relation": "uses", "to": "status"}, {"rename_relation": "uses", "to": "needs"}):
+            try:
+                self.assertNotEqual(mapkit.edit_map(self.folder, [{"set": "shed", "size": 1}, dict(bad)])[1], [], bad)
+            except ValueError as error:
+                self.assertNotIn("not a change I know", str(error))
+            self.assertEqual((self.folder / "map.yaml").read_text(), saved, bad)
+
+    def test_a_source_that_changed_since_does_not_block_a_rename(self):
+        self.note.write_text(self.note.read_text().replace("The laser is in the shed", "gone"))
+        done, new, after = mapkit.edit_map(self.folder, [{"rename": "laser", "to": "co2-laser"}])
+        self.assertEqual(new, [])
+        self.assertTrue(any(p.startswith("co2-laser: quote not found") for p in after["problems"]))
+
+    def test_reshaping_waits_for_the_user_and_can_be_undone(self):
+        import approval
+        saved = (self.folder / "map.yaml").read_text()
+        changes = [{"retype": "bench", "type": "machine"}, {"rename": "shed", "to": "hut"}, {"merge": "laser", "into": "cutter"},
+                   {"rename_type": "person", "to": "human"}, {"rename_relation": "uses", "to": "operates"}]
+        self.assertEqual([approval.kind(self.folder, c, {}) for c in changes], ["change"] * 3 + ["ontology"] * 2)
+        for setting in ("add", "review"):
+            out = approval.submit(self.folder, [dict(c) for c in changes], setting=setting)
+            self.assertEqual(((self.folder / "map.yaml").read_text(), len(approval.queue(self.folder))), (saved, 5), out)
+            approval.decide(self.folder, "all", False)
+        approval.submit(self.folder, [{"ask": "same?", "merge": "laser", "into": "cutter"}], setting="add")    # no way round it
+        self.assertIn("laser", self.items())
+        (self.folder / "map.yaml").write_text(saved)
+        approval.submit(self.folder, [dict(c) for c in changes], setting="auto")
+        self.assertEqual(sorted(self.items()), ["bench", "cutter", "garage", "hut", "priya"])
+        approval.undo(self.folder)
+        self.assertEqual((self.folder / "map.yaml").read_text(), saved)
+
+    def test_what_waits_follows_a_rename_or_merge_and_goes_back_on_undo(self):
+        import approval
+        held = lambda *c: approval.submit(self.folder, list(c), setting="review")
+        held({"merge": "laser", "into": "cutter"})
+        held({"set": "laser", "type": "machine", "title": "Old laser", "evidence": [self.priya], "colour": "green"})
+        held({"set": "priya", "needs": "laser"})
+        held({"ask": "Is it insured?", "about": "laser"})
+        approval.keep_queue(self.folder, [*approval.queue(self.folder), {"id": 5, "kind": "change", "change": {"drop": "laser"}}])
+        before = approval.queue(self.folder)
+        approval.decide(self.folder, 1, True)
+        after = [e["change"] for e in approval.queue(self.folder)]
+        self.assertEqual(after, [{"set": "cutter", "add_evidence": [self.priya], "colour": "green"},
+                                 {"set": "priya", "needs": "cutter"}, {"ask": "Is it insured?", "about": "cutter"},
+                                 {"drop": "laser"}])               # a drop never moves onto what was merged into
+        self.assertIn("laser", approval.queue(self.folder)[0]["why"])
+        approval.undo(self.folder)
+        self.assertEqual(approval.queue(self.folder), before[1:])
+        # Approved together, a change made before the rename was approved lands on the new name.
+        approval.keep_queue(self.folder, [])
+        held({"rename": "laser", "to": "co2-laser"})
+        held({"set": "laser", "type": "machine", "add_evidence": [self.priya], "speed": 3})
+        approval.decide(self.folder, "all", True)
+        self.assertEqual((self.items()["co2-laser"]["fields"]["speed"], approval.queue(self.folder)), ("3", []))
+        self.assertNotIn("laser", self.items())
+
+    def test_old_names_are_used_when_remembering_and_when_asking_same_or_new(self):
+        import approval
+        import same
+        self.edit({"set": "laser", "description": "long " * 80})              # more than same-or-new is told about an item
+        self.edit({"rename": "laser", "to": "co2-thing", "title": "Thing"}, {"rename_type": "machine", "to": "equipment"},
+                  {"rename_relation": "uses", "to": "operates"})
+        line = "recalled | model | a test"
+        with unittest.mock.patch.object(approval, "mode", lambda folder: "auto"):
+            say = lambda *a, **k: " ".join(approval.remember(self.folder, *a, **k))
+            self.assertIn("co2-thing", say("laser", "equipment", line))
+            self.assertIn("co2-thing", say("The laser", "equipment", line))
+            self.assertIn("equipment", say("drill", "machine", line))
+            self.assertIn("operates", say("priya", "person", line, link="uses", to="shed"))
+            self.assertEqual(sorted(self.items()), ["bench", "co2-thing", "cutter", "garage", "priya", "shed"])
+            self.assertIn("saved", say("dust-bag", "equipment", line, part_of="laser"))
+        self.assertEqual(self.items()["dust-bag"]["rel"]["partOf"], ["co2-thing"])
+        data = mapkit.build(self.folder)
+        described = [approval.described(i["id"], {}, data) for i in data["items"]]
+        asked = same.likeliest({"title": "the laser", "type": "other"}, described)
+        self.assertEqual(asked[0]["name"], "co2-thing")
+        self.assertIn("The laser", asked[0]["known"][:80])
+
+    def test_the_screen_renames_retypes_and_merges(self):
+        import approval
+        import cms
+        act = lambda **body: cms.act(self.folder, body)
+        self.assertEqual(act(do="rename", item="laser", to="CO2 Laser"), "co2-laser")
+        self.assertEqual(self.items()["co2-laser"]["title"], "CO2 Laser")
+        self.assertEqual(act(do="retype", item="co2-laser", to="place"), "co2-laser")
+        self.assertEqual(act(do="merge", item="co2-laser", to="cutter"), "cutter")
+        self.assertNotIn("co2-laser", self.items())
+        for bad in ({"do": "merge", "item": "cutter", "to": "nobody"}, {"do": "rename", "item": "cutter", "to": " "}):
+            with self.assertRaises(ValueError):
+                cms.act(self.folder, bad)
+        approval.undo(self.folder)
+        self.assertIn("co2-laser", self.items())
 
 
 if __name__ == "__main__":

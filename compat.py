@@ -1,4 +1,5 @@
-"""What follows from properties: derived values, whether options fill slots, and whether connections fit.
+"""What follows from properties: derived values, whether options fill slots, and whether connections fit. This is the
+judging behind the design module (packs/design), which is how a map comes to use it.
 
 derive: {property: expression}     a value that follows from others (see expr.py)
 requires: {property: {...}}        on a slot, of an option; on a port, of the port it is joined to
@@ -239,7 +240,7 @@ def candidates(folder, slot):
     if slot not in items:
         raise ValueError(f"no item called {slot!r}")
     asked = items[slot]
-    if not asked["requires"]:
+    if not asked.get("requires"):
         raise ValueError(f"{slot} requires nothing yet: say what an option must be like (requires:)")
     kind = asked["values"].get("kind")
     pool = [i for i in items.values() if i["id"] != slot and

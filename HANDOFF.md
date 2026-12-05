@@ -3,7 +3,31 @@
 **Read `docs/theory.md`**: the owner frames this as the "theory of everything" with business as a modular domain.
 Committed through `59bcae6` on `general-graph-map`.
 
-## Latest, 2026-12-05 later (uncommitted)
+## Latest, 2026-12-05 evening (uncommitted; `7786966` is the last commit)
+
+Four subagents built in parallel (owner: "commit and build out ... launch subagents in parallel"); merged by hand, 90
+tests. Their worktrees are still under `.claude/worktrees/` (ignored by git), safe to remove once this is committed.
+
+- **Design module** (`packs/design`, judging in `compat.py`): slots, parameters, ports, connections, catalog and option
+  are out of the core. A map has it by `modules: [design]` in its pack or `client.yaml`, or by using its words.
+  Untried: a Claude Code session picking up its tools mid-session; the owner's real maps.
+- **Rename, merge, retype** (`reshape.py`, "Put right" on the item page): old names kept as `aliases:`; in a merge the
+  kept value stays, the other goes under `was:` and raises a question. Waits for the user unless `auto`. A queued `set`
+  that follows a merge can still replace the kept item's values if approved. Rename tried in a browser.
+- **Calibration** (`calibrate.py`, `mapkit.py calibrate ROOT [--apply]`, "It is X" in Review): approve = different,
+  It is X = same, reject = unanswered, approve all not counted. Records in a `decision/1` shape the harness could share.
+  The made-up pairs support no 5% or 10% line; 73 answers without an error are needed for under 5%. No sample is held
+  below the "new" line, so answers can never show it is too high. No live run since.
+- **Recall** (`recall.py`, MCP `recall`; local mind maps over 60 items; embeddings opt-in): on about 340 made-up items,
+  held half, all wanted in the top 20: 26/30 with no model (about 8 ms), 30/30 with embeddinggemma (about 105 ms); the
+  no-model figures were rerun after the merge, the embedding ones not. Same author wrote cases and module. Known:
+  "need" matches every `needs` link. No model has been run on the new memory; a model that sees less may duplicate.
+- **Fixed:** a change with two verbs (`{ask, drop}`) saved as an addition, now refused; an item held as
+  maybe-the-same could be saved by sending it again; the same-or-new request could go through a proxy.
+- **Next:** memory cases on large maps with recall and same-or-new on (model calls: ask first); the learning-over-
+  attempts experiment for the harness (no memory, notes file, recall); a swappable store.
+
+## Earlier, 2026-12-05 later
 
 Owner: "keep making improvements or fulfilling the features... i think what we're doing with mapkit will take the place
 of the kernel repo", and "we are on the right path... keep it modular and don't stack too much in the core".
@@ -87,7 +111,8 @@ agent, database and services before the memory works, machinery stored as conten
 Type cleanup (hide internal types, list valid types and links, propose unknown ones) → history → same-or-new as the
 first swappable module → recall (words, embeddings, neighbours) → merge, rename, retype → store interface, files
 first. Harness coupling after recall; MAPE-K after that; Cognee when there are document tests. Done: type cleanup,
-history, same-or-new (first form). Each feature is its own file that the core calls; keep the core small.
+history, same-or-new, recall, rename/merge/retype (first forms). Next: store interface. Each feature is its own file
+that the core calls; keep the core small.
 
 ## 2026-12-05
 

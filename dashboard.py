@@ -69,9 +69,10 @@ def review(folder, message=""):
     modes = "".join(button("mode", m, f"{'● ' if m == current else ''}{label}")
                     for m, label in zip(approval.MODES, ("Review all", "Auto-add", "Auto")))
     waiting = "".join(
-        f"<div class=card><div class=dim>{e(approval.WHY[w['kind']])}</div><b>{e(approval.describe(w['change']))}</b>"
+        f"<div class=card><div class=dim>{e(w.get('why') or approval.WHY[w['kind']])}</div><b>{e(approval.describe(w['change']))}</b>"
         f"<pre>{e(chr(10).join(mapkit.many(w['change'].get('evidence')) + mapkit.many(w['change'].get('add_evidence'))))}</pre>"
-        f"{button('approve', w['id'], 'Approve')}{button('reject', w['id'], 'Reject')}</div>" for w in approval.queue(folder))
+        f"{button('approve', w['id'], 'Approve')}{button('reject', w['id'], 'Reject')}"
+        f"{button('same', w['id'], e('It is ' + w['same']['item'])) if w.get('same') else ''}</div>" for w in approval.queue(folder))
     try:
         lines = (folder / ".mapkit" / "log.jsonl").read_text().splitlines()[-25:]
     except FileNotFoundError:
@@ -133,7 +134,7 @@ def client(folder):
 
 
 def content(folder):
-    """The content screen: items, slots, knobs, sources, review and chat for one map."""
+    """The content screen: items, sources, review and chat for one map, and what its modules add."""
     name = str(info_of(folder).get("name") or folder.name)
     return ((mapkit.HERE / "cms.html").read_text().replace("__TITLE__", e(name))
             .replace("__BASE__", json.dumps(f"/c/{quote(folder.name)}").replace("<", "\\u003c")))
@@ -238,6 +239,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(content(folder))
             if parts[2:] == ["cms.json"]:
                 return self.send(json.dumps(cms.data(folder), default=str), kind="application/json")
+            if len(parts) == 4 and parts[2] == "module":     # a module's part of the content screen
+                module = parts[3].removesuffix(".js")
+                script = mapkit.PACKS / module / "cms.js"
+                if module in mapkit.modules_in(mapkit.PACKS) and script.is_file():
+                    return self.send(script.read_text(), kind="text/javascript")
             if parts[2:] == ["impact"]:
                 wanted = parse_qs(urlsplit(self.path).query).get("id", [""])[0]
                 try:
@@ -307,7 +313,9 @@ class Handler(BaseHTTPRequestHandler):
             do, which, message = form.get("do"), form.get("id", ""), ""
             try:
                 if do in ("approve", "reject"):
-                    approval.decide(folder, which, do == "approve")
+                    approval.decide(folder, which, do == "approve", who="dashboard")
+                elif do == "same":
+                    message = approval.same_as(folder, which, who="dashboard")
                 elif do == "undo":
                     approval.undo(folder)
                 elif do == "mode" and which in approval.MODES:

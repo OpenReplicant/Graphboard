@@ -20,23 +20,27 @@ nearly empty and grows inside the map (`ontology:` in `map.yaml`). A shared cata
 That chat has no shell or file tools: only the map's MCP server, and web search while web is on. Web is on until
 private files are added to `material/`; `web: true|false` in `client.yaml` overrides.
 
-**Slots:** a slot may say `requires: {property: {equals|one_of|has|min|max: value}}` (`"@item.property"` follows
-another item); options carry the properties, with `proof: {property: evidence line}`. `./mapkit.py candidates FOLDER
-SLOT [--ask]` says fits, fails or unknown. Try `./mapkit.py candidates examples/gears driven-gear`. The ideas behind
-this are in `docs/theory.md`.
+**Screen:** each map opens as a content view (`cms.html`): items, graph with type filters, types, sources with cited
+lines, review, questions, pack tools, settings, and the chat beside it. A map's modules add their own sections.
 
-**Screen:** each map opens as a content view (`cms.html`): items, graph with type filters, slots, parameters,
-connections, types, sources with cited lines, review, questions, pack tools, settings, and the chat beside it.
+**Core:** every map has parts (`partOf`) and needs (`needs`); `./mapkit.py rollup FOLDER ITEM` sums up a branch.
 
-**Parameters:** a `parameter` item (`paramOf` a part) is a knob with `default`, `value`, `min`, `max`, `choices`,
-`unit`. A `slot` is filled by alternatives; a parameter is tuned. The self map (`./mapkit.py self ~/Clients`) lists
-mapkit's processes and Claude Code's slots and parameters (`selfruntime.yaml`), each citing a line.
+**Design module** (`packs/design`): slots, options, catalogs, parameters, ports and connections. A map has it when its
+pack (`software` does) or `client.yaml` says `modules: [design]`, or as soon as it uses one of those types, their
+relations (`fills`, `listedIn`, `paramOf`, `portOf`, `joins`) or the fields `requires`, `derive`, `proof`. A word the
+pack defines itself, such as `fills` in `business`, does not count. Other maps and their agents see none of it.
 
-**Core:** every map has parts (`partOf`), slots, options, catalogs, ports (`portOf`) and connections (`joins` two
-ports). `derive:` values follow from others and `requires:` may state rules between properties (`expr.py`: arithmetic
-and comparisons only). `./mapkit.py connections|candidates|rollup FOLDER ...` judges and sums up.
+A slot may say `requires: {property: {equals|one_of|has|min|max: value}}` (`"@item.property"` follows another item);
+options carry the properties, with `proof: {property: evidence line}`. `./mapkit.py candidates FOLDER SLOT [--ask]`
+says fits, fails or unknown. Try `./mapkit.py candidates examples/gears driven-gear`. A `parameter` item (`paramOf` a
+part) is a knob with `default`, `value`, `min`, `max`, `choices`, `unit`: a slot is filled by alternatives, a
+parameter is tuned. A `connection` `joins` two ports (`portOf` parts), and `./mapkit.py connections FOLDER` judges
+them. `derive:` values follow from others and `requires:` may state rules between properties (`expr.py`: arithmetic
+and comparisons only; the judging is `compat.py`). The self map (`./mapkit.py self ~/Clients`) lists mapkit's
+processes and Claude Code's slots and parameters (`selfruntime.yaml`), each citing a line. The ideas behind this are
+in `docs/theory.md`.
 
-**Modules:** a pack card may list `encoders`, `processors` and `decoders`, scripts in its folder;
+**Pack tools:** a pack card may list `encoders`, `processors` and `decoders`, scripts in its folder;
 `./mapkit.py tools FOLDER` lists them and `run FOLDER TOOL` runs one, with changes going through checks and approval.
 Pack code runs with your permissions.
 
@@ -51,12 +55,11 @@ mapkit's own code (`~/Clients/self`, rebuilt each start) and a git worktree (`~/
 they start "off the record" or look like they hold a secret. Hooks and rules apply to that launch only.
 
 **Approval:** each map has `approve: review|add|auto` (default add). Through MCP, changes the setting does not allow
-wait on the map's Review page, or `./mapkit.py review FOLDER --approve ID|all`; `undo` reverts the last save. Slot,
-option and catalog are in every map (`core.yaml`).
+wait on the map's Review page, or `./mapkit.py review FOLDER --approve ID|all`; `undo` reverts the last save.
 
-**MCP:** `mcp_server.py FOLDER` serves one map and the catalog beside it (overview, search, context, impact, query,
-read, note, fetch, edit, catalog_find, catalog_add). New map folders have a `.mcp.json`, so Claude Code opened there
-can use it.
+**MCP:** `mcp_server.py FOLDER` serves one map and the catalog beside it (overview, search, recall, context, impact, rollup,
+query, read, note, fetch, edit, remember, pack_tools, run_tool, catalog_find, catalog_add; with the design module,
+candidates and connections). New map folders have a `.mcp.json`, so Claude Code opened there can use it.
 
 **Graph files:** each save writes `graph/nodes.jsonl`, `graph/edges.jsonl` and `graph/graph.ttl`. `map.yaml` is the
 original. Traversal is NetworkX, SPARQL is rdflib. `impact` follows only relations that declare `affects:`.
@@ -82,11 +85,36 @@ Each message carries the map and latest turns, the model keeps things with `reme
 When a value or link is replaced, the old one stays on the item under `was:` with the day it stopped; the current value
 stays plain (`history.py`).
 
+A wrong name, a duplicate or a wrong type is put right with `rename`, `merge` and `retype` (and `rename_type`,
+`rename_relation` for the map's own words), through `edit` or on the item page (`reshape.py`). Links, questions and
+history follow, and the old name stays as an alias. In a merge the kept item's values stay; what the other said
+differently goes under `was:` and becomes a question. An agent's reshape waits for you unless the setting is `auto`.
+
 To have a decision model on this computer check each new item against the map, put in the instance's `mapkit.yaml`:
 
     same: {decider: http://127.0.0.1:8092}
 
 It never merges: it points the model to the existing item, or leaves the new one for you in Review (`same.py`).
+
+For a held item Review offers Approve (it is new, which answers "different"), It is X (its evidence goes to X, which
+answers "same"; anything else proposed is dropped and listed) and Reject (no answer). Approve all is not counted.
+`./mapkit.py calibrate ~/Clients` shows the answers, what they support and the lines they would set, per question
+wording and model; `--apply`, which you run yourself at a terminal, writes `~/Clients/same-lines.yaml`. A side keeps
+its shipped line until the answers set one (that takes 73 without an error to claim under 5%). `--records` prints each
+question with its answer as one JSON line (the shape is at the top of `calibrate.py`).
+
+**Recall:** which few items bear on a message (`recall.py`): by words, along links and past links, from the cited
+lines and those beside them, with the user's and the mind's own item for "I" and "you", and the last turns for "it".
+A local mind sends a map of up to 60 items whole, and of a larger one only what recall picks. For another program:
+
+    ./recall.py ~/mind/mind "who had the bike before?"      # JSON; or {message, said, limit} on stdin; or MCP `recall`
+
+Words alone do not find a synonym. Embeddings from a server on this computer can, in the instance's `mapkit.yaml`
+(`recall: false` turns the module off):
+
+    recall: {embeddings: http://127.0.0.1:1234}             # uses text-embedding-embeddinggemma*, or set model:
+
+`bench/recall_score.py [--embed URL]` scores it on made-up cases (`bench/recall.yaml`).
 
 ## Business maps
 
@@ -107,7 +135,9 @@ client's permission first.
 
 **Packs:** the core knows items, relations, quotes and checks, not what they mean. A pack under `packs/` is a card,
 `pack.yaml`, naming at least its types (a bare list will do); it may add relations, `pack.py` (questions, headline
-numbers), `views.js`, and guidance. There are three: `general`, `software`, `business`.
+numbers), `views.js`, and guidance. There are three for business, software and anything else (`general`), beside
+`memory` and `experience`. A pack whose card says `module:` (`design`) adds to other packs' maps, through the hooks
+listed at `mapkit.hooks`.
 
 **Terms** (`packs/business/ontology/`): W3C ORG, FOAF, BPMN 2.0, OCEL, DMN, Valueflows, schema.org, BMM; recovered from
 Substrate commit `9484495`, with four additions in `extensions.yaml`. The SSSOM mappings are carried, not used.

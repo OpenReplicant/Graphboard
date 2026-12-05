@@ -1,17 +1,6 @@
-# Types and relations every map has, whatever its pack: parts, slots and what could fill them, ports and what joins
-# them. A pack may say more about any of them.
-types:
-  parameter:  {note: "a knob on a part: tuned within a range or set of choices, not filled by alternatives", color: "#eab308"}
-  slot:       {note: "something needed, and what an option must be like to fill it", color: "#f59e0b"}
-  option:     {note: "something that could fill a slot, where no better type fits", color: "#64748b"}
-  catalog:    {note: "a set of options, or of places to search for them", color: "#8b5cf6"}
-  port:       {note: "where a part connects, and what it requires of the other side", color: "#14b8a6"}
-  connection: {note: "what joins two ports: a data channel, a call, a fastener, a gear mesh", color: "#db2777"}
+# Relations every map has, whatever its pack: parts, and what needs what. A pack may say more about either. Slots,
+# parameters, ports and connections are a module (packs/design), for the maps that use them.
+types: {}
 relations:
-  paramOf:   {labels: [Parameter of, Parameters], affects: target}
   partOf:    {labels: [Part of, Contains], affects: target}
-  fills:     {labels: [Would fill, Options]}
-  listedIn:  {labels: [Listed in, Lists]}
   needs:     {labels: [Needs, Needed by], affects: source}
-  portOf:    {labels: [Port of, Ports], affects: both}
-  joins:     {labels: [Joins, Joined by], affects: both}

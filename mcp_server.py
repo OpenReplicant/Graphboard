@@ -9,31 +9,45 @@ change the map. Every change goes through the same checks as the command line.
     mcp_server.py FOLDER        (stdio)
 """
 
+import contextlib
 import functools
+import inspect
+import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from mcp.server import MCPServer
+from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 
 import approval
-import compat
 import graph
 import mapkit
 import modules
+import recall as recalling
+
+
+@contextlib.contextmanager
+def refusing():
+    """A refusal's reason reaches the model, not only that the tool failed."""
+    try:
+        yield
+    except (ValueError, OSError) as e:
+        raise ToolError(mapkit.squash(e)) from e
 
 
 def told(run):
-    """A refusal's reason reaches the model, not only that the tool failed."""
-    @functools.wraps(run)
-    def wrapped(*args, **kwargs):
-        try:
-            return run(*args, **kwargs)
-        except (ValueError, OSError) as e:
-            raise ToolError(mapkit.squash(e)) from e
-    return wrapped
+    if inspect.iscoroutinefunction(run):
+        async def wrapped(*args, **kwargs):
+            with refusing():
+                return await run(*args, **kwargs)
+    else:
+        def wrapped(*args, **kwargs):
+            with refusing():
+                return run(*args, **kwargs)
+    return functools.wraps(run)(wrapped)
 
 
 def server(folder):
@@ -49,9 +63,31 @@ def server(folder):
             raise ValueError(f"no file {path!r} in this map folder")
         return target
 
+    offered = []                      # the map's modules whose tools are registered
+
+    def offer():
+        """Register the tools of modules the map has taken on and that are not offered yet. Returns those modules."""
+        new = [m for m in mapkit.build(folder).get("modules", []) if m not in offered]
+        offered.extend(new)
+        for found in mapkit.hooks(new, "mcp_tools"):
+            for run in found(folder):
+                mcp.add_tool(told(run))
+        return new
+
+    async def taken_on(ctx):
+        """After a call: if the map has just taken on a module, offer its tools and say how it works."""
+        new = offer()
+        if not new:
+            return ""
+        for tell in (ctx.session.send_tool_list_changed, ctx.notify_tools_changed):    # older and newer clients
+            with contextlib.suppress(Exception):      # one that cannot be told sees the tools when it next connects
+                await tell()
+        return (f"\n\nThis map now uses the {', '.join(new)} module. Its tools may appear only from the next message.\n\n"
+                + mapkit.guides(new))
+
     @mcp.tool()
     @told
-    def overview() -> str:
+    async def overview(ctx: Context) -> str:
         """The map at a glance: its ontology, items, open questions, problems and files. Start here."""
         data = mapkit.build(folder)
         style = data.get("style", {})
@@ -65,13 +101,21 @@ def server(folder):
         for heading, rows in (("open questions", [q for _, q in data["questions"]]), ("problems", data["problems"]), ("files", files[:100])):
             if rows:
                 out += [heading + ":", *["  " + r for r in rows]]
-        return "\n".join(out)
+        return "\n".join(out) + await taken_on(ctx)
 
     @mcp.tool()
     @told
     def search(words: str, linked_to: str = "") -> str:
         """Items in this map holding all the words (empty: all), optionally only those linked to one item."""
         return "\n".join(graph.line(i) for i in mapkit.find(folder, words, linked_to or None)) or "nothing"
+
+    @mcp.tool()
+    @told
+    def recall(message: str, said: list[str] | None = None, limit: int = 20) -> str:
+        """The few items that bear on a message, best first, as JSON: {items: [{id, score, why, lines}], total,
+        method, note}. said: earlier turns, oldest first. Then use context for one of them."""
+        found = recalling.recall(folder, message, said or [], limit)
+        return json.dumps(found if found is not None else {"off": True}, ensure_ascii=False)
 
     @mcp.tool()
     @told
@@ -84,19 +128,6 @@ def server(folder):
     def impact(item: str) -> str:
         """What is affected if this item changes, computed along relations that declare `affects`."""
         return graph.impact_text(folder, item)
-
-    @mcp.tool()
-    @told
-    def candidates(slot: str) -> str:
-        """What can fill a slot, judged against its requires: fits, fails (why) or unknown (what to find out)."""
-        return compat.text(slot, compat.candidates(folder, slot))
-
-    @mcp.tool()
-    @told
-    def connections() -> str:
-        """Every connection in the map judged: do the two ports it joins meet each other's requirements?"""
-        items = {i["id"]: i for i in mapkit.build(folder)["items"]}
-        return compat.connections_text(compat.connections(items))
 
     @mcp.tool()
     @told
@@ -146,19 +177,23 @@ def server(folder):
             raise ValueError("web research is off for this map")
         return f"{mapkit.fetch(folder, url).relative_to(folder)} (the text starts on line 5)"
 
-    @mcp.tool()
-    @told
-    def edit(changes: list[dict], dry_run: bool = False) -> str:
+    async def edit(changes: list[dict], ctx: Context, dry_run: bool = False) -> str:
         """Change the map. All changes are checked first: if any adds a problem, nothing happens. Then the user's
         approval setting decides which save now and which wait for them; the reply says which. Each is one of
         {set: name, type: t, title, description, <relation>: name or list, <field>: value, evidence: [..]}
         {drop: name}  {ask: question, about: name}  {answered: start of the question}
         {define_type: name, term, note}  {define_relation: name, labels: [from, to], affects: source|target, term}
-        {drop_type: name}  {drop_relation: name}.
-        Items may carry derive: {property: expression}, requires: {property: {equals|one_of|has|min|max}, that: [rules]},
-        and proof: {property: evidence line}.
+        {drop_type: name}  {drop_relation: name}
+        {rename: item, to: new-name, title}  {merge: duplicate, into: the one to keep}  {retype: item, type}
+        {rename_type: t, to: new}  {rename_relation: r, to: new}  (the map's own words). Use these, never drop and
+        add again: links, questions, evidence and history follow, and the old name is kept as an alias.
         Evidence: 'stated|inferred | <file>:L<n> | "<exact words>"', or 'recalled | model | <why you believe it>'."""
-        return "\n".join(approval.submit(folder, changes, dry_run))
+        return "\n".join(approval.submit(folder, changes, dry_run)) + await taken_on(ctx)
+
+    offer()
+    for more in mapkit.hooks(offered, "EDIT"):
+        edit.__doc__ += "\n" + more
+    mcp.add_tool(told(edit))
 
     @mcp.tool()
     @told
@@ -175,8 +210,8 @@ def server(folder):
     @mcp.tool()
     @told
     def catalog_find(words: str = "", linked_to: str = "") -> str:
-        """Search the shared catalog: ontologies, places to search, options for slots. linked_to: what fills a slot,
-        or is listed in a catalog."""
+        """Search the shared catalog: ontologies, places to search, options that exist. linked_to: only entries
+        linked to that one."""
         found = mapkit.find(catalog(), words, linked_to or None)
         return "\n".join(graph.line(i) + "".join(f"\n    {k}: {v}" for k, v in i["fields"].items()) for i in found) or "nothing"
 

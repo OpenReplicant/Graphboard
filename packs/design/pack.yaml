@@ -1,0 +1,18 @@
+# The design module: what could fill a need, what can be tuned, and what connects to what. A map has it when its pack
+# or client.yaml says  modules: [design],  or as soon as it speaks one of these words (a type, a relation or a field).
+title: Design
+module:
+  fields: [requires, derive, proof]
+types:
+  parameter:  {note: "a knob on a part: tuned within a range or set of choices, not filled by alternatives", color: "#eab308"}
+  slot:       {note: "something needed, and what an option must be like to fill it", color: "#f59e0b"}
+  option:     {note: "something that could fill a slot, where no better type fits", color: "#64748b"}
+  catalog:    {note: "a set of options, or of places to search for them", color: "#8b5cf6"}
+  port:       {note: "where a part connects, and what it requires of the other side", color: "#14b8a6"}
+  connection: {note: "what joins two ports: a data channel, a call, a fastener, a gear mesh", color: "#db2777"}
+relations:
+  paramOf:   {labels: [Parameter of, Parameters], affects: target}
+  fills:     {labels: [Would fill, Options]}
+  listedIn:  {labels: [Listed in, Lists]}
+  portOf:    {labels: [Port of, Ports], affects: both}
+  joins:     {labels: [Joins, Joined by], affects: both}
