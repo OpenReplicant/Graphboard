@@ -46,8 +46,10 @@ def config(root):
         return None
     except (OSError, yaml.YAMLError, AttributeError) as error:
         raise ValueError(f"{Path(root) / CONFIG}: {error}")
-    if not isinstance(found, dict) or not found.get("name") or not str(found.get("gateway", "")).startswith(("http://", "https://")):
-        raise ValueError(f"{Path(root) / CONFIG}: model needs a name and a gateway address")
+    gate = found.get("gateway") if isinstance(found, dict) else None
+    if not isinstance(found, dict) or not found.get("name") or (gate and not str(gate).startswith(("http://", "https://"))) \
+            or (not gate and not str(found["name"]).startswith("claude-")):
+        raise ValueError(f"{Path(root) / CONFIG}: model needs a name, and a gateway address unless it is a claude- model")
     return found
 
 
@@ -61,6 +63,9 @@ def token(cfg):
 
 
 def environment(root, cfg, base=None):
+    if not cfg.get("gateway"):   # a Claude model on your own login: only drop what a surrounding session set
+        source = os.environ if base is None else base
+        return {**{k: v for k, v in source.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}, "MAPKIT_NO_WEB": "1"}
     env = {k: v for k, v in (os.environ if base is None else base).items() if not FOREIGN.match(k)}
     name = str(cfg["name"])
     env.update({"CLAUDE_CONFIG_DIR": str(Path(root).resolve() / ".claude-home"), "ANTHROPIC_BASE_URL": str(cfg["gateway"]),
@@ -78,7 +83,8 @@ def memory(folder, entries=()):
     out = ["Types: " + ", ".join(data.get("style", {}).get("types", {})), f"Items in the map ({len(data['items'])}):"]
     for item in data["items"][:60]:
         links = "; ".join(f"{rel} {', '.join(to)}" for rel, to in item["rel"].items())
-        out.append(f"- {item['id']} ({item['type']}) {item['title']}" + (f" [{links}]" if links else ""))
+        facts = "; ".join(f"{k}: {str(v)[:60]}" for k, v in list((item.get("fields") or {}).items())[:6])
+        out.append(f"- {item['id']} ({item['type']}) {item['title']}" + (f" {{{facts}}}" if facts else "") + (f" [{links}]" if links else ""))
     if len(data["items"]) > 60:
         out.append("- ... more: use `search`")
     waiting = approval.queue(folder)
@@ -105,7 +111,8 @@ def chat_command(folder, claude, message, cfg):
     return [claude, "-p", message, "--model", str(cfg["name"]), "--output-format", "stream-json", "--verbose",
             "--tools", "", "--strict-mcp-config", "--setting-sources", "project", "--disable-slash-commands",
             "--mcp-config", json.dumps(mapkit.mcp_config(folder)), "--allowedTools", "mcp__mapkit",
-            "--disallowedTools", *[f"mcp__mapkit__{tool}" for tool in SPARE], "--system-prompt", SKILL.read_text()]
+            "--disallowedTools", *[f"mcp__mapkit__{tool}" for tool in SPARE], "--system-prompt", SKILL.read_text(),
+            *([] if cfg.get("gateway") else ["--no-session-persistence"])]
 
 
 def create(root, name, gateway=GATEWAY, upstream=UPSTREAM, token_env=None):
@@ -143,7 +150,7 @@ def gateway(root, down=False, run=subprocess.run):
     """Start (or stop) Bifrost for this instance: only on this machine, from an image already here."""
     root = Path(root).expanduser().resolve()
     cfg, docker = config(root), shutil.which("docker")
-    if not cfg or not docker:
+    if not cfg or not cfg.get("gateway") or not docker:
         raise ValueError("needs an instance (mapkit.py instance) and docker")
     if down:
         done = run([docker, "stop", container(root)], capture_output=True, text=True)
@@ -163,6 +170,8 @@ def check(root, send=None):
     cfg = config(root)
     if not cfg:
         raise ValueError(f"{root} is not an instance: no {CONFIG}")
+    if not cfg.get("gateway"):
+        return f"{cfg['name']} runs on your Claude login; there is no gateway to check"
     body = {"model": cfg["name"], "max_tokens": 600, "stream": False,
             "messages": [{"role": "user", "content": "Save a note that says: hello. Use the tool."}],
             "tools": [{"name": "note", "description": "Save text as a note",

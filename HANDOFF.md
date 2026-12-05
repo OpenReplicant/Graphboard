@@ -3,6 +3,28 @@
 **Read `docs/theory.md`**: the owner frames this as the "theory of everything" with business as a modular domain.
 Committed through `59bcae6` on `general-graph-map`.
 
+## 2026-12-05
+
+Committed `d23e30e`. Since: `bench/` (46 made-up memory cases, `bench/run.py MODEL`), a `claude-` model
+may be the modeler with no gateway (`local.py`). Haiku 5.5: 35/46, then 39/46 after one grading fix (two runs; noise
+included). k2 3.7B run for comparison: see `bench/results/`. Pipeline faults found, not yet fixed: internal types
+(`option`, `catalog`, `parameter`) offered to the model; memory does not say which person is the user or what the
+mind is; `remember` can only link with partOf/needs, so other relations become fields and direction is forced.
+
+Owner, same day: "slots with links" is a knowledge graph, with much prior work, some before LLMs. Aim as they put it:
+the most capable knowledge-graph-based agent, an open ontology set giving a world map that can include anything,
+using reasoning and other algorithms instead of relying entirely on LLMs. So: survey and reuse before building.
+
+**Inkling 2 Mini** (`scripts/serve-inkling.sh alone|shared`, `bench/run.py inkling --gateway http://127.0.0.1:8094
+--patience 400`; thinking left on, by the owner's choice): Unbound v3.1 Q4_K_M 40/46, median 67.5 s, one run. Three of
+its six failures used internal types. `~/user_data/models/inkling-obliterated/` holds the OBLITERATED IQ4_NL copy
+(`MODEL=` that path), being run on the same cases. While Inkling is up, the mind's small model does not fit.
+
+**Same or new?** `bench/pairs.yaml` (96 made-up pairs) and `bench/resolve.py [--embed M ...] [--decider URL]`. So far:
+trusting identical names gives 9 wrong merges in 48; only scoring them gives none but settles 2 to 4. Embeddings add
+little. Decider arm not yet run. Confidence: no shared standard found; calibrate per question, model and wording, and
+ask the user where no threshold qualifies (about 73 error-free labels to claim under 5% error).
+
 ## Owner's correction (2026-12-05): polish before the dual-process harness
 
 The mapper works but is very rough; treat it as an agent memory system and polish it first. Hooks and in-between

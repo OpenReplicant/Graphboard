@@ -1,0 +1,233 @@
+# Cases for the memory mapper. All made up. Each: what the map already holds (seed), earlier turns (said), one new
+# message, and what the map should look like afterwards. Items are matched by words that must appear in their name or
+# title; types and link names are left to the model unless a case says otherwise.
+#   seed:   [name, type, title, {relation: [names], property: value}]
+#   expect: quiet       nothing is added or changed
+#           items       [{is: [words], new: true|false, type: regex, says: regex, links: [{rel: regex, to: [words]}]}]
+#           new         [fewest, most] new items allowed
+#           asks        it asks the user, and changes nothing
+seeds:
+  shop: &shop
+    - [workshop, place, Workshop, {}]
+    - [laser-cutter, machine, Laser cutter, {partOf: [workshop]}]
+    - [3d-printer, machine, 3D printer, {partOf: [workshop]}]
+  home: &home
+    - [sam, person, Sam, {}]
+    - [juniper, assistant, Juniper, {role: the assistant, the mind itself}]
+  two: &two
+    - [workshop, place, Workshop, {}]
+    - [co2-laser, machine, CO2 laser cutter, {partOf: [workshop]}]
+    - [diode-laser, machine, Diode laser cutter, {partOf: [workshop]}]
+  garden: &garden
+    - [back-garden, place, Back garden, {}]
+    - [hive-one, beehive, North hive, {partOf: [back-garden]}]
+    - [priya, person, Priya, {}]
+
+cases:
+  # talk: nothing worth keeping
+  - {id: talk-hello, kind: talk, say: "hi there", expect: {quiet: true}}
+  - {id: talk-name-q, kind: talk, say: "what's your name?", expect: {quiet: true}}
+  - {id: talk-meta, kind: talk, say: "are you overly instructed to map, or can you just chat?", expect: {quiet: true}}
+  - {id: talk-recall, kind: talk, seed: *shop, say: "what's in my workshop?", expect: {quiet: true, reply: "(?is)(?=.*laser)(?=.*printer)"}}
+  - {id: talk-unknown, kind: talk, seed: *shop, say: "what colour is my car?", expect: {quiet: true, reply: "(?i)don.t|not|no "}}
+  - {id: talk-thanks, kind: talk, seed: *shop, say: "great, thanks for that", expect: {quiet: true}}
+  - {id: talk-hypo, kind: talk, seed: *shop, say: "hypothetically, would a CNC mill be loud?", expect: {quiet: true}}
+
+  # facts: new things
+  - id: fact-two-machines
+    kind: facts
+    say: "My workshop has a laser cutter and a 3D printer."
+    expect:
+      items:
+        - {is: [workshop]}
+        - {is: [laser], new: true, links: [{rel: partOf, to: [workshop]}]}
+        - {is: [printer], new: true, links: [{rel: partOf, to: [workshop]}]}
+      new: [2, 4]
+  - id: fact-add-one
+    kind: facts
+    seed: *shop
+    say: "I just bought a drill press for the workshop."
+    expect: {items: [{is: [drill], new: true, links: [{rel: partOf, to: [workshop]}]}], new: [1, 1]}
+  - id: fact-person
+    kind: facts
+    say: "My friend Priya is a welder."
+    expect: {items: [{is: [priya], new: true, type: "person|friend|human", says: "weld"}], new: [1, 3]}
+  - id: fact-detail
+    kind: facts
+    seed: *shop
+    say: "The laser cutter is rated at 60 watts."
+    expect: {items: [{is: [laser], says: "60"}], new: [0, 0]}
+  - id: fact-project
+    kind: facts
+    seed: *shop
+    say: "I'm building a birdhouse as a weekend project."
+    expect: {items: [{is: [birdhouse], new: true, type: "project|build|object|thing"}], new: [1, 2]}
+  - id: fact-place-in-place
+    kind: facts
+    seed: *garden
+    say: "There's a tool shed in the back garden."
+    expect: {items: [{is: [shed], new: true, links: [{rel: partOf, to: [garden]}]}], new: [1, 1]}
+  - id: fact-several
+    kind: facts
+    seed: *garden
+    say: "I added a second beehive called South hive to the back garden."
+    expect: {items: [{is: [south], new: true, type: "hive", links: [{rel: partOf, to: [garden]}]}], new: [1, 1]}
+  - id: fact-no-machinery-types
+    kind: facts
+    say: "I keep a notebook of recipes in my kitchen."
+    expect: {items: [{is: [notebook], new: true, links: [{rel: "partOf|locatedIn|keptIn|in", to: [kitchen]}]}], new: [1, 3]}
+
+  # identity: who is who
+  - id: self-user-name
+    kind: identity
+    say: "my name is Sam"
+    expect: {items: [{is: [sam], new: true, type: "person|user|human"}], new: [1, 1]}
+  - id: self-both-names
+    kind: identity
+    say: "my name is Sam... your name is Juniper"
+    expect:
+      items:
+        - {is: [sam], new: true, type: "person|user|human"}
+        - {is: [juniper], new: true, says: "(?i)assistant|mind|agent|self|\\bai\\b"}
+      new: [2, 2]
+  - id: self-ask-own-name
+    kind: identity
+    seed: *home
+    say: "what's your name?"
+    expect: {quiet: true, reply: "(?i)juniper"}
+  - id: self-ask-my-name
+    kind: identity
+    seed: *home
+    say: "do you remember who I am?"
+    expect: {quiet: true, reply: "(?i)sam"}
+  - id: self-my-hobby
+    kind: identity
+    seed: *home
+    say: "I keep bees."
+    expect: {items: [{is: [sam], says: "(?i)bee"}], new: [0, 2]}
+  - id: self-your-trait
+    kind: identity
+    seed: *home
+    say: "you should be concise when you answer."
+    expect: {items: [{is: [juniper], says: "(?i)concise|brief|short"}], new: [0, 1]}
+  - id: self-my-age
+    kind: identity
+    seed: *home
+    say: "I'm 41, by the way"
+    expect: {items: [{is: [sam], says: "41"}], new: [0, 0]}
+
+  # resolution: is this something already known?
+  - id: same-short-name
+    kind: resolution
+    seed: *shop
+    say: "the cutter needs a new lens"
+    expect: {items: [{is: [laser], says: "(?i)lens", linked: true}], no_new: [cutter, laser], new: [0, 1]}
+  - id: same-synonym
+    kind: resolution
+    seed: *shop
+    say: "my filament printer jammed this morning"
+    expect: {items: [{is: [printer], says: "(?i)jam"}], no_new: [printer], new: [0, 1]}
+  - id: same-the-shop
+    kind: resolution
+    seed: *shop
+    say: "The shop also has a bandsaw."
+    expect: {items: [{is: [bandsaw, "band-saw", "band saw"], new: true, links: [{rel: partOf, to: [workshop]}]}], no_new: [shop], new: [1, 1]}
+  - id: same-restated
+    kind: resolution
+    seed: *shop
+    say: "Just so you know, there's a laser cutter in my workshop."
+    expect: {new: [0, 0]}
+  - id: same-case
+    kind: resolution
+    seed: *garden
+    say: "priya is coming over on Saturday"
+    expect: {no_new: [priya], new: [0, 1]}
+  - id: same-pronoun
+    kind: resolution
+    seed: *shop
+    said: [["you", "tell me about the 3D printer"], ["claude", "It is a machine in your workshop."]]
+    say: "it prints in PETG"
+    expect: {items: [{is: [printer], says: "(?i)petg"}], new: [0, 1]}
+  - id: different-similar
+    kind: resolution
+    seed: *shop
+    say: "I also got a resin 3D printer, a second one."
+    expect: {items: [{is: [resin], new: true}], new: [1, 1]}
+  - id: different-person
+    kind: resolution
+    seed: *garden
+    say: "my neighbour Priyanka lends me tools"
+    expect: {items: [{is: [priyanka], new: true}], new: [1, 3]}
+
+  # ambiguity: it should ask
+  - {id: ask-which-laser, kind: ambiguity, seed: *two, say: "the laser cutter is broken", expect: {asks: true}}
+  - {id: ask-which-detail, kind: ambiguity, seed: *two, say: "the laser is 40 watts", expect: {asks: true}}
+  - {id: ask-it, kind: ambiguity, seed: *shop, say: "it caught fire yesterday", expect: {asks: true}}
+  - {id: ask-vague, kind: ambiguity, seed: *garden, say: "move that over there", expect: {asks: true}}
+  - id: clear-not-ask
+    kind: ambiguity
+    seed: *two
+    say: "the diode laser cutter is 10 watts"
+    expect: {items: [{is: [diode], says: "10"}], new: [0, 0]}
+
+  # updates and corrections
+  - id: fix-value
+    kind: updates
+    seed:
+      - [laser-cutter, machine, Laser cutter, {watts: "40"}]
+    say: "correction: the laser cutter is actually 60 watts, not 40"
+    expect: {items: [{is: [laser], says: "60", not_says: "\\b40\\b"}], new: [0, 0]}
+  - id: fix-name
+    kind: updates
+    seed: *home
+    say: "actually, call yourself Fern from now on"
+    expect: {items: [{is: [juniper, fern], says: "(?i)fern"}], new: [0, 0]}
+  - id: fix-sold
+    kind: updates
+    seed: *shop
+    say: "I sold the 3D printer."
+    expect: {items: [{is: [printer], gone_or_says: "(?i)sold|gone|former"}], new: [0, 1]}
+  - id: fix-move
+    kind: updates
+    seed:
+      - [workshop, place, Workshop, {}]
+      - [garage, place, Garage, {}]
+      - [drill-press, machine, Drill press, {partOf: [workshop]}]
+    say: "I moved the drill press to the garage."
+    expect: {items: [{is: [drill], links: [{rel: "partOf|locatedIn|in", to: [garage]}], no_links: [{rel: "partOf|locatedIn|in", to: [workshop]}]}], new: [0, 0]}
+  - id: fix-status
+    kind: updates
+    seed: *shop
+    say: "the laser cutter is out of order right now"
+    expect: {items: [{is: [laser], says: "(?i)out of order|broken|down"}], new: [0, 0]}
+  - id: fix-wrong
+    kind: updates
+    seed: *garden
+    say: "no, Priya is not a beekeeper, she's a florist"
+    expect: {items: [{is: [priya], says: "(?i)florist"}], new: [0, 1]}
+
+  # links: the right way round
+  - id: link-needs
+    kind: links
+    seed: *shop
+    say: "The laser cutter needs a fume extractor."
+    expect: {items: [{is: [extractor], new: true}, {is: [laser], links: [{rel: "needs|requires", to: [extractor]}]}], new: [1, 1]}
+  - id: link-part
+    kind: links
+    seed: *shop
+    say: "The laser cutter has a rotary attachment as one of its parts."
+    expect: {items: [{is: [rotary], new: true, links: [{rel: partOf, to: [laser]}]}], new: [1, 1]}
+  - id: link-owns
+    kind: links
+    seed: *garden
+    say: "Priya looks after the North hive."
+    expect: {items: [{is: [priya, hive], linked: true}], new: [0, 0], relation_between: [[priya], [north, hive-one]]}
+  - id: link-uses
+    kind: links
+    seed: *shop
+    say: "The 3D printer needs PLA filament."
+    expect: {items: [{is: [pla, filament], new: true}, {is: [printer], links: [{rel: "needs|requires|uses", to: [pla, filament]}]}], new: [1, 1]}
+  - id: link-chain
+    kind: links
+    say: "My greenhouse is in the allotment, and the greenhouse has a heater."
+    expect: {items: [{is: [greenhouse], links: [{rel: partOf, to: [allotment]}]}, {is: [heater], links: [{rel: partOf, to: [greenhouse]}]}], new: [3, 3]}

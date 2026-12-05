@@ -168,7 +168,7 @@ class Chat:
                     self.store.mkdir(exist_ok=True)
                     (self.store / "session").write_text(event["session_id"])
                 seconds = (event.get("duration_ms") or 0) / 1000
-                paid = "" if local.config(self.folder.resolve().parent) else f" · ${event.get('total_cost_usd') or 0:.3f}"
+                paid = "" if (local.config(self.folder.resolve().parent) or {}).get("gateway") else f" · ${event.get('total_cost_usd') or 0:.3f}"
                 self.add("cost", f"{seconds:.0f} s{paid}")
         process.wait()
         errors = process.stderr.read()

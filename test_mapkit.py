@@ -1,4 +1,4 @@
-import asyncio, contextlib, http.server, io, unittest.mock, json, os, re, shutil, time, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
+import asyncio, contextlib, http.server, io, unittest.mock, json, os, re, shutil, sys, time, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 import yaml
@@ -541,6 +541,35 @@ class LocalInstanceTest(unittest.TestCase):
         local.gateway(self.root, run=lambda args, **k: ran.append(args) or subprocess.CompletedProcess(args, 0, "", ""))
         self.assertIn("APP_HOST=127.0.0.1", ran[0])
         self.assertEqual(ran[0][ran[0].index("--pull") + 1], "never")
+
+
+class BenchTest(unittest.TestCase):
+    def setUp(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "bench"))
+        import run
+        self.run_ = run
+
+    def test_every_case_seeds_cleanly_and_a_blank_result_is_scored(self):
+        ids = [c["id"] for c in self.run_.cases()]
+        self.assertEqual(len(ids), len(set(ids)))
+        for case in self.run_.cases():
+            with tempfile.TemporaryDirectory() as root:
+                folder = self.run_.prepare(root, case, {"name": "claude-test"})
+                seen = self.run_.snapshot(folder)
+                wrong = self.run_.grade(case, seen, seen, "Which one?")
+                if case["kind"] == "ambiguity" and case["expect"].get("asks"):
+                    self.assertEqual(wrong, [], case["id"])
+                if case["expect"].get("new", [0])[0] > 0:
+                    self.assertTrue(wrong, case["id"])
+
+    def test_grading_catches_duplicates_and_direction(self):
+        item = lambda i, rel=None: {"id": i, "title": i, "type": "machine", "rel": rel or {}, "fields": {}}
+        case = next(c for c in self.run_.cases() if c["id"] == "link-needs")
+        before = {"laser-cutter": item("laser-cutter")}
+        good = {"laser-cutter": item("laser-cutter", {"needs": ["fume-extractor"]}), "fume-extractor": item("fume-extractor")}
+        backwards = {"laser-cutter": item("laser-cutter"), "fume-extractor": item("fume-extractor", {"needs": ["laser-cutter"]})}
+        self.assertEqual(self.run_.grade(case, before, good, "ok"), [])
+        self.assertTrue(self.run_.grade(case, before, backwards, "ok"))
 
 
 class AgentTest(unittest.TestCase):
