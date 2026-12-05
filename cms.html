@@ -94,16 +94,16 @@ const SECTIONS = {
     const chips = [...new Set(D.items.map(i => i.type))].sort().map(t => el('button', {className: 'small' + (hidden.has(t) ? ' off' : ''), onclick: () => { hidden.has(t) ? hidden.delete(t) : hidden.add(t); keep(); draw(); }}, dot(t), `${t} ${ofType(t).length}`));
     return [el('div', {className: 'row chips'}, el('span', {className: 'dim small', textContent: 'Show:'}), chips), frame];
   }},
-  slots: {label: 'Slots', count: () => ofType('slot').length, show() {
+  slots: {label: 'Slots', optional: true, count: () => ofType('slot').length, show() {
     return [dim('A slot is filled by one of several alternatives, each judged against what the slot requires.'), ...matching(ofType('slot')).map(s => card(null, el('h3', {}, itemLink(s.id)),
       Object.entries(s.requires || {}).map(([k, v]) => dim('requires ' + need(k, v))),
       (D.slots[s.id] || []).map(o => el('div', {}, itemLink(o.id), ' · ', verdictText(o))), !(D.slots[s.id] || []).length && dim('Nothing offered yet.')))];
   }},
-  parameters: {label: 'Parameters', count: () => ofType('parameter').length, show() {
+  parameters: {label: 'Parameters', optional: true, count: () => ofType('parameter').length, show() {
     return [dim('A parameter is a knob, tuned within choices or a range. Setting one records your choice in this map; it does not reconfigure anything outside it.'),
       table(['Parameter', 'Of', 'Setting', 'Allowed', 'State'], matching(ofType('parameter')).map(i => ['/item/' + encodeURIComponent(i.id), i.title, joined((i.rel.paramOf || []).map(itemLink)), knobControl(i), range(i.values), el('span', {className: i.knob.verdict}, i.knob.failures.join('; ') || (i.knob.set ? 'set' : i.knob.now != null ? 'default' : 'not set'))]))];
   }},
-  connections: {label: 'Connections', count: () => ofType('connection').length, show() {
+  connections: {label: 'Connections', optional: true, count: () => ofType('connection').length, show() {
     return [dim('A connection joins two ports; each port’s requirements are checked against the other.'), table(['Connection', 'Joins', 'State'], matching(ofType('connection')).map(c => ['/item/' + encodeURIComponent(c.id), c.title, joined((c.rel.joins || []).map(itemLink)), (c.judged || [''])[0]]))];
   }},
   types: {label: 'Types', count: () => Object.keys(D.types).length, show() {
@@ -149,6 +149,7 @@ function itemPage(i) {
     i.type === 'connection' && card('Fit', (i.judged || []).map(t => el('div', {textContent: t}))),
     card('Links', links.map(([a, r, b]) => el('div', {}, itemLink(a), ` ${r} `, itemLink(b))), !links.length && dim('none')),
     card('Affected if this changes', affected),
+    (i.was || []).length > 0 && card('Before', table(['What', 'Was', 'Until'], i.was.slice().reverse().map(w => [null, w.property, w.value, w.until]))),
     card('Sources', i.evidence.map(quoteBlock), !i.evidence.length && el('div', {className: 'fails', textContent: 'Nothing cited.'}))];
 }
 
@@ -172,7 +173,7 @@ async function draw() {
   if (D.model && $('model').options.length !== 1) $('model').replaceChildren(el('option', {textContent: D.model}));
   $('mode').replaceChildren(...[['review', 'Review all'], ['add', 'Auto-add'], ['auto', 'Auto']].map(([k, label]) => el('button', {textContent: label, className: k === D.mode ? 'on' : '', onclick: () => act({do: 'mode', to: k})})));
   const on = section === 'item' ? 'items' : section === 'source' ? 'sources' : section;
-  $('nav').replaceChildren(...Object.entries(SECTIONS).flatMap(([k, s]) => [k === 'review' && el('hr'), el('button', {className: k === on ? 'on' : '', onclick: () => location.hash = '/' + k}, el('span', {textContent: s.label}), el('span', {className: 'dim', textContent: s.count()}))].filter(Boolean)));
+  $('nav').replaceChildren(...Object.entries(SECTIONS).filter(([k, s]) => !s.optional || s.count() || k === on).flatMap(([k, s]) => [k === 'review' && el('hr'), el('button', {className: k === on ? 'on' : '', onclick: () => location.hash = '/' + k}, el('span', {textContent: s.label}), el('span', {className: 'dim', textContent: s.count()}))].filter(Boolean)));
   let title, body, extra = null;
   if (section === 'item' && I[arg]) { selected = arg; title = I[arg].title; body = itemPage(I[arg]); extra = link('Show in graph', '/graph'); }
   else if (section === 'source') { const m = arg.match(/^(.*?)(?::(\d+))?$/); title = m[1]; body = await sourcePage(m[1], m[2]); }

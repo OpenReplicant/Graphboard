@@ -41,7 +41,7 @@ def load(folder):
     for i in data["items"]:
         fields = {k: typed((raw.get(i["id"]) or {}).get(k, v)) for k, v in i["fields"].items()}
         nodes.append({"id": i["id"], "type": i["type"], "term": i["term"], "title": i["title"], "fields": fields,
-                      "evidence": i["evidence"]})
+                      "evidence": i["evidence"], **({"was": i["was"]} if i["was"] else {})})
         edges += [{"source": i["id"], "relation": r, "target": t} for r, ts in i["rel"].items() for t in ts if t in known]
     return data, nodes, edges
 
@@ -131,6 +131,7 @@ def context(folder, name, hops=1, limit=60):
     chosen = sorted(near, key=lambda n: (near[n], n))[:limit]
     me = g.nodes[name]
     out = [line(me)] + [f"  {k}: {v}" for k, v in me["fields"].items()]
+    out += [f"  was ({w['property']}, until {w['until']}): {w['value']}" for w in me.get("was") or []]
     out += [f"  source ({e['trust']}, {e['status']}): {e['source']} {e['quote']}" for e in me["evidence"]]
     links = [e for _, _, e in g.edges(data=True) if e["source"] in chosen and e["target"] in chosen]
     if links:

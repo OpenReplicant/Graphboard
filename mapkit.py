@@ -55,6 +55,7 @@ from pathlib import Path
 import yaml
 
 import compat
+import history
 
 HERE = Path(__file__).resolve().parent
 CLIENTS = Path.home() / "Clients"
@@ -97,7 +98,7 @@ def verify(folder, source, quote):
 
 PALETTE = ["#4f5bd5", "#0ea5a4", "#ef6c3b", "#8b5cf6", "#22a55b", "#f59e0b", "#3b82f6", "#a16207", "#db2777", "#64748b"]
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,59}$")
-RESERVED = {"title", "description", "evidence", "type", "types", "relations", "requires", "proof", "derive"}
+RESERVED = {"title", "description", "evidence", "type", "types", "relations", "requires", "proof", "derive", "was"}
 
 
 def type_spec(name, spec):
@@ -147,6 +148,21 @@ def load_pack(name):
     return {"name": folder.name, "folder": folder, "card": spec, **{k: {**base[k], **own[k]} for k in own},
             "gaps": getattr(code, "gaps", lambda items: []), "numbers": getattr(code, "numbers", lambda items: []),
             "module": code}
+
+
+PLAIN = ("partOf", "needs")   # of core.yaml's relations, the ones ordinary things use; its other words are machinery
+
+
+def everyday(data):
+    """The types (name -> what it means) and link names fit for remembering ordinary things, in a built map: all it
+    has, less the machinery of core.yaml that nothing in it uses yet. Returns (types, links, machinery types)."""
+    core = yaml.safe_load(CORE.read_text())
+    used = {i["type"] for i in data["items"]}
+    linked = {r for i in data["items"] for r in i["rel"]}
+    machinery = set(core["types"]) - used
+    types = {n: str(s.get("note") or "") for n, s in data["style"]["types"].items() if n not in machinery}
+    links = [r for r in data["style"]["relations"] if r not in core["relations"] or r in PLAIN or r in linked]
+    return types, links, machinery
 
 
 PLAIN = ("partOf", "needs")   # of core.yaml's relations, the ones ordinary things use; its other words are machinery
@@ -253,6 +269,9 @@ def build(folder, doc=None):
         item["values"] = {k: v for k, v in fields.items() if k in item["fields"]}
         item["written"] = list(item["values"])
         item["requires"], item["derive"], item["proof"] = fields.get("requires") or {}, fields.get("derive") or {}, {}
+        item["was"], broken = history.read(fields.get("was"))
+        if broken:
+            problems.append(f"{slug}: {broken}")
         wrong = compat.problems(item["requires"], item["derive"])
         problems.extend(f"{slug}: {p}" for p in wrong)
         if wrong:
@@ -345,7 +364,8 @@ def apply_changes(doc, changes):
     """Apply CHANGES to a map.yaml's contents (DOC, changed in place). Returns what was done, as lines.
 
     - {set: name, type: t, <field>: value, ...}  create the item, or change only the fields given; null removes one.
-      evidence: [...] replaces the item's quotes; add_evidence: [...] adds to them.
+      evidence: [...] replaces the item's quotes; add_evidence: [...] adds to them. A value or link that stops being
+      so is kept on the item under was:, with the day it stopped (as_of: that day, if it was not today).
     - {drop: name}                                 remove the item.
     - {ask: text, about: name}                     add a question for the client.
     - {answered: text}                             remove the question with that text (or starting with it).
@@ -366,6 +386,9 @@ def apply_changes(doc, changes):
         if "set" in change:
             name, type_ = str(change.pop("set")), change.pop("type", None)
             add = many(change.pop("add_evidence", None))
+            as_of = change.pop("as_of", None)
+            if "was" in change:
+                raise ValueError("was: is written by the map as values are replaced; do not send it")
             if name in where and type_ and type_ != where[name]:
                 raise ValueError(f"{name} is a {where[name]}; drop it first to make it a {type_}")
             if name not in where:
@@ -378,6 +401,7 @@ def apply_changes(doc, changes):
             else:
                 done.append(f"changed {name}")
             fields = items[where[name]][name]
+            history.note(fields, change, add or many(change.get("evidence")), as_of)
             for k, v in change.items():
                 if k == "proof" and isinstance(v, dict) and isinstance(fields.get(k), dict):
                     v = {**fields[k], **v}
@@ -431,6 +455,13 @@ def apply_changes(doc, changes):
     return done
 
 
+class Written(yaml.SafeDumper):
+    """For files people read: a repeated list is written out again, not as &id001 and *id001."""
+
+    def ignore_aliases(self, data):
+        return True
+
+
 def edit_map(folder, changes, dry_run=False):
     """Apply CHANGES to FOLDER/map.yaml if they add no problem. Returns (done, new problems, the checked map)."""
     folder = Path(folder)
@@ -443,7 +474,7 @@ def edit_map(folder, changes, dry_run=False):
     new = [p for p in after["problems"] if p not in before["problems"]]
     if not new and not dry_run:
         temp = path.with_suffix(".yaml.tmp")
-        temp.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=120))
+        temp.write_text(yaml.dump(doc, Dumper=Written, sort_keys=False, allow_unicode=True, width=120))
         temp.replace(path)
         import graph
         graph.export(folder)

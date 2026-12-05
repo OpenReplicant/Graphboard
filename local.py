@@ -46,6 +46,8 @@ def config(root):
         return None
     except (OSError, yaml.YAMLError, AttributeError) as error:
         raise ValueError(f"{Path(root) / CONFIG}: {error}")
+    if found is None:               # a mapkit.yaml that only turns a module on
+        return None
     gate = found.get("gateway") if isinstance(found, dict) else None
     if not isinstance(found, dict) or not found.get("name") or (gate and not str(gate).startswith(("http://", "https://"))) \
             or (not gate and not str(found["name"]).startswith("claude-")):
@@ -87,7 +89,9 @@ def memory(folder, entries=()):
     for item in data["items"][:60]:
         links = "; ".join(f"{rel} {', '.join(to)}" for rel, to in item["rel"].items())
         facts = "; ".join(f"{k}: {str(v)[:60]}" for k, v in list((item.get("fields") or {}).items())[:6])
-        out.append(f"- {item['id']} ({item['type']}) {item['title']}" + (f" {{{facts}}}" if facts else "") + (f" [{links}]" if links else ""))
+        past = "; ".join(f"{w['property']} was {w['value'][:40]} until {w['until']}" for w in (item.get("was") or [])[-2:])
+        out.append(f"- {item['id']} ({item['type']}) {item['title']}" + (f" {{{facts}}}" if facts else "")
+                   + (f" [{links}]" if links else "") + (f" (before: {past})" if past else ""))
     if len(data["items"]) > 60:
         out.append("- ... more: use `search`")
     waiting = approval.queue(folder)

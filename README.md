@@ -77,6 +77,17 @@ Claude Code runs with its own config folder and a placeholder key, so your login
 support Claude Code with other models. With a 3.7B model on a GTX 1070, replies took 6 to 50 s; on CPU, minutes.
 Each message carries the map and latest turns, the model keeps things with `remember`, and loops are cut off.
 
+## What changes, and what is already there
+
+When a value or link is replaced, the old one stays on the item under `was:` with the day it stopped; the current value
+stays plain (`history.py`).
+
+To have a decision model on this computer check each new item against the map, put in the instance's `mapkit.yaml`:
+
+    same: {decider: http://127.0.0.1:8092}
+
+It never merges: it points the model to the existing item, or leaves the new one for you in Review (`same.py`).
+
 ## Business maps
 
 **Prospecting:** add a prospect with their website, open the chat, and ask it to research them

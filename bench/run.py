@@ -62,7 +62,8 @@ def snapshot(folder):
 
 def state(items):
     """The map in the neutral scorer's form."""
-    ents = {k: {"name": f"{k} {i['title']}", "text": says(i), "now": says(i)} for k, i in items.items()}
+    past = lambda i: " ".join(f"{w['property']} {w['value']}" for w in i.get("was") or [])
+    ents = {k: {"name": f"{k} {i['title']}", "text": f"{says(i)} {past(i)}", "now": says(i)} for k, i in items.items()}
     return {"entities": ents, "facts": [{"a": k, "b": t, "text": rel, "current": True} for k, i in items.items()
                                         for rel, to in i["rel"].items() for t in to if t in items]}
 

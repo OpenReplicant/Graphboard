@@ -520,6 +520,83 @@ class LocalInstanceTest(unittest.TestCase):
             talk.watch(Running(), "same call")
         self.assertEqual(len(stopped), 1)
 
+    def test_history_stays_on_the_item_and_adds_nothing(self):
+        import graph
+        line = ["recalled | model | a test"]
+        mapkit.edit_map(self.folder, [{"define_type": "tool"}, {"set": "shop", "type": "tool", "evidence": line},
+                                      {"set": "shed", "type": "tool", "evidence": line},
+                                      {"set": "saw", "type": "tool", "partOf": "shop", "colour": "red", "status": "ok", "evidence": line}])
+        def change(**k):
+            self.assertEqual(mapkit.edit_map(self.folder, [{"set": "saw", **k}])[1], [])
+            return {i["id"]: i for i in mapkit.build(self.folder)["items"]}
+        change(status="broken")
+        items = change(status="ok")                              # the same fact in two separate periods stays two
+        self.assertEqual(len(items), 3)                          # history never adds items
+        saw = items["saw"]
+        self.assertEqual([w["value"] for w in saw["was"]], ["ok", "broken"])
+        self.assertEqual(saw["fields"]["status"], "ok")          # the current value stays plain
+        self.assertEqual((saw["fields"]["colour"], saw["rel"]["partOf"]), ("red", ["shop"]))   # nothing else retired
+        self.assertNotIn("was", saw["fields"])
+        saw = change(partOf="shed", as_of="2026-01-02")["saw"]
+        self.assertEqual((saw["was"][-1]["property"], saw["was"][-1]["value"], saw["was"][-1]["until"]), ("partOf", "shop", "2026-01-02"))
+        before = (self.folder / "map.yaml").read_text()
+        _, problems, _ = mapkit.edit_map(self.folder, [{"set": "saw", "status": "gone"}, {"set": "x", "type": "tool", "partOf": "nowhere"}])
+        self.assertTrue(problems)                                # many changes at once pass the same checks
+        self.assertEqual((self.folder / "map.yaml").read_text(), before)
+        with self.assertRaises(ValueError):
+            mapkit.edit_map(self.folder, [{"set": "saw", "was": []}])
+        self.assertIn("was (status", graph.context(self.folder, "saw"))
+        change(status="x", colour="blue", add_evidence=line)
+        self.assertNotIn("&id", (self.folder / "map.yaml").read_text())      # a file people can read
+
+    def test_links_add_up_and_instead_ends_one(self):
+        import approval
+        line = ["recalled | model | a test"]
+        mapkit.edit_map(self.folder, [{"define_type": "thing"}, {"define_relation": "ownedBy"},
+                                      *[{"set": n, "type": "thing", "evidence": line} for n in ("a", "b", "bike", "priya", "marta")]])
+        say = lambda **k: approval.remember(self.folder, "bike", "thing", line[0], **k)
+        with unittest.mock.patch.object(approval, "mode", lambda folder: "auto"):
+            say(needs="a"); say(needs="b"); say(link="ownedBy", to="priya")
+            say(link="ownedBy", to="marta", instead="priya")
+        bike = next(i for i in mapkit.build(self.folder)["items"] if i["id"] == "bike")
+        self.assertEqual((bike["rel"]["needs"], bike["rel"]["ownedBy"]), (["a", "b"], ["marta"]))
+        self.assertEqual([(w["property"], w["value"]) for w in bike["was"]], [("ownedBy", "priya")])
+        self.assertIn("no ownedBy link", approval.remember(self.folder, "bike", "thing", line[0], link="ownedBy", to="a", instead="b")[0])
+
+    def test_same_or_new_is_a_module_that_only_asks_when_turned_on(self):
+        import approval, same
+        line = 'recalled | model | the laser'
+        def say(name, p, **k):
+            asked = []
+            def answer(url, state):
+                asked.append(state["words"])
+                if p is None:
+                    raise OSError("nobody there")
+                return p, "stub"
+            with unittest.mock.patch.object(same, "ask", answer):
+                return " ".join(approval.remember(self.folder, name, "machine", line, **k)), asked
+        with unittest.mock.patch.object(approval, "mode", lambda folder: "auto"):
+            say("laser-cutter", 0.99)
+            out, asked = say("drill", 0.99)
+            self.assertEqual(asked, [])                                  # off: nothing is asked
+            config = self.folder.parent / "mapkit.yaml"
+            config.write_text(config.read_text() + "same: {decider: 'http://127.0.0.1:9'}\n")
+            self.assertIn("saved", say("lathe", 0.01)[0])                # surely new
+            out = say("the-laser", 0.97)[0]
+            self.assertIn("send name=", out.lower())                     # surely the same: add to that one
+            self.assertEqual(approval.queue(self.folder), [])
+            self.assertIn("may be the same", say("the-laser", 0.97)[0])   # insisted: the user decides
+            self.assertIn("may be the same", say("cutter", 0.5)[0])       # unsure: waits even under auto
+            self.assertEqual(len(approval.queue(self.folder)), 2)
+            self.assertTrue(all("may be the same" in e["why"] for e in approval.queue(self.folder)))
+            out = say("saw", None)[0]
+            self.assertIn("not checked", out)
+            self.assertIn("saved", out)
+            self.assertEqual(len(same.record(self.folder).read_text().splitlines()), 4)
+            config.write_text("same: {decider: 'http://decider.example.com'}\n")
+            with self.assertRaises(ValueError):
+                approval.remember(self.folder, "axe", "machine", line)
+
     def test_remember_keeps_types_and_links_clean(self):
         import approval
         import local

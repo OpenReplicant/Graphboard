@@ -21,6 +21,11 @@ link other than part_of or needs, send the item it starts from with link and to.
 
     remember(name="hive", type="beehive", link="lookedAfterBy", to="priya", evidence=<line>)
 
+When something has changed (moved, sold, fixed), send the item with its new value; the map keeps the old one by itself.
+For a link that no longer holds, add instead: "Priya sold the bike to Marta" is
+
+    remember(name="bike", type="vehicle", link="ownedBy", to="marta", instead="priya", evidence=<line>)
+
 Rules:
 - Do not remember the same thing twice, or anything already in your memory.
 - If a reply says changes are waiting, they are done: tell the user to approve them in Review. You cannot approve.

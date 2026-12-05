@@ -56,7 +56,7 @@ def data(folder):
     recent = [{"at": r["at"], "action": r["action"],
                "what": approval.describe(r["change"]) if "change" in r else "; ".join(r.get("done", []))}
               for r in (json.loads(l) for l in reversed(lines))]
-    waiting = [{"id": w["id"], "why": approval.WHY[w["kind"]], "what": approval.describe(w["change"]),
+    waiting = [{"id": w["id"], "why": w.get("why") or approval.WHY[w["kind"]], "what": approval.describe(w["change"]),
                 "evidence": mapkit.many(w["change"].get("evidence")) + mapkit.many(w["change"].get("add_evidence"))}
                for w in approval.queue(folder)]
     return {**built, "name": str(info.get("name") or folder.name), "pack_name": pack["name"], "slots": slots,

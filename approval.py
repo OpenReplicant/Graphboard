@@ -17,6 +17,7 @@ from pathlib import Path
 import yaml
 
 import mapkit
+import same
 
 MODES = ("review", "add", "auto")
 WHY = {"add": "a sourced addition", "inferred": "rests on inference, recall or an unchecked source",
@@ -147,7 +148,18 @@ def near(word, known):
     return (same or difflib.get_close_matches(word, list(known), n=1, cutoff=0.85) or [None])[0]
 
 
-def remember(folder, name, type_, evidence, title="", part_of="", needs="", prop="", value="", link="", to=""):
+def described(name, fields, data):
+    """An item, saved or waiting, as the same-or-new module reads it."""
+    built = next((i for i in data["items"] if i["id"] == name), None)
+    if built:
+        known = [f"{k}: {v}" for k, v in built["fields"].items()] + [f"{r} {' '.join(t)}" for r, t in built["rel"].items()]
+        return {"name": name, "type": built["type"], "title": built["title"] if built["title"] != name else name.replace("-", " "),
+                "known": "; ".join(known)[:300]}
+    return {"name": name, "type": str(fields.get("type") or ""), "title": str(fields.get("title") or name.replace("-", " ")),
+            "known": ""}
+
+
+def remember(folder, name, type_, evidence, title="", part_of="", needs="", prop="", value="", link="", to="", instead=""):
     """One thing worth keeping, said flatly: for models that get a list of changes wrong. Returns lines."""
     name, type_ = mapkit.slugify(str(name)), mapkit.slugify(str(type_))
     if not name or not type_:
@@ -167,7 +179,8 @@ def remember(folder, name, type_, evidence, title="", part_of="", needs="", prop
     item = {"set": name, "type": type_, **({"title": title} if title else {})}
     item["add_evidence" if name in items else "evidence"] = [evidence]
     link, new_link = str(link).strip(), []
-    if bool(link) != bool(to):
+    instead = mapkit.slugify(str(instead)) if instead else ""
+    if (to and not link) or (link and not (to or instead)):
         return ["nothing written: a link needs both its name (link) and the item it goes to (to)"]
     if link:
         found = link if link in links else near(link, links)
@@ -176,19 +189,47 @@ def remember(folder, name, type_, evidence, title="", part_of="", needs="", prop
         if not found:
             link = link if mapkit.NAME.match(link) else mapkit.slugify(link)      # keeps ownedBy as written
             new_link = [{"define_relation": link, "note": f"added from conversation: {title or name}"}]
+    held = dict(items.get(name) or {})          # the item as it will be once what waits is approved
+    for c in waiting:
+        if str(c.get("set")) == name:
+            held.update(c)
     for rel, target in (("partOf", part_of), ("needs", needs), (link, to)):
         target = mapkit.slugify(str(target)) if target else ""
         if target and target not in items:
             return [f"nothing written: there is no item {target} yet; remember it first"]
-        if target:
-            item[rel] = target
+        drop = instead if rel and rel == (link or ("partOf" if part_of else "needs" if needs else "")) else ""
+        if not rel or not (target or drop):
+            continue
+        before = mapkit.many(held.get(rel))
+        if drop and drop not in before:
+            return [f"nothing written: {name} has no {rel} link to {drop}"]
+        if rel == "partOf":                     # a thing is part of one thing: a new whole replaces the old
+            item[rel] = target or None
+            continue
+        after = [t for t in before if t != drop] + ([target] if target and target not in before else [])
+        item[rel] = None if not after else after[0] if len(after) == 1 else after
     if prop and value != "":
         item[str(prop)] = value
+    note, hold = [], None
+    if name not in items:                       # about to make a new item: is it one we already have?
+        match = mapkit.EVIDENCE.match(str(evidence))
+        found = same.check(folder, {"name": name, "type": type_, "title": title or name.replace("-", " ")},
+                           [described(n, f, data) for n, f in items.items() if n not in (part_of, needs, to)],
+                           match[3].strip('"') if match else str(evidence))
+        if found and found["verdict"] == "same" and not found["again"]:
+            return [f"nothing written: {name} looks like {found['item']}, which the map has ({found['p']:.2f}). Send "
+                    f"name={found['item']} to add to it. If it is really another thing, send this again unchanged and "
+                    "the user will decide"]
+        if found and found["verdict"] in ("same", "ask"):
+            hold = f"may be the same as {found['item']} ({found['p']:.2f})"
+        if found and found["verdict"] == "unchecked":
+            note = [f"not checked against what the map has: {found['why']}"]
     define = [] if type_ in known else [{"define_type": type_, "note": f"added from conversation: {title or name}"}]
-    return submit(folder, [*define, *new_link, item])
+    changes = [*define, *new_link, item]
+    return note + submit(folder, changes, setting="review" if hold else None, why=hold)
 
 
-def submit(folder, changes, dry_run=False, to_catalog=False, setting=None):
+def submit(folder, changes, dry_run=False, to_catalog=False, setting=None, why=None):
     """What an agent's edit does: check everything, save what the setting allows, queue the rest. Returns lines."""
     changes = complete(folder, changes) if isinstance(changes, list) else changes
     pending = [e["change"] for e in queue(folder)]
@@ -240,9 +281,10 @@ def submit(folder, changes, dry_run=False, to_catalog=False, setting=None):
         n = max((e["id"] for e in entries), default=0)
         for c, k in later:
             n += 1
-            entries.append({"id": n, "kind": k, "change": c})
+            note = {"why": why} if why and "set" in c else {}
+            entries.append({"id": n, "kind": k, "change": c, **note})
             log(folder, "queued", id=n, kind=k, change=c)
-            out.append(f"waiting for the user ({n}, {WHY[k]}): {describe(c)}")
+            out.append(f"waiting for the user ({n}, {note.get('why') or WHY[k]}): {describe(c)}")
         keep_queue(folder, entries)
         out.append("These are now waiting; do not send them again. Tell the user to approve them in Review.")
     return already + out or ["nothing to change"]

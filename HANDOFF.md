@@ -3,7 +3,28 @@
 **Read `docs/theory.md`**: the owner frames this as the "theory of everything" with business as a modular domain.
 Committed through `59bcae6` on `general-graph-map`.
 
-## Latest, 2026-12-05 afternoon
+## Latest, 2026-12-05 later (uncommitted)
+
+Owner: "keep making improvements or fulfilling the features... i think what we're doing with mapkit will take the place
+of the kernel repo", and "we are on the right path... keep it modular and don't stack too much in the core".
+
+- Committed `ee0d174`: type cleanup.
+- **History** is `history.py`: a replaced value or link goes to the item's `was:` with the day (`as_of` for another
+  day) and the evidence sent with the change. Never new items; shown on the item page and in the model's memory.
+  `remember(..., instead=X)` ends one link; other links add up; `part_of` and property values replace. Dropping an item
+  or a whole `was:` is still possible by editing the file.
+- **Same or new** is `same.py`, off unless `ROOT/mapkit.yaml` has `same: {decider: http://127.0.0.1:8092}` (this
+  computer only). Asked when `remember` would make a new item; never merges: above 0.845 the model is told to add to
+  the existing item (sending it again queues it for the user), 0.05 to 0.845 queues it, below saves as usual. Log:
+  `.mapkit/same.jsonl`. Tried live on five made-up mentions: 0.2 to 0.6 s; "Priyanka, my new neighbour" vs Priya
+  scored 0.50 and was queued though it is surely new. Only `remember` uses it, not `edit`.
+- **Next for same-or-new:** turn approve/reject into labels in that log, set lines per wording and model from them
+  (copy the harness's `fit.py` method), and run the memory cases with it on.
+- Sidebar hides Slots, Parameters and Connections when a map has none. Map files no longer get `&id001` shorthand.
+- Still in the core and a candidate to move out into a pack: slots, parameters, connections (`compat.py`, `core.yaml`).
+- 58 tests. Neither type cleanup, history nor same-or-new has been measured on the memory cases.
+
+## Earlier, 2026-12-05 afternoon
 
 Owner: no need to measure an LLM against the decision model; decision models do best at what they can handle, so long
 as we calibrate. So the next work on same-or-new is calibration and wiring it in.
@@ -44,7 +65,7 @@ stop comparing and build.
 
 1. Evidence supports things; it never becomes a thing or a node.
 2. The current value stays plain (`status: working`), not competing statements resolved on read.
-3. History sits to the side: a replaced value moves under `was:` on the same item (proposed, not built).
+3. History sits to the side: a replaced value moves under `was:` on the same item (`history.py`).
 4. Doubt goes to the review queue, not into the map as rival claims.
 5. Anything imported from Graphiti, Cognee or elsewhere is converted into this shape.
 6. Something becomes an item only if someone would want to point at it.
@@ -65,7 +86,8 @@ agent, database and services before the memory works, machinery stored as conten
 
 Type cleanup (hide internal types, list valid types and links, propose unknown ones) → history → same-or-new as the
 first swappable module → recall (words, embeddings, neighbours) → merge, rename, retype → store interface, files
-first. Harness coupling after recall; MAPE-K after that; Cognee when there are document tests.
+first. Harness coupling after recall; MAPE-K after that; Cognee when there are document tests. Done: type cleanup,
+history, same-or-new (first form). Each feature is its own file that the core calls; keep the core small.
 
 ## 2026-12-05
 
