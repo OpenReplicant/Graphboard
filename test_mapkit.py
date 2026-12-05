@@ -491,6 +491,47 @@ class LocalInstanceTest(unittest.TestCase):
         self.assertIn("evidence is written", " ".join(refused))
         self.assertFalse(mapkit.web_allowed(self.folder))
 
+    def test_items_may_wait_on_a_waiting_type_and_nothing_queues_twice(self):
+        import approval
+        note = mapkit.save_note(self.folder, "My workshop has a laser.", "the user").relative_to(self.folder).as_posix()
+        define = {"define_type": "machine", "note": "does work"}
+        item = {"set": "laser", "type": "machine", "evidence": [f'stated | {note}:L3 | "has a laser"']}
+        approval.submit(self.folder, [dict(define)])
+        self.assertIn("waiting", " ".join(approval.submit(self.folder, [dict(item)])))
+        self.assertIn("already waiting", approval.submit(self.folder, [dict(define)])[0])
+        self.assertEqual(len(approval.queue(self.folder)), 2)
+        self.assertEqual(approval.decide(self.folder, "all", True), 2)
+        self.assertEqual([i["id"] for i in mapkit.build(self.folder)["items"]], ["laser"])
+
+    def test_memory_comes_with_each_message_and_circles_are_cut(self):
+        import chat, local
+        note = mapkit.save_note(self.folder, "hi", "the user").relative_to(self.folder).as_posix()
+        sent = local.prompt(self.folder, "hi", note, [{"who": "you", "text": "my name is Sam"}])
+        self.assertIn("them: my name is Sam", sent)
+        self.assertIn("Items in the map (0)", sent)
+        self.assertIn("mcp__mapkit__overview", local.chat_command(self.folder, "claude", sent, self.cfg))
+        talk = chat.Chat(self.folder)
+        stopped = []
+
+        class Running:
+            def poll(self): return None
+            def terminate(self): stopped.append(True)
+        for _ in range(3):
+            talk.watch(Running(), "same call")
+        self.assertEqual(len(stopped), 1)
+
+    def test_remember_is_one_flat_call_per_thing(self):
+        import approval
+        note = mapkit.save_note(self.folder, "My workshop has a laser.", "the user").relative_to(self.folder).as_posix()
+        line = f'stated | {note}:L3 | "My workshop has a laser."'
+        self.assertIn("waiting", " ".join(approval.remember(self.folder, "Workshop", "place", line)))
+        self.assertIn("waiting", " ".join(approval.remember(self.folder, "laser", "machine", line, part_of="workshop")))
+        self.assertIn("remember it first", approval.remember(self.folder, "x", "machine", line, part_of="nowhere")[0])
+        approval.decide(self.folder, "all", True)
+        self.assertIn("saved", approval.remember(self.folder, "laser", "machine", line, prop="watts", value="40")[0])
+        laser = next(i for i in mapkit.build(self.folder)["items"] if i["id"] == "laser")
+        self.assertEqual((laser["rel"]["partOf"], laser["fields"]["watts"]), (["workshop"], "40"))
+
     def test_the_check_wants_a_tool_call_and_the_gateway_stays_on_this_machine(self):
         import local, subprocess
         self.assertIn("can call tools", local.check(self.root, send=lambda: {"content": [{"type": "tool_use"}]}))

@@ -74,7 +74,8 @@ Needs Docker with the `maximhq/bifrost` image already present, and a local OpenA
     ./mapkit.py serve ~/mind
 
 Claude Code runs with its own config folder and a placeholder key, so your login is not sent. Anthropic does not
-support Claude Code with other models. Tried once: one message on a CPU took 177 s; its changes waited in Review.
+support Claude Code with other models. With a 3.7B model on a GTX 1070, replies took 6 to 50 s; on CPU, minutes.
+Each message carries the map and latest turns, the model keeps things with `remember`, and loops are cut off.
 
 ## Business maps
 

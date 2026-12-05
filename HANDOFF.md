@@ -1,46 +1,49 @@
 # Handoff, 2026-12-04
 
-**Read `docs/theory.md`**: the owner now frames this as the "theory of everything" with business as a modular domain
-(slots, catalogs, typed connections, ontologies; graph as representation with encoders, processors, decoders; growth
-from conversation, sources and embodied experience). Latest work, not committed: `compat.py` (`requires`, `proof`,
-`candidates`), `examples/gears`, the write-up. Earlier work is committed on `general-graph-map` through `0050806`
-(the "not committed" heading below is out of date). Then, also uncommitted: `expr.py` (derived values and rules),
-`port`/`connection` in `core.yaml`, `graph.rollup`, `modules.py` (pack tools). SCAD is noted as an option in
-`docs/theory.md`, not started. That is committed (`6c8d43c`). Since, not committed: `packs/experience` (episodes in,
-counted rules out, scored on held-back episodes; no model). Owner asked to keep improving **before any LLM-backed
-testing**. Example maps: `~/Clients/babyai-world`, `~/Clients/order-desk-world`. Then: the content screen (`cms.html`, `cms.py`)
-replaces the old general-map page; `parameter` in the core; the self map covers processes and Claude Code
-(`selfruntime.yaml`, `~/Clients/self`). Fixed: `.gitignore` had kept `skills/graph/SKILL.md` out of every commit.
-45 tests. All uncommitted.
+**Read `docs/theory.md`**: the owner frames this as the "theory of everything" with business as a modular domain.
+Committed through `59bcae6` on `general-graph-map`.
 
-## RESUME HERE (saved 2026-12-04, usage nearly out)
+## Owner's correction (2026-12-05): polish before the dual-process harness
 
-Branch `general-graph-map`. The work below is committed (the commit after `383ddfe`). 49 tests pass.
+The mapper works but is very rough; treat it as an agent memory system and polish it first. Hooks and in-between
+steps should pick up slack and correct errors so the LLM need not do everything by hand; a System 1 decision model
+may fit there, e.g. entity resolution. Steps 2 and 3 below wait.
 
-Owner's requests in progress:
-1. Graph details on node/link click: **done** (`page.html`, `cms.html`), checked in Chrome, including "only this and
-   its neighbours".
-2. Fresh blank instance on a local LLM through Bifrost: **works end to end, slowly.**
-   `local.py`, `skills/local/SKILL.md`; `mapkit.py instance ROOT --model lmstudio/k2-horizon-3.7b`, `gateway ROOT`,
-   `instance ROOT --check`, `serve ROOT`. One message ("My workshop has a laser cutter and a 3D printer") took 177 s
-   on **CPU** (decision model holds the GPU): the model defined types workshop and machine, proposed the items with
-   evidence, and they wait in Review as the setting requires. Not yet: approving them, a second message, the browser
-   chat. The first attempt, before ready-made evidence lines, wrote nothing in 8 min.
-   Next: try the LLM on GPU. Owner said the decider could be swapped out; it is llama-server on port 8092, restart:
-   `MODEL=~/user_data/models/pplx-decider-flash-v1.3-v4-noncausal-Q8_0.gguf "~/Projects/Dual-Process Harness/scripts/serve-decider.sh" -v`
-   (not stopped yet). Then create a lasting instance (none yet; only a scratch one), README section.
-3. New, not started (discussion): watch games/benchmarks run with internals live; optionally run on the
-   **dual-process harness** instead of an LLM-only harness: graph memory with embeddings for inference, a System 1
-   decision model (prompting, calibration) plus chosen or escalated System 2; "fast loop" is broader than decision
-   models (rules, lookups, learned predictors). Proposed first slice, no harness edits: a mapkit script that imports
-   `PairController`, wraps its provider (state, questions, answers, latency, verdict) and env, appends events to a
-   file in the map, and a Watch view tails it. System 2 handoffs and rules from the `experience` pack come next; the
-   map as memory feeding the encoder after that. Case against: the harness already writes full traces, so replay of
-   a finished run is the simpler rival. The harness repo has uncommitted changes of its own: don't write into it.
+## Next, set by the owner (2026-12-04, after `59bcae6`)
 
-Left running: dashboard on 8750; Docker `mapkit-gateway-mindtry` on 8080 (`docker stop` it); LM Studio server with
-k2-horizon-3.7b loaded (ttl 1 h); the owner's decider on 8092. Scratch mind:
-`/tmp/claude-1000/s/809248623414/scratchpad/mindtry`.
+In order: (1) make the local blank mind usable end to end; (2) incorporate the dual-process harness as an
+alternative harness, to close the continuity gap; (3) MAPE-K as a domain (a pack).
+MAPE-K needs: timestamped observations outside map.yaml; goals as `requires` on observations; effectors (how a
+parameter reads and applies its real value, waiting for approval, goals and limits out of the agent's reach); a
+runner that records whether an action helped. First loop: the local mind's reply time and refused edits; then the
+same runner on the order desk with no new loop code.
+
+## RESUME HERE (2026-12-04, evening)
+
+Uncommitted since `59bcae6` (commit only when asked); 52 tests.
+
+**Step 1, local blank mind: usable on the GPU.** Replies 6 to 50 s; a five-message scratch conversation saved a
+person, a workshop and two machines (changes approved by the test script between messages). What made it work:
+each message carries the memory (map, waiting changes, last turns) instead of resuming the session; a flat
+`remember` tool instead of `edit`; a guard that stops repeated or excess calls; items may wait on a waiting type and
+nothing queues twice. Seen weak: the 3.7B model picks odd types (`slot`, `need`) and got a `needs` direction
+backwards; asked for a fume extractor it made two items. Memory is the whole map up to 60 items: no retrieval yet.
+
+The owner's own mind is `~/mind` (their data: don't reset it). It holds a few odd items from before these fixes.
+To run: `~/.lmstudio/bin/lms server start; lms load k2-horizon-3.7b -c 16384 --gpu max`;
+`./mapkit.py gateway ~/mind`; `./mapkit.py serve ~/mind --port 8760`.
+The owner stopped their decision model to free the GPU (then the machine rebooted). Restart:
+`MODEL=~/user_data/models/pplx-decider-flash-v1.3-v4-noncausal-Q8_0.gguf "$HOME/Projects/Dual-Process Harness/scripts/serve-decider.sh" -v`
+It does not fit on the 8 GB card together with the language model.
+
+**Step 2, dual-process harness as the alternative harness (next).** Proposed shape: code assembles memory from the
+graph (done for the local chat); System 1 (decision model) answers closed questions per message: is anything worth
+keeping, which known item is this, which type, which link; confident answers become `remember` calls under the same
+approval setting; otherwise escalate to the System 2 model. Decider on GPU, System 2 on CPU or a cloud model.
+Label every approval and rejection for calibration. Watching runs: wrap `PairController`'s provider and env from
+mapkit, no harness edits (that repo has its own uncommitted changes).
+
+**Step 3, MAPE-K domain:** see above.
 
 ## Direction (supersedes "build business-first, don't generalise" below)
 

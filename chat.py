@@ -64,6 +64,8 @@ def summary(tool, args):
     """One line for a tool call: what it did, not how."""
     if tool.startswith("mcp__mapkit__"):
         name = tool.removeprefix("mcp__mapkit__")
+        if name == "remember":
+            return f"remembered {args.get('name', '')} ({args.get('type', '')})"
         if name in ("edit", "catalog_add"):
             where = "the catalog" if name == "catalog_add" else "the map"
             return f"checked changes to {where} (dry run)" if args.get("dry_run") else f"sent changes to {where}"
@@ -93,7 +95,7 @@ class Chat:
         self.store = self.folder / ".mapkit"
         self.lock = threading.Lock()
         self.process = None
-        self.entries = []
+        self.entries, self.seen, self.calls, self.limit = [], {}, 0, None
         log = self.store / "chat.jsonl"
         if log.is_file():
             self.entries = [json.loads(line) for line in log.read_text().splitlines() if line.strip()]
@@ -126,14 +128,15 @@ class Chat:
         cfg = local.config(self.folder.resolve().parent)
         if cfg:   # their words are kept as a note, so even a small model can quote them
             note = mapkit.save_note(self.folder, message, "the user, in the chat").relative_to(self.folder).as_posix()
-            args = local.chat_command(self.folder, claude, local.prompt(self.folder, message, note), cfg)
+            args = local.chat_command(self.folder, claude, local.prompt(self.folder, message, note, self.entries), cfg)
             env = local.environment(self.folder.resolve().parent, cfg)
         else:
             args, env = command(self.folder, claude, message, model)
         session = self.store / "session"
-        if session.is_file() and session.read_text().strip():
+        if not cfg and session.is_file() and session.read_text().strip():   # a local mind gets its memory in the message
             args += ["--resume", session.read_text().strip()]
         self.add("you", message)
+        self.seen, self.calls, self.limit = {}, 0, local.CALLS if cfg else None
         self.process = subprocess.Popen(args, cwd=self.folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                         stderr=subprocess.PIPE, text=True)
         threading.Thread(target=self.read, args=(self.process,), daemon=True).start()
@@ -149,8 +152,11 @@ class Chat:
                 for block in event.get("message", {}).get("content", []):
                     if block.get("type") == "text" and block["text"].strip():
                         self.add("claude", block["text"])
+                        self.watch(process, block["text"].strip())
                     elif block.get("type") == "tool_use":
                         self.add("tool", summary(block.get("name", ""), block.get("input") or {}))
+                        self.calls += 1
+                        self.watch(process, json.dumps([block.get("name"), block.get("input")], sort_keys=True))
             elif kind == "user":
                 for block in event.get("message", {}).get("content", []) or []:
                     if isinstance(block, dict) and block.get("is_error"):
@@ -168,8 +174,18 @@ class Chat:
         errors = process.stderr.read()
         process.stdout.close()
         process.stderr.close()
-        if process.returncode not in (0, None) and process.returncode != -15:
+        errors = "\n".join(e for e in errors.splitlines() if "unrecognized_model" not in e)
+        if process.returncode not in (0, None, -15, 143):
             self.add("error", (errors or f"claude stopped with code {process.returncode}").strip()[-500:])
+
+    def watch(self, process, what):
+        """Stop a model that is going round in circles: the same words or call a third time, or too many calls."""
+        self.seen[what] = self.seen.get(what, 0) + 1
+        why = "it was repeating itself" if self.seen[what] == 3 else \
+              f"it made more than {self.limit} tool calls" if self.limit and self.calls == self.limit + 1 else None
+        if why and process.poll() is None:
+            process.terminate()
+            self.add("error", f"Stopped: {why}.")
 
     def stop(self):
         if self.busy:

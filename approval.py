@@ -139,10 +139,50 @@ def complete(folder, changes):
     return out
 
 
+def remember(folder, name, type_, evidence, title="", part_of="", needs="", prop="", value=""):
+    """One thing worth keeping, said flatly: for models that get a list of changes wrong. Returns lines."""
+    name, type_ = mapkit.slugify(str(name)), mapkit.slugify(str(type_))
+    if not name or not type_:
+        return ["nothing written: give a name and a type"]
+    items = {str(n): f or {} for g in (document(folder).get("items") or {}).values() for n, f in (g or {}).items()}
+    waiting = [e["change"] for e in queue(folder)]
+    items.update({str(c["set"]): c for c in waiting if "set" in c and str(c["set"]) not in items})
+    known = set(mapkit.build(folder).get("style", {}).get("types", {})) | {c.get("define_type") for c in waiting}
+    item = {"set": name, "type": type_, **({"title": title} if title else {})}
+    item["add_evidence" if name in items else "evidence"] = [evidence]
+    for rel, to in (("partOf", part_of), ("needs", needs)):
+        to = mapkit.slugify(str(to)) if to else ""
+        if to and to not in items:
+            return [f"nothing written: there is no item {to} yet; remember it first"]
+        if to:
+            item[rel] = to
+    if prop and value != "":
+        item[str(prop)] = value
+    define = [] if type_ in known else [{"define_type": type_, "note": f"added from conversation: {title or name}"}]
+    return submit(folder, [*define, item])
+
+
 def submit(folder, changes, dry_run=False, to_catalog=False, setting=None):
     """What an agent's edit does: check everything, save what the setting allows, queue the rest. Returns lines."""
     changes = complete(folder, changes) if isinstance(changes, list) else changes
-    done, new, _ = mapkit.edit_map(folder, [dict(c) for c in changes], dry_run=True)
+    pending = [e["change"] for e in queue(folder)]
+    again = [c for c in changes if c in pending] if isinstance(changes, list) else []
+    changes = [c for c in changes if c not in pending] if again else changes
+    already = [f"already waiting for the user, do not send it again: {describe(c)}" for c in again]
+    if again and not changes:
+        return already
+    leans = False                 # on something that is itself waiting, such as a type not yet approved
+    try:
+        done, new, _ = mapkit.edit_map(folder, [dict(c) for c in changes], dry_run=True)
+    except ValueError as error:
+        done, new = [], [str(error)]
+    if new and pending:
+        try:
+            both, left, _ = mapkit.edit_map(folder, [dict(c) for c in [*pending, *changes]], dry_run=True)
+        except ValueError:
+            both, left = [], new
+        if not left:
+            done, new, leans = both[len(pending):], [], True
     if new:
         return ["nothing written; these changes would add problems:", *new]
     setting = setting or mode(folder)
@@ -150,6 +190,8 @@ def submit(folder, changes, dry_run=False, to_catalog=False, setting=None):
     kinds = ["catalog" if to_catalog else kind(folder, c, items) for c in changes]
     now = [c for c, k in zip(changes, kinds) if k in allowed(setting)]
     later = [(c, k) for c, k in zip(changes, kinds) if k not in allowed(setting)]
+    if leans:
+        now, later = [], list(zip(changes, kinds))
     if now and later:
         try:
             alone = mapkit.edit_map(folder, [dict(c) for c in now], dry_run=True)[1]
@@ -176,7 +218,8 @@ def submit(folder, changes, dry_run=False, to_catalog=False, setting=None):
             log(folder, "queued", id=n, kind=k, change=c)
             out.append(f"waiting for the user ({n}, {WHY[k]}): {describe(c)}")
         keep_queue(folder, entries)
-    return out or ["nothing to change"]
+        out.append("These are now waiting; do not send them again. Tell the user to approve them in Review.")
+    return already + out or ["nothing to change"]
 
 
 def describe(change):

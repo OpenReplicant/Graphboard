@@ -162,6 +162,16 @@ def server(folder):
 
     @mcp.tool()
     @told
+    def remember(name: str, type: str, evidence: str, title: str = "", part_of: str = "", needs: str = "",
+                 property: str = "", value: str = "") -> str:
+        """Keep ONE thing in the map: call once for each. name: short-with-dashes. type: one word such as person,
+        machine, place (made if new). evidence: copy one of the ready evidence lines whole. part_of / needs: the name
+        of an item already remembered. property and value: one detail about it. The user's setting decides whether it
+        saves now or waits for them."""
+        return "\n".join(approval.remember(folder, name, type, evidence, title, part_of, needs, property, value))
+
+    @mcp.tool()
+    @told
     def catalog_find(words: str = "", linked_to: str = "") -> str:
         """Search the shared catalog: ontologies, places to search, options for slots. linked_to: what fills a slot,
         or is listed in a catalog."""

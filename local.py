@@ -21,6 +21,7 @@ from pathlib import Path
 
 import yaml
 
+import approval
 import mapkit
 
 CONFIG = "mapkit.yaml"
@@ -31,7 +32,10 @@ PLACEHOLDER = "mapkit-local"                 # a key that is nobody's: without o
 # Variables that could point Claude Code somewhere else or hand it a credential.
 FOREIGN = re.compile(r"^(ANTHROPIC_|CLAUDE|AWS_BEARER|CLOUD_ML|VERTEX_)")
 # Tools left out for a small model: each costs room in its context.
-SPARE = ("query", "fetch", "catalog_add", "catalog_find", "run_tool", "pack_tools")
+# Also `overview` (the map comes with each message) and `note` (their words are saved already).
+SPARE = ("query", "fetch", "catalog_add", "catalog_find", "run_tool", "pack_tools", "overview", "note", "edit")
+CALLS = 10                                   # tool calls for one message before it is stopped
+TURNS = 6                                    # recent messages and replies sent along
 
 
 def config(root):
@@ -67,11 +71,33 @@ def environment(root, cfg, base=None):
     return env
 
 
-def prompt(folder, message, note):
-    """The message as sent, with an evidence line ready to copy for each line of the user's words."""
+def memory(folder, entries=()):
+    """What the model starts each message knowing: the map, what waits, and the latest turns. It is put together
+    here, so nothing depends on the model remembering to look, and the conversation never outgrows a small context."""
+    data = mapkit.build(folder)
+    out = ["Types: " + ", ".join(data.get("style", {}).get("types", {})), f"Items in the map ({len(data['items'])}):"]
+    for item in data["items"][:60]:
+        links = "; ".join(f"{rel} {', '.join(to)}" for rel, to in item["rel"].items())
+        out.append(f"- {item['id']} ({item['type']}) {item['title']}" + (f" [{links}]" if links else ""))
+    if len(data["items"]) > 60:
+        out.append("- ... more: use `search`")
+    waiting = approval.queue(folder)
+    if waiting:
+        out.append("Waiting for the user's approval (not in the map yet, do not send again):")
+        out += [f"- {approval.describe(e['change'])[:160]}" for e in waiting[-20:]]
+    said = [e for e in entries if e["who"] in ("you", "claude")][-TURNS:]
+    if said:
+        out.append("Latest conversation:")
+        out += [f"- {'them' if e['who'] == 'you' else 'you'}: {mapkit.squash(e['text'])[:300]}" for e in said]
+    return "\n".join(out)
+
+
+def prompt(folder, message, note, entries=()):
+    """The message as sent: their words, what is remembered, and an evidence line ready to copy for each line."""
     lines = (Path(folder) / note).read_text(errors="replace").splitlines()
     ready = [f'stated | {note}:L{n} | "{mapkit.squash(line)}"' for n, line in enumerate(lines, 1) if n > 2 and line.strip()]
-    return f"{message}\n\n[These words are saved. Evidence lines you can copy exactly:\n" + "\n".join(ready[:12]) + "]"
+    return (f"{message}\n\n[Memory, for reference:\n{memory(folder, entries)}]\n\n"
+            "[Their words above are saved. Evidence lines you can copy exactly:\n" + "\n".join(ready[:12]) + "]")
 
 
 def chat_command(folder, claude, message, cfg):
