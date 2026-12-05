@@ -25,10 +25,12 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE))
 import approval  # noqa: E402
 import chat      # noqa: E402
 import local     # noqa: E402
 import mapkit    # noqa: E402
+import neutral   # noqa: E402
 
 MACHINERY = ("slot", "port", "connection", "catalog", "parameter", "option")   # not types for ordinary memories
 
@@ -56,6 +58,13 @@ def prepare(root, case, model):
 
 def snapshot(folder):
     return {i["id"]: i for i in mapkit.build(folder)["items"]}
+
+
+def state(items):
+    """The map in the neutral scorer's form."""
+    ents = {k: {"name": f"{k} {i['title']}", "text": says(i), "now": says(i)} for k, i in items.items()}
+    return {"entities": ents, "facts": [{"a": k, "b": t, "text": rel, "current": True} for k, i in items.items()
+                                        for rel, to in i["rel"].items() for t in to if t in items]}
 
 
 def words(item):
@@ -149,7 +158,9 @@ def run_case(case, model, patience):
         wrong = grade(case, before, after, replies[-1] if replies else "")
         if not replies:
             wrong.append("no reply")
-        return {"id": case["id"], "kind": case["kind"], "passed": not wrong, "wrong": wrong, "seconds": round(time.time() - start, 1),
+        states = {"before": state(before), "after": state(after)}
+        return {"id": case["id"], "kind": case["kind"], "passed": not wrong, "wrong": wrong,
+                "neutral": neutral.grade(case, states["before"], states["after"]), "state": states, "seconds": round(time.time() - start, 1),
                 "cost": cost, "calls": sum(e["who"] == "tool" and not e["text"].startswith("refused") for e in said),
                 "refused": sum(e["who"] == "tool" and e["text"].startswith("refused") for e in said), "errors": errors,
                 "reply": replies[-1][:400] if replies else "",
@@ -164,6 +175,8 @@ def report(rows):
     for kind, group in kinds.items():
         out.append(f"  {kind:11} {sum(r['passed'] for r in group)}/{len(group)}")
     seconds = sorted(r["seconds"] for r in rows)
+    if all("neutral" in r for r in rows):
+        out.append(f"on the neutral score {sum(not r['neutral'] for r in rows)}/{len(rows)}")
     out.append(f"passed {sum(r['passed'] for r in rows)}/{len(rows)}; median {seconds[len(seconds) // 2]} s; "
                f"cost ${sum(r['cost'] for r in rows):.3f}; stopped or errored {sum(bool(r['errors']) for r in rows)}")
     return "\n".join(out)

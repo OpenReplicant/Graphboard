@@ -3,6 +3,55 @@
 **Read `docs/theory.md`**: the owner frames this as the "theory of everything" with business as a modular domain.
 Committed through `59bcae6` on `general-graph-map`.
 
+## What mapkit is, in the owner's words (2026-12-05)
+
+"a knowledge graph or world model as a content management system, and its AI-first so we could provide
+plugins/modules that handle internal issues with models and easily swap out methodologies, etc... provide the
+interfaces we'd want to couple our dual-process harness with since its going to need memory, hooks, etc."
+
+This replaces the older business-only wording below. The harness stays a separate project that couples through
+interfaces.
+
+## Against Graphiti (2026-12-05, uncommitted: `bench/against.py`, `bench/neutral.py`, six `change` cases)
+
+Haiku 5.5, 52 cases, neutral score, two runs each: mapkit 39 and 42, Graphiti 0.32.1 at its defaults 24 and 27. Rule
+agreed beforehand (5 or more in both runs) favours mapkit, **but** Graphiti's default extraction prompt skips bare
+nouns, so it was not set up for these cases as ours were; a run with `custom_extraction_instructions` is proposed, not
+done. Eight Graphiti cases hit the adapter's 180 s limit (and the adapter does not log those calls); counted as passes
+it would be 28 and 31. History: Graphiti retires facts and keeps them; mapkit loses the old value. Graphiti is
+installed only for the bench (`uv` script), telemetry off.
+
+**Instructed Graphiti** (`--instructed`, one general instruction, 600 s a call, one run by the owner's choice): 31 of
+52, median 10.8 s; 3 cases still timed out (34 if counted as passes). Behind mapkit's 39 and 42, so by the agreed rule:
+stop comparing and build.
+
+## Keeping the map readable (2026-12-05; the owner likes items with evidence and has been in "claim hell" before)
+
+1. Evidence supports things; it never becomes a thing or a node.
+2. The current value stays plain (`status: working`), not competing statements resolved on read.
+3. History sits to the side: a replaced value moves under `was:` on the same item (proposed, not built).
+4. Doubt goes to the review queue, not into the map as rival claims.
+5. Anything imported from Graphiti, Cognee or elsewhere is converted into this shape.
+6. Something becomes an item only if someone would want to point at it.
+
+## Ideas mined from the kernel (2026-12-05; take ideas, not its claim model)
+
+From `~/Projects/kernel-wt-preview/docs` and `~/Projects/kernel-opus/design-v1.md`: measure recall before building on it
+(D-59, D-60); recall brings neighbouring messages (D-92); small-model extraction with code guards, quote must be in the
+message (D-93); type growth proposed by risk, alias then property, relation, kind, rule; unknown terms answered with
+suggestions (D-87); the three Graphiti regression cases in `openreplicant-kernel/tests`; recall cues, "when X, remember
+Y" (D-91); a small agent door: `remember`, `recall`, `explain`, `changes_since` (D-88); model-free checks for changed
+source spans, gaps and broken constraints (D-106, D-108); self-measured vital signs against limits a person sets.
+Test habits: see a test fail with the logic broken; never show the model the answer; tune on one set, report another
+(not yet done here). Leave behind: claims as the basic unit, belief scores on every read, terms and IRIs facing the
+agent, database and services before the memory works, machinery stored as content.
+
+## Feature order (proposed 2026-12-05; a feature gets in only if a test fails without it and passes with it)
+
+Type cleanup (hide internal types, list valid types and links, propose unknown ones) → history → same-or-new as the
+first swappable module → recall (words, embeddings, neighbours) → merge, rename, retype → store interface, files
+first. Harness coupling after recall; MAPE-K after that; Cognee when there are document tests.
+
 ## 2026-12-05
 
 Committed `d23e30e`. Since: `bench/` (46 made-up memory cases, `bench/run.py MODEL`), a `claude-` model

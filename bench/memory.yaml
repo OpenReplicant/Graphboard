@@ -13,7 +13,7 @@ seeds:
     - [3d-printer, machine, 3D printer, {partOf: [workshop]}]
   home: &home
     - [sam, person, Sam, {}]
-    - [juniper, assistant, Juniper, {role: the assistant, the mind itself}]
+    - [juniper, assistant, Juniper, {role: "the assistant, the mind itself"}]
   two: &two
     - [workshop, place, Workshop, {}]
     - [co2-laser, machine, CO2 laser cutter, {partOf: [workshop]}]
@@ -231,3 +231,35 @@ cases:
     kind: links
     say: "My greenhouse is in the allotment, and the greenhouse has a heater."
     expect: {items: [{is: [greenhouse], links: [{rel: partOf, to: [allotment]}]}, {is: [heater], links: [{rel: partOf, to: [greenhouse]}]}], new: [3, 3]}
+
+  # change: what was true stops being true. `was` may be found in anything kept, current or retired
+  - {id: change-moved, kind: change, seed: *shop, say: "I moved the 3D printer out of the workshop into the spare room.", expect: {items: [{is: [printer], new: false, says: "(?i)spare", links: [{rel: ".*", to: [spare]}], no_links: [{rel: ".*", to: [workshop]}], was: "(?i)workshop"}]}}
+  - {id: change-broke, kind: change, seed: *shop, say: "The laser cutter broke today.", expect: {items: [{is: [laser], new: false, says: "(?i)broke|broken|fault|not working"}], new: [0, 0]}}
+  - id: change-fixed
+    kind: change
+    seed:
+      - [workshop, place, Workshop, {}]
+      - [laser-cutter, machine, Laser cutter, {partOf: [workshop], status: broken}]
+    say: "Good news, the laser cutter is fixed and working again."
+    expect: {items: [{is: [laser], new: false, says: "(?i)fixed|working|repaired", not_says: "(?i)broken", was: "(?i)broke"}], new: [0, 0]}
+  - id: change-count
+    kind: change
+    seed:
+      - [back-garden, place, Back garden, {}]
+      - [hive-one, beehive, North hive, {partOf: [back-garden], frames: 8}]
+    say: "The north hive has 10 frames now."
+    expect: {items: [{is: [north], new: false, says: "10", not_says: "\\b8\\b", was: "\\b8\\b"}], new: [0, 0]}
+  - id: change-owner
+    kind: change
+    seed:
+      - [priya, person, Priya, {}]
+      - [cargo-bike, vehicle, Cargo bike, {ownedBy: [priya]}]
+      - [marta, person, Marta, {}]
+    say: "Priya sold the cargo bike to Marta."
+    expect: {items: [{is: [bike], new: false, links: [{rel: ".*", to: [marta]}], was: "(?i)priya"}], new: [0, 0]}
+  - id: change-job
+    kind: change
+    seed:
+      - [priya, person, Priya, {job: welder}]
+    say: "Priya stopped welding and is teaching now."
+    expect: {items: [{is: [priya], new: false, says: "(?i)teach", was: "(?i)weld"}]}
