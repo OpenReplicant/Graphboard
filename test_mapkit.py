@@ -520,6 +520,26 @@ class LocalInstanceTest(unittest.TestCase):
             talk.watch(Running(), "same call")
         self.assertEqual(len(stopped), 1)
 
+    def test_remember_keeps_types_and_links_clean(self):
+        import approval
+        import local
+        line = 'recalled | model | a test'
+        say = lambda *a, **k: " ".join(approval.remember(self.folder, *a, **k))
+        say("priya", "person", line)
+        self.assertIn("machinery", say("watts", "parameter", line))
+        self.assertIn("there is person", say("sam", "persons", line))
+        self.assertIn("both", say("hive", "beehive", line, link="ownedBy"))
+        out = say("hive", "beehive", line, link="ownedBy", to="priya")
+        self.assertNotIn("nothing written", out)
+        waiting = [e["change"] for e in approval.queue(self.folder)]
+        self.assertTrue(any(c.get("define_relation") == "ownedBy" for c in waiting) or
+                        "ownedBy" in mapkit.build(self.folder)["style"]["relations"])
+        self.assertIn("there is ownedBy", say("box", "thing", line, link="owned-by", to="priya"))
+        types, links, _ = mapkit.everyday(mapkit.build(self.folder))
+        self.assertNotIn("parameter", types)
+        self.assertNotIn("joins", links)
+        self.assertNotIn("parameter", local.memory(self.folder).split("Items in")[0])
+
     def test_remember_is_one_flat_call_per_thing(self):
         import approval
         note = mapkit.save_note(self.folder, "My workshop has a laser.", "the user").relative_to(self.folder).as_posix()

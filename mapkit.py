@@ -149,6 +149,21 @@ def load_pack(name):
             "module": code}
 
 
+PLAIN = ("partOf", "needs")   # of core.yaml's relations, the ones ordinary things use; its other words are machinery
+
+
+def everyday(data):
+    """The types (name -> what it means) and link names fit for remembering ordinary things, in a built map: all it
+    has, less the machinery of core.yaml that nothing in it uses yet. Returns (types, links, machinery types)."""
+    core = yaml.safe_load(CORE.read_text())
+    used = {i["type"] for i in data["items"]}
+    linked = {r for i in data["items"] for r in i["rel"]}
+    machinery = set(core["types"]) - used
+    types = {n: str(s.get("note") or "") for n, s in data["style"]["types"].items() if n not in machinery}
+    links = [r for r in data["style"]["relations"] if r not in core["relations"] or r in PLAIN or r in linked]
+    return types, links, machinery
+
+
 def map_vocabulary(pack, doc, problems):
     """The pack's types and relations, and those the map defines for itself under ontology:. A map adds; it does not
     redefine what its pack says."""

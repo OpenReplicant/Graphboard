@@ -3,6 +3,21 @@
 **Read `docs/theory.md`**: the owner frames this as the "theory of everything" with business as a modular domain.
 Committed through `59bcae6` on `general-graph-map`.
 
+## Latest, 2026-12-05 afternoon
+
+Owner: no need to measure an LLM against the decision model; decision models do best at what they can handle, so long
+as we calibrate. So the next work on same-or-new is calibration and wiring it in.
+
+- **Decider on same-or-new** (96 pairs, 48 scored, identical names scored too): first wording 33 right, 1 wrong merge,
+  0 wrong splits; rules 2, embeddings 4. Median 0.2 s. Changing only the wording flips 11 of 96 answers. So identical
+  names go to the decider, not to an automatic merge. Wording was picked after seeing scores.
+- **Inkling OBLITERATED: dropped.** At our settings 37 of 39 finished replies ran to the 4,096 limit (run stopped at
+  case 40). With its page's settings, 3 cases: no tool call in either saving case; the call was written as text. Keep
+  Unbound (40 of 46).
+- **Type cleanup built, not yet measured** (`mapkit.everyday`, `approval.remember`): internal types hidden and
+  refused, near-respellings refused with the existing word, `remember(link=, to=)` for any link. 55 tests.
+- `bench/run.py` now saves each case as it finishes; `--only` takes several.
+
 ## What mapkit is, in the owner's words (2026-12-05)
 
 "a knowledge graph or world model as a content management system, and its AI-first so we could provide

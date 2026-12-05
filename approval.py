@@ -8,6 +8,7 @@ What waits sits in .mapkit/queue.json until approved or rejected; every decision
 and each save keeps the map as it was, so it can be undone. No setting saves a change the checks refuse."""
 
 import datetime
+import difflib
 import hashlib
 import json
 import re
@@ -139,7 +140,14 @@ def complete(folder, changes):
     return out
 
 
-def remember(folder, name, type_, evidence, title="", part_of="", needs="", prop="", value=""):
+def near(word, known):
+    """The one of KNOWN that WORD is most likely a respelling of, or None."""
+    squeeze = lambda w: re.sub(r"[^a-z0-9]", "", w.lower()).removesuffix("s")
+    same = [k for k in known if squeeze(k) == squeeze(word)]
+    return (same or difflib.get_close_matches(word, list(known), n=1, cutoff=0.85) or [None])[0]
+
+
+def remember(folder, name, type_, evidence, title="", part_of="", needs="", prop="", value="", link="", to=""):
     """One thing worth keeping, said flatly: for models that get a list of changes wrong. Returns lines."""
     name, type_ = mapkit.slugify(str(name)), mapkit.slugify(str(type_))
     if not name or not type_:
@@ -147,19 +155,37 @@ def remember(folder, name, type_, evidence, title="", part_of="", needs="", prop
     items = {str(n): f or {} for g in (document(folder).get("items") or {}).values() for n, f in (g or {}).items()}
     waiting = [e["change"] for e in queue(folder)]
     items.update({str(c["set"]): c for c in waiting if "set" in c and str(c["set"]) not in items})
-    known = set(mapkit.build(folder).get("style", {}).get("types", {})) | {c.get("define_type") for c in waiting}
+    data = mapkit.build(folder)
+    types, links, machinery = mapkit.everyday(data)
+    known = set(types) | {c["define_type"] for c in waiting if "define_type" in c}
+    links = set(links) | {c["define_relation"] for c in waiting if "define_relation" in c}
+    if type_ in machinery:
+        return [f"nothing written: {type_} is part of the map's machinery, not a kind of thing. Give an ordinary type; "
+                "for a detail about an item, send that item with property and value"]
+    if type_ not in known and near(type_, known):
+        return [f"nothing written: there is no type {type_}, but there is {near(type_, known)}. Use that, or a clearly different word"]
     item = {"set": name, "type": type_, **({"title": title} if title else {})}
     item["add_evidence" if name in items else "evidence"] = [evidence]
-    for rel, to in (("partOf", part_of), ("needs", needs)):
-        to = mapkit.slugify(str(to)) if to else ""
-        if to and to not in items:
-            return [f"nothing written: there is no item {to} yet; remember it first"]
-        if to:
-            item[rel] = to
+    link, new_link = str(link).strip(), []
+    if bool(link) != bool(to):
+        return ["nothing written: a link needs both its name (link) and the item it goes to (to)"]
+    if link:
+        found = link if link in links else near(link, links)
+        if found and found != link:
+            return [f"nothing written: there is no link {link}, but there is {found}. Use that, or a clearly different word"]
+        if not found:
+            link = link if mapkit.NAME.match(link) else mapkit.slugify(link)      # keeps ownedBy as written
+            new_link = [{"define_relation": link, "note": f"added from conversation: {title or name}"}]
+    for rel, target in (("partOf", part_of), ("needs", needs), (link, to)):
+        target = mapkit.slugify(str(target)) if target else ""
+        if target and target not in items:
+            return [f"nothing written: there is no item {target} yet; remember it first"]
+        if target:
+            item[rel] = target
     if prop and value != "":
         item[str(prop)] = value
     define = [] if type_ in known else [{"define_type": type_, "note": f"added from conversation: {title or name}"}]
-    return submit(folder, [*define, item])
+    return submit(folder, [*define, *new_link, item])
 
 
 def submit(folder, changes, dry_run=False, to_catalog=False, setting=None):

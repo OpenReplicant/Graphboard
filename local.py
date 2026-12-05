@@ -80,7 +80,10 @@ def memory(folder, entries=()):
     """What the model starts each message knowing: the map, what waits, and the latest turns. It is put together
     here, so nothing depends on the model remembering to look, and the conversation never outgrows a small context."""
     data = mapkit.build(folder)
-    out = ["Types: " + ", ".join(data.get("style", {}).get("types", {})), f"Items in the map ({len(data['items'])}):"]
+    types, links, _ = mapkit.everyday(data)
+    out = ["Types in this map: " + ("; ".join(f"{n} ({m[:60]})" if m else n for n, m in types.items()) or "none yet"),
+           "Link names in this map: " + ", ".join(links),
+           f"Items in the map ({len(data['items'])}):"]
     for item in data["items"][:60]:
         links = "; ".join(f"{rel} {', '.join(to)}" for rel, to in item["rel"].items())
         facts = "; ".join(f"{k}: {str(v)[:60]}" for k, v in list((item.get("fields") or {}).items())[:6])

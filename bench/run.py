@@ -186,19 +186,23 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("model")
     p.add_argument("--gateway")
-    p.add_argument("--only", help="a kind or a case id")
+    p.add_argument("--only", nargs="+", help="kinds or case ids")
     p.add_argument("--jobs", type=int, default=1)
     p.add_argument("--patience", type=int, default=180)
     p.add_argument("--label")
     args = p.parse_args(argv)
     model = {"name": args.model, **({"gateway": args.gateway} if args.gateway else {})}
-    chosen = [c for c in cases() if not args.only or args.only in (c["kind"], c["id"])]
-    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        rows = list(pool.map(lambda c: run_case(c, model, args.patience), chosen))
+    chosen = [c for c in cases() if not args.only or {c["kind"], c["id"]} & set(args.only)]
     results = HERE / "results"
     results.mkdir(exist_ok=True)
     out = results / f"{mapkit.slugify(args.label or args.model)}-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
-    out.write_text("".join(json.dumps(r, default=str) + "\n" for r in rows))
+    rows = []
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        for row in pool.map(lambda c: run_case(c, model, args.patience), chosen):
+            rows.append(row)                     # each case is saved and shown as it finishes
+            with out.open("a") as f:
+                f.write(json.dumps(row, default=str) + "\n")
+            print(f"{'pass' if row['passed'] else 'FAIL'} {row['id']} {row['seconds']} s", flush=True)
     for r in rows:
         if not r["passed"]:
             print(f"FAIL {r['id']}: {'; '.join(r['wrong'])}")

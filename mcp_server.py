@@ -163,12 +163,13 @@ def server(folder):
     @mcp.tool()
     @told
     def remember(name: str, type: str, evidence: str, title: str = "", part_of: str = "", needs: str = "",
-                 property: str = "", value: str = "") -> str:
+                 property: str = "", value: str = "", link: str = "", to: str = "") -> str:
         """Keep ONE thing in the map: call once for each. name: short-with-dashes. type: one word such as person,
         machine, place (made if new). evidence: copy one of the ready evidence lines whole. part_of / needs: the name
-        of an item already remembered. property and value: one detail about it. The user's setting decides whether it
-        saves now or waits for them."""
-        return "\n".join(approval.remember(folder, name, type, evidence, title, part_of, needs, property, value))
+        of an item already remembered. link and to: any other link from THIS item to an item already remembered, e.g.
+        link=ownedBy to=priya. property and value: one detail about it. Use the types and link names your memory lists
+        where they fit. The user's setting decides whether it saves now or waits for them."""
+        return "\n".join(approval.remember(folder, name, type, evidence, title, part_of, needs, property, value, link, to))
 
     @mcp.tool()
     @told

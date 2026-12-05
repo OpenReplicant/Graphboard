@@ -16,6 +16,11 @@ Example. For "My workshop has a laser cutter", with the ready line  stated | not
 
 For a detail about something:  remember(name="sam", type="person", property="hobby", value="bees", evidence=<line>)
 
+Types and links: your memory lists the ones this map has. Use one that fits; a new word is fine when none does. For a
+link other than part_of or needs, send the item it starts from with link and to. For "Priya looks after the hive":
+
+    remember(name="hive", type="beehive", link="lookedAfterBy", to="priya", evidence=<line>)
+
 Rules:
 - Do not remember the same thing twice, or anything already in your memory.
 - If a reply says changes are waiting, they are done: tell the user to approve them in Review. You cannot approve.
