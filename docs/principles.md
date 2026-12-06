@@ -89,3 +89,22 @@ person / organisation / location and does not transfer to the pack's types: it n
 types. No business gold has been scored yet. PET (catalog, `extraction`) is the published set for it: Actor, Activity
 and Activity Data spans in 45 process descriptions. `bench/pet_gliner.py` is ready for it (GLiNER label styles: name,
 gloss, definition; strict and overlap scoring) and was only run on the one example row printed on PET's card.
+
+## PET (business process descriptions): first result, 2026-12-06
+
+PET (Bellan et al., MIT, 45 documents; Actor, Activity, Activity Data). Recorded once with `bench/pet_record.py` (the decision
+model's three type answers for every candidate span, gold kept in a separate file), replayed with `bench/pet_replay.py`
+(no model). Split by a hash of the document name, fixed before any answer: 28 dev, 17 test. Policies chosen on dev, test
+read once. A candidate's gold is the gold span sharing most tokens with it, else none. (First attempt scored on exact span
+boundaries and was meaningless: PET spans carry determiners, GLiNER's do not; a recording bug in sentence offsets was also
+found and fixed.)
+
+- **GLiNER (large, definition-style labels) as the proposer is poor here:** a GLiNER span overlaps only 394 of 1,410 gold
+  spans (recall 0.28), and it is weakest on activities.
+- **On the spans GLiNER proposed** (headline, 206 test spans): decision model alone 0.660, GLiNER alone 0.568, two tiers 0.650
+  but with 174 of 206 spans still sent to the decider, so no saving. Tier one does not pay off on business text.
+- **With oracle candidates** (all spans, no `proposed`, ceiling, 617 test spans): decision model alone 0.835.
+- The decision model is better than GLiNER on these business types, the opposite of Re-DocRED's person/organisation/place
+  result. Indicative only: 17 test documents, one wording, thresholds from dev; the interval is wide. Candidate proposal
+  (recall 0.28) is the bottleneck, not typing, so the next question is candidates for verb-phrase activities, not the
+  type check.

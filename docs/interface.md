@@ -197,3 +197,180 @@ does not end it.
 **Reusable benchmark, noted:** Morphogen's entity-resolution demo scores on Abt-Buy with a held-out F1 (about 0.43 for its
 baseline matchers). It is a demo cell, not a product module, and Abt-Buy is a published entity-resolution set that could
 test `same.py`.
+
+### Morphogen's answers (its own agent, 2026-12-06; citations are its, not checked here)
+
+**Revised.** A second run with a different model in charge on the Morphogen side (same day) kept most of this and revised
+three answers and added two points; see "Revisions" below. Where they differ, the revisions hold.
+
+1. **The A/B/C test has not been run.** No result, script or evidence record; `PLAN.md` 7e is a plan and `CLAUDE.md` says
+   the value claims "have not been tested". Arm C cannot be tested today: the selector chooses among optimizers
+   (`optimize.py`, Bandit) and **does not choose scope**, which `BRIEF.md` lists as an open question. The most that can
+   run is a bandit over optimizers against a fixed optimizer. So "Morphogen as the whole role" overstates what is built:
+   today it is a gate plus an optimizer picker.
+2. **Choosing its own measure.** Held in code for a candidate: `better`, the scorer, the tests and the change list come
+   from the base commit (`judge.py`), default deny refuses edits to `morphogen.yaml` and rule files, and `tune` writes only
+   names inside a cell's declared space. Not held: (a) with `autonomy: merge` an agent merge advances the base, so "a rule
+   change needs a reviewed change" is a process rule, not a code guarantee; (b) if a scorer, test or data file falls inside
+   a cell's `change`, it is changeable, and nothing warns of the overlap; (c) `prior_from_evidence` feeds earlier pass
+   rates into the selector, a small uncounted leak from held-out outcomes; (d) a poor proxy is untouched.
+3. **Verdict budget: almost nothing.** Every verdict uses alpha 0.01 with no correction for how many candidates were
+   judged; only flat daily caps (`trials_per_day`, `probes_per_day`). The sign test controls luck inside one verdict, not
+   across a campaign, so a loop judging hundreds of equal candidates ships false passes. Fixed held-out sets (Re-DocRED
+   dev, PET) wear out. It agrees with "fix the plan first, judge once" and would build a per-target verdict budget with
+   alpha split across it, or a fresh held-out slice per release. Not built. Its view: this matters more than the selector.
+4. **A host model server or a GPU is not reachable from a judged run.** Runs get no network or a private one, 1 GB and
+   1 CPU, no GPU flag. Only a gateway container is reachable. Options, its order: GLiNER inside the gateway container with
+   GPU passthrough on that container; GPU passthrough in the runner (a core change needing red-team tests); or score on
+   cached outputs so the cell calls no model.
+5. **No remote:** fine; the judge uses local git worktrees.
+6. **An LLM selector policy:** small (one class, a guard that refuses a name outside the approved list). The half that adds
+   catalog entries should stay unbuilt. Build it only after Q1 shows the bandit selector earns its place.
+7. **The entity-resolution demo** is only a demo cell, nothing meant to be shared. It could serve as a benchmark if the
+   data and scorer were split out of `er/`.
+
+Its three disagreements, which I accept: "whole role" overstates what exists; selector approval power is safe only if rule
+changes stay human-reviewed (code enforces it for candidates, not for merges); and the missing verdict budget matters more
+than the selector.
+
+**What follows for mapkit**
+- Keep `autonomy: review` for any cell whose `change` could reach rules, lines or the pack.
+- Judge **policies over recorded answers**, not live models. The harness has a `RecordedDecider`; `extract.py` can replay
+  `.mapkit/extract.jsonl`. A cell then needs no GPU and no network: it asks "do these lines, this margin rule, this
+  routing do better on held-out recorded cases", which is the promotion decision that matters. Changing the model or the
+  wording needs fresh model calls and stays a practice probe outside the judge until a GPU path exists.
+- A verdict budget is the first piece to build, in Morphogen, before any whole-role work.
+- Staging, in order: (1) verdict budget and a warning for scorer/test files inside a `change`; (2) the A/B comparison
+  that can run today (bandit against a fixed optimizer, with repeats and an A/A estimate); (3) scope choice; (4) an LLM
+  policy. Each earns the next.
+
+### Revisions (second run on the Morphogen side, 2026-12-06; its citations, not checked here)
+
+- **Q2, the base.** Overstated before. Morphogen makes a verdict honest for whatever base it is given; it does not protect
+  the trunk. An agent with shell and write access can commit straight to main without asking the judge, so who can write
+  to the trunk is the real boundary, and it sits outside Morphogen. Pinning the base closes one path only (an agent naming
+  its own rules commit as the base), which matters for CI, intake and a Morphogen that merges on a pass.
+- **Q5, no remote.** Works mechanically but nothing in code protects the trunk. For mapkit: run the judge under a separate
+  user account, send candidates in as git bundles (intake), only the owner moves the base, fast-forward only; or a
+  `pre-receive` hook on a local trunk repository that runs the judge. Standard git, not provided by Morphogen.
+- **Q3, the verdict budget is not a small fix.** The scorer contract returns totals only (one JSON object of numbers and a
+  count), with no result per case, so the judge has nothing to pair across cases. Comparing over cases needs a contract
+  change: the scorer prints a result per case or document and the judge tests across them. A scorer that redraws random
+  samples each round does not work: the samples overlap and a sign test across rounds overstates certainty. Until then the
+  only protection on a fixed set is each cell's minimum gain, which is not a statistical guarantee.
+- **New: Goodhart does not decide the role question.** Only the party holding the held-out set can count the verdicts it has
+  given out, and that is the judge, so the verdict budget belongs in the judge whoever dispatches (the harness, Morphogen
+  or a person). For merging the roles: the selector sits beside the verdict history. Against: a second party that could
+  refuse is lost. Either way `prior_from_evidence` is the one place verdict outcomes feed back into what to try next.
+  Its advice: merge or do not for convenience, not as a defence against Goodhart. **This corrects the framing in my
+  "Morphogen as the whole external role" section above, which treated the whole role as the fix.**
+- **New: the planned test cannot measure the first claim.** The entity-resolution cells in its plan change only bounded
+  numbers, so a parameter search has nothing to cheat with; arm A against arm B there shows only overfitting to the
+  optimizer's own evaluator. Measuring the cheat rate needs a cell where the improver edits code or text, with a coding
+  agent as arm A. **A mapkit extraction skill scored on recorded decisions would be such a cell**, and may serve better than
+  Abt-Buy.
+- Not verified: whether the gateway container can reach a model server on the host under rootless Podman
+  (`host.containers.internal`). Test before relying on the gateway route.
+
+**What this asks of mapkit**
+1. Scorers print a result **per case** (per entity or document, with its gold label withheld from the judged code), not
+   only totals. The Re-DocRED scripts already keep per-entity rows; make that the contract.
+2. A replay mode in `extract.py`: run the lines, margin rule and routing over recorded decisions (`.mapkit/extract.jsonl`)
+   with no model, so a cell needs no GPU or network. Changing the model or wording stays a practice probe.
+3. Keep the trunk as the only place a change lands, and keep committing only when asked. Anything that lets an agent land a
+   change without the owner is the real exposure, whichever judge is used.
+4. Offer the extraction skill as the first code-and-text cell for Morphogen's comparison.
+
+### Answers to the four design questions (Morphogen on main 9769a0b, the Opus-led session `morphogen-4b`; designs are sketches, code facts checked by it)
+
+1. **Per-case scorer.** The scorer keeps its last-line totals and adds one key, `per_case`: `{case_id: {group, metric...}}`
+   (plus `cases_seen` / `cases_expected`). The judge refuses unless base and candidate report the same case ids, takes
+   the per-case difference, **sums within a group** (a document; cases in one document are correlated, so PET is 45
+   independent units, not hundreds of spans), then runs the exact sign test it already has across groups (for 0/1
+   accuracy with one case per group this is McNemar). Minimum-gain bar stays, on the mean of group differences.
+   Roughly 100 to 150 lines in `judge.py`, after red-team tests for dropped, added or mismatched case ids. In replay with a
+   deterministic scorer one round is enough. **Leak rule:** never write per-case values from the private set into the
+   evidence log or the verdict the author sees; record groups, wins, losses, ties, p and the gain only.
+2. **Verdict budget.** Kept in the evidence log, keyed by the digest of the sorted (case id, label) pairs, so reordering
+   the file does not reset it: `heldout: {digest, budget, alpha_total, alpha_used, n}`. The operator sets it in
+   `morphogen.local.yaml` beside `private` (not the base). Bonferroni to start (0.05 / 20 = 0.0025 a verdict); when spent,
+   the judge refuses. Returning pass/fail and a rounded gain reduces wear-out. Two methods to read, cited from memory and
+   unchecked: Thresholdout (Dwork et al.) and the Ladder (Blum and Hardt). The count holds only under intake (4).
+3. **A cell for the extraction skill** (draft in the reply; metric syntax to check against its README). Fixes:
+   - **Wrong-headed: wording.** In replay no model is called, so a wording change moves no number. Keep it out; it needs a
+     live cell behind the gateway with its own budget.
+   - **Wrong-headed: more routing to the model.** Replay can judge a policy that sends *more* cases to the model only if
+     every record holds the model's answer, including cases the current lines settled without it. Otherwise limit
+     candidates to sending fewer, or record the model's answer for every case.
+   - The model's answer for a routed case must come from the recorded file, not from what the candidate prints.
+   - Records must carry no gold label and no approval outcome (the judge checks only that `inputs` is outside the repo and
+     does not overlap `private`). The `verdict` field is the system's own decision, never a person's.
+   - Keep `tests/`, the replay entry point and the scorer out of `change`; `adapters/*.py` only if no test or replay code sits
+     in that folder. Nothing warns of an overlap yet.
+   - Until 1 and 2 exist a verdict means only "beat the base by the bar on this fixed set".
+4. **Trunk.** Use **intake under a separate user account**, not a `pre-receive` hook (a hook owned by the same user protects
+   nothing against an agent running as that user). Author side may run only a sudoers-named
+   `git bundle create - CANDIDATE ^main | sudo -u JUDGE morphogen intake judge NAME`; `intake advance` moves the base
+   fast-forward only, with the owner's password; the judge's clone must be clean, bundles are capped at 512 MB; answers, the
+   evidence log and `morphogen.local.yaml` live in the judge user's home. Rootless Podman is per user, so the sandbox image and
+   any gateway must exist under the judge user. Not run end to end. `prior_from_evidence` applies only with the `selector`
+   optimizer (name a fixed one to switch it off), reads only pass/fail already released (so the budget already counts it),
+   and is not recorded; recording it in the tune record is a few lines.
+
+Its order for Morphogen: per-case test, then budget, then the overlap warning.
+
+**What this means for mapkit's data.**
+- `redocred-40.json` already holds, for every gold entity, GLiNER's span, label and score *and* the decision model's answers
+  for all three types. That is the "model answer for every case" replay needs, so routing and lines can be judged in both
+  directions on it. It also carries `gold`, which must move to a private file; case ids and groups (document) are there.
+- Ordinary `extract.jsonl` logs only hold answers where the model was asked. A recording run that asks the decider for every
+  candidate (one `choice` question makes it cheap) is what a replayable corpus needs.
+- **Owner's decisions:** setting up the separate judge user and the sudoers rule is OS-level and yours; so is who holds the
+  `intake advance` password. I will not do either.
+
+### Answers from the Dual-Process Harness session (2026-12-06; full text in `../Dual-Process Harness/s1-specs/mapkit-answers.md`, its file references, not checked here)
+
+1. **Calibration input.** `s1pair calibrate` needs run directories today. `record.build(rows, bound_to)` reads only `risk`,
+   `wrong` and `scores{confidence, p_choice}` per row; below 200 labels per risk level it gives the identity curve and no
+   threshold. Proposed, awaiting its owner's go-ahead: `s1pair calibrate --decisions FILE.jsonl --bound-to BOUND.json`,
+   lines `{risk, label, label_source, scores, split?, situation?}`. Then mapkit's adapter writes that file and
+   `calibrate.py`'s fit can go. **Its own `choose_threshold` has the same in-sample flaw** (scans cut-offs on the rows the
+   curve was fitted on, so `error_upper95` is optimistic); fix planned. Its arm results use separate test seeds, so they
+   are unaffected. Our finding that escalated cases are harder is its plan 2a (per-situation fit), hence `situation`.
+2. **15-option `choice`.** Never measured before (its largest was 8). Smoke probe against the local Flash v1.3 Q8_0 on GPU:
+   15 invented business types, 16 sentences it wrote: 14/16 top-1, about 320 ms each, probabilities sum to 1; both misses
+   near-ties. The wire works. Calibration unmeasured; needs a few hundred labels from text neither side wrote (PET).
+3. **Reasons.** Verdicts run / refused / finish / escalate. Handoff reasons emitted: `no_confident_action`, `refused_once`,
+   `escalation_requested`, `novelty`, `audit`, `observer_error`, `s2_only`. `trigger_conflict` and `risk_floor` are declared
+   but never emitted. `tie` and `disagree` do not exist (the gate keeps only the weakest probability, not the top-two
+   margin; no cascade yet); both can be added as a c0 change when the cascade lands.
+4. **Document labelling fits its Environment contract** as a generic `doclabel` environment reading a neutral file (lines and
+   candidates, ontology `{type: description}`, gold in a separate evaluator-only file) written by a bench script on our
+   side. Actions `label(span,type)` (write), `hold(span)` (read), `skip(span)`; merge and drop are destructive and belong to
+   a later resolution environment. Profile: workflow, no refusal, no stopping early, steps = number of candidates.
+   Proposer recall caps the score, so report it separately. Caveat: PET's 45 documents split into dev and test sit near the
+   200-label floor. Owner's call; BabyAI comes first for them.
+5. **Formats.** Recommends `../system1-skills/schemas/`: extend `case.schema.json` with label, source, risk and raw scores (or
+   add `labelled-decision.schema.json`) and add `calibration.schema.json`. How proposals reach the standard is the owner's
+   open decision.
+
+Decisions this settles in practice: the calibration owner is the harness (decision 2) once `--decisions` exists; the shared
+format home is the standard's `schemas/` (decision 3), pending its owner. Not ours to decide: whether the harness adds
+`--decisions`, the `doclabel` environment, or the schema proposal.
+
+### Correction from Morphogen (2026-12-06; its own word, not checked here)
+
+Its earlier answers were read from a checkout 39 commits behind main. The substance holds; changed since:
+- **No `morphogen.yaml`.** Cells are now `spec.morphogen` on Backstage entities in `catalog-info.yaml`; project settings
+  (sandbox, budget, autonomy) sit on one System; `morphogen.local.yaml` is unchanged. Cell fields as drafted: `change`,
+  `run`, `score`, `tests`, `better`, `rounds`, `timeout`. Check against its README and `schemas/morphogen-spec.v1.json`.
+- **The base gap is closed** (its #117, #119): a verdict is taken only against the trunk or a commit on it; the trunk's
+  name comes only from the operator's `morphogen.local.yaml`. Intake is still the boundary against an agent running as the
+  same user.
+- **Per-case scoring is being built** (its plan 8b): the scorer's last JSON line adds
+  `"per_case": {id: {"group": doc, metric: value}}`; the judge averages over rounds, sums within groups, sign test across
+  groups for the primary metric; same case ids required on both sides; only counts reach the verdict. Constraint metrics
+  (such as `max_regression`) still use the test across rounds until its 8d. The verdict budget (8c) follows.
+- Its plan now has three roles under separate Unix users: an improver, an adversary (proposes cheats, intent tests and fresh
+  held-out cases) and a deterministic judge.
+Points (a) to (g) in the design answers above still stand.

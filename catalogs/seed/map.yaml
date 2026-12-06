@@ -243,3 +243,15 @@ items:
       evidence:
       - 'inferred | https://arxiv.org/pdf/2408.03630 | titled PAGED: a benchmark for procedural graphs extraction from documents
         (from a web search listing; page not read)'
+    abt-buy:
+      title: Abt-Buy entity resolution
+      description: A published product matching set (records from two web shops, with which pairs are the same product). Morphogen's
+        entity-resolution demo scores a matcher on it with a held-out F1 (about 0.43 for its two simple baseline matchers,
+        overlap and TF-IDF). A benchmark for same.py; the data and scorer sit inside that demo and would need splitting out
+        first.
+      url: https://github.com/OpenReplicant/Morphogen
+      checked: '2026-12-06'
+      listedIn: extraction
+      evidence:
+      - inferred | https://github.com/OpenReplicant/Morphogen | demos/entity-resolution scores matchers on Abt-Buy with held-out
+        F1 (read from the demo's README in a local checkout; the dataset itself not checked)

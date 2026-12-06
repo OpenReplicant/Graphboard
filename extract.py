@@ -118,6 +118,7 @@ def gliner_proposer(model_id="urchade/gliner_large-v2.1", floor=0.3):
             out.append(sorted(seen.values(), key=lambda x: -x[2]))
         return out
     propose.model = model_id
+    propose.gliner = model
     return propose
 
 
