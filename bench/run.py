@@ -8,6 +8,7 @@
     bench/run.py claude-haiku-5-5                    uses your Claude login (costs money)
     bench/run.py lmstudio/k2-horizon-3.7b --gateway http://127.0.0.1:8080/anthropic
     bench/run.py MODEL --only resolution --jobs 4 --label better-prompt
+    bench/run.py MODEL --types thing,place          maps start with those types listed and no items
     bench/run.py MODEL --pad 300 [--no-recall]       every map also holds 300 dull items: what does size cost?
     bench/run.py MODEL --same http://127.0.0.1:8092  with same-or-new on, asking that decision model
 
@@ -38,6 +39,9 @@ import neutral   # noqa: E402
 MACHINERY = ("slot", "port", "connection", "catalog", "parameter", "option")   # not types for ordinary memories
 
 
+STARTER = []
+
+
 def cases(path=HERE / "memory.yaml"):
     return yaml.safe_load(Path(path).read_text())["cases"]
 
@@ -61,6 +65,8 @@ def prepare(root, case, model, pad=0, settings=None):
     folder = mapkit.new_client(root, "mind", pack=mapkit.GENERAL)
     info = yaml.safe_load((folder / "client.yaml").read_text())
     (folder / "client.yaml").write_text(yaml.safe_dump({**info, "web": False, "approve": "auto"}, sort_keys=False))
+    if STARTER:                                 # types defined with no items, to see what a listed vocabulary does alone
+        mapkit.edit_map(folder, [{"define_type": t, "note": t} for t in STARTER])
     seed = [*(case.get("seed") or []), *padding(pad)]
     if pad:
         random.Random(3).shuffle(seed)          # the map's order says nothing about what matters
@@ -223,8 +229,10 @@ def main(argv=None):
     p.add_argument("--label")
     p.add_argument("--pad", type=int, default=0, help="other items in every map")
     p.add_argument("--no-recall", action="store_true", help="send the first items, as before recall")
+    p.add_argument("--types", help="comma-separated types every map starts with, no items")
     p.add_argument("--same", help="turn same-or-new on, with this decision model")
     args = p.parse_args(argv)
+    STARTER[:] = [t for t in (args.types or "").split(",") if t]
     settings = {**({"recall": False} if args.no_recall else {}), **({"same": {"decider": args.same}} if args.same else {})}
     model = {"name": args.model, **({"gateway": args.gateway} if args.gateway else {})}
     chosen = [c for c in cases() if not args.only or {c["kind"], c["id"]} & set(args.only)]

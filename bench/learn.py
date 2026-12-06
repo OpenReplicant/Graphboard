@@ -90,15 +90,15 @@ class Chat:
     def __call__(self, system, user):
         body = json.dumps({"model": self.model, "max_tokens": 1500, "temperature": 0,
                            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}).encode()
-        for attempt in range(4):
+        for attempt in range(8):               # a free model's rate limit (429) is waited out, not counted as an answer
             try:
                 request = urllib.request.Request(self.url, body, {"content-type": "application/json"})
                 with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=180) as reply:
                     return json.load(reply)["choices"][0]["message"]["content"] or ""
             except Exception as error:
-                if attempt == 3:
+                if attempt == 7:
                     return f"ERROR {error}"
-                time.sleep(3 * (attempt + 1))
+                time.sleep(15 * (attempt + 1) if "429" in str(error) else 3 * (attempt + 1))
 
 
 def json_in(reply):
@@ -151,6 +151,8 @@ def run_arm(name, chat, plan, out, work):
         start = time.time()
         memory = arm.memory(r)
         for tries in range(3):                  # an empty or garbled reply is asked again, and counted
+            if tries:
+                time.sleep(5)
             raw = chat(DESK, (memory + "\n\n" if memory else "") + "Order: " + text(r))
             said = json_in(raw)
             if said.get("action") in ACTIONS:
@@ -168,7 +170,7 @@ def run_arm(name, chat, plan, out, work):
             if isinstance(lesson, str) and lesson.strip():
                 arm.learn(lesson.strip())
         rows.append({"arm": name, "n": n, "order": text(r), "rule": rule, "action": action, "want": want, "ok": ok,
-                     "confidence": confidence, "confident_mistake": (not ok) and confidence >= 0.8,
+                     "error": raw.startswith("ERROR"), "confidence": confidence, "confident_mistake": (not ok) and confidence >= 0.8,
                      "handoff_wrong": (action == "escalate") != (want == "escalate"), "memory": memory, "retries": tries, "raw": raw[:200], "seconds": round(time.time() - start, 1)})
         out.write(json.dumps(rows[-1]) + "\n")
         out.flush()
