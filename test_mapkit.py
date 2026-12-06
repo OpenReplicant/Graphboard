@@ -238,6 +238,63 @@ class GeneralMapTest(unittest.TestCase):
         self.assertIn("ontology-sources", found[1])
         self.assertTrue(private[0] and "private" in private[1], private)
 
+    def test_a_relation_can_carry_its_own_proof(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = mapkit.new_client(d, "Acme")
+            (folder / "material/a.md").write_text("Dee does the invoices.\nSam fits after invoicing.\n")
+            q = lambda n, text: f'stated | material/a.md:L{n} | "{text}"'
+            done, new, _ = mapkit.edit_map(folder, [
+                {"set": "invoice", "type": "activity", "title": "Invoice", "evidence": [q(1, "Dee does the invoices")]},
+                {"set": "fit", "type": "activity", "title": "Fit", "flowsTo": "invoice", "evidence": [q(2, "Sam fits")],
+                 "proof": {"flowsTo": q(2, "Sam fits after invoicing")}}])
+            self.assertEqual(new, [])
+            items = {i["id"]: i for i in mapkit.build(folder)["items"]}
+            self.assertEqual(items["fit"]["edge_proof"]["flowsTo:invoice"]["status"], "found")
+            self.assertEqual(items["invoice"]["edge_proof"], {})
+            bad = mapkit.edit_map(folder, [{"set": "fit", "proof": {"flowsTo": q(2, "Sam paints")}}])[1]
+            self.assertNotEqual(bad, [])
+
+    def test_extraction_stages_without_a_model(self):
+        import extract
+        self.assertEqual(extract.candidates("- Sian Hollis (managing director), Mark Hollis"),
+                         ["managing director", "Mark Hollis", "Sian Hollis"])
+        self.assertEqual(extract.candidates("Showroom open Tuesday to Saturday."), [])       # days are not things
+        self.assertEqual(extract.candidates("| Surveyor | 0 | surveys are done by the designers |")[0], "Surveyor")
+        self.assertEqual(extract.candidates("Owen and Priya design.", ), ["Priya", "Owen"])
+        said = extract.meanings({"person": {"term": "foaf:Person"}, "thing": {"term": "mk:thing"}})
+        self.assertIn("person", said["person"].lower())
+        self.assertEqual(said["thing"], "a thing")
+        with tempfile.TemporaryDirectory() as d:
+            folder = mapkit.new_client(d, "Acme")
+            (folder / "material/a.md").write_text("Dee Grant does the invoices.\n")
+            asked = []
+            def ask(state, questions):
+                asked.append((state["words"], sorted(questions)))
+                return ({n: 0.99 if n in ("gate", "person") else 0.01 for n in questions}, "m")
+            out = extract.run(folder, folder / "material/a.md", ask)
+            self.assertEqual([c["title"] for c in out["changes"]], ["Dee Grant"])
+            self.assertEqual(out["changes"][0]["type"], "person")
+            self.assertEqual(mapkit.edit_map(folder, [{k: v for k, v in c.items() if not k.startswith("_")} for c in out["changes"]])[1], [])
+
+    def test_extraction_first_tier_and_escalation(self):
+        import extract
+        with tempfile.TemporaryDirectory() as d:
+            folder = mapkit.new_client(d, "Acme")
+            (folder / "material/a.md").write_text("Dee Grant does the invoices for Stonecraft.\n")
+            proposed = lambda texts, labels: [[("Dee Grant", "person", 0.99), ("Stonecraft", "organisation", 0.60)] for _ in texts]
+            asked = []
+
+            def ask(state, questions):
+                asked.append(state["words"])
+                yes = ("gate", "also") if state["words"] == "Dee Grant" else ("gate", "organisation")
+                return ({n: 0.99 if n in yes else 0.01 for n in questions}, "m")
+            out = extract.run(folder, folder / "material/a.md", ask, "none", proposed)
+            self.assertEqual(asked, ["Dee Grant", "Stonecraft", "Stonecraft"])   # gate and check for both; the types only for Stonecraft
+            self.assertEqual({c["title"]: c["_by"] for c in out["changes"]}, {"Dee Grant": "first tier, checked", "Stonecraft": "decision model"})
+            self.assertEqual(out["tier1"], 1)
+            held = extract.run(folder, folder / "material/a.md", None, "none", proposed)   # no decision model: the doubtful one waits
+            self.assertEqual([c["title"] for c in held["held"]], ["Stonecraft"])
+
     def test_the_seed_catalog_is_clean(self):
         self.assertEqual(mapkit.build(HERE / "catalogs/seed")["problems"], [])
 

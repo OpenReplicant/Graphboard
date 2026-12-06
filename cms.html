@@ -129,7 +129,7 @@ function itemPage(i) {
     added('before'),
     props.length ? card('Properties', table(['Property', 'Value', 'Where from'], props.map(([k, v]) => [null, k, v, where(k)]))) : null,
     added('after'),
-    card('Links', links.map(([a, r, b]) => el('div', {}, itemLink(a), ` ${r} `, itemLink(b))), !links.length && dim('none')),
+    card('Links', links.map(([a, r, b]) => { const e = I[a]?.edge_proof?.[`${r}:${b}`]; return el('div', {}, itemLink(a), ` ${r} `, itemLink(b), e ? el('span', {className: 'dim small'}, `  ${e.trust}, `, source(e.source, e.source.replace(/:L\d+$/, ''), (e.source.match(/:L(\d+)$/) || [])[1])) : el('span', {className: 'dim small', textContent: '  no source'})); }), !links.length && dim('none')),
     card('Affected if this changes', affected),
     (i.was || []).length > 0 && card('Before', table(['What', 'Was', 'Until'], i.was.slice().reverse().map(w => [null, w.from ? `${w.property} (of ${w.from})` : w.property, w.value, w.until]))),
     card('Sources', i.evidence.map(quoteBlock), !i.evidence.length && el('div', {className: 'fails', textContent: 'Nothing cited.'})),

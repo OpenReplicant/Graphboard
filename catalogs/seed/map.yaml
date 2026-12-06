@@ -12,6 +12,20 @@ items:
       evidence:
       - recalled | model | known to the model when this seed was written; not checked online
       listedIn: catalogs
+    benchmarks:
+      title: Published benchmarks for memory and recall
+      description: Use these before writing a test of our own. Compare against full context and plain retrieval.
+      evidence:
+      - inferred | https://www.cognee.ai/agent-memory-evaluation-datasets-benchmarks | lists LoCoMo, LongMemEval and BEAM
+        as the agent-memory benchmarks (from a web search summary; page not read)
+      listedIn: catalogs
+    extraction:
+      title: Text to graph extraction, systems and test sets
+      description: How others turn text into a graph, and what to test it on. Read before building a pipeline stage.
+      evidence:
+      - inferred | https://arxiv.org/pdf/2510.20345 | a survey of LLM-empowered knowledge graph construction (from a web search
+        summary; only its reference list was seen)
+      listedIn: catalogs
     adopted-vocabularies:
       title: Vocabularies mapkit already uses
       description: Terms the packs adopt.
@@ -92,3 +106,140 @@ items:
       - recalled | model | known to the model when this seed was written; not checked online
       prefix: prov
       listedIn: adopted-vocabularies
+    longmemeval:
+      title: LongMemEval
+      description: 500 hand-made questions over long chat histories. Tests information extraction, multi-session reasoning,
+        temporal reasoning, knowledge updates and abstention. S setting is about 115k tokens over about 50 sessions; M is
+        about 1.5M tokens over about 500. ICLR 2025.
+      evidence:
+      - inferred | https://arxiv.org/abs/2410.10813 | 500 questions, five abilities, S and M settings, code at github.com/xiaowu0162/LongMemEval
+        (from a web search summary; page not read)
+      url: https://github.com/xiaowu0162/LongMemEval
+      checked: 2026-12-06
+      listedIn: benchmarks
+    locomo:
+      title: LoCoMo
+      description: 50 long conversations of up to 35 sessions with about 200 question-answer pairs each. Reported scores for
+        Zep, Mem0 and Graphiti are disputed and vary with how adversarial questions are counted, so compare only under one
+        scoring method. One report claims label errors and that a flat file scores 74%.
+      evidence:
+      - inferred | https://www.cognee.ai/agent-memory-evaluation-datasets-benchmarks | LoCoMo described with scores contested
+        between Zep and Mem0 (from a web search summary; page not read)
+      checked: 2026-12-06
+      listedIn: benchmarks
+    memoryagentbench:
+      title: MemoryAgentBench
+      description: 'Memory agents across four skills: accurate retrieval, test-time learning, long-range understanding, selective
+        forgetting. Reports Zep, Cognee and Mem0.'
+      evidence:
+      - inferred | https://arxiv.org/abs/2507.05257 | four competencies; compares Zep, Cognee and Mem0 (from a web search
+        summary; page not read)
+      url: https://arxiv.org/abs/2507.05257
+      checked: 2026-12-06
+      listedIn: benchmarks
+    graphiti:
+      title: Graphiti (Zep)
+      description: 'Ingests whole episodes: extract entities, resolve them (identity properties, then exact name, then semantic
+        candidates, the model deciding last), extract facts between them, resolve facts, set times, and invalidate contradicted
+        facts while keeping history. Its default prompt skips bare nouns.'
+      evidence:
+      - inferred | https://github.com/getzep/graphiti/pull/1964 | node resolution by identity, exact name, then semantic candidates;
+        contradicted facts get invalid_at (from a web search summary; page not read)
+      checked: 2026-12-06
+      listedIn: extraction
+    cognee:
+      title: Cognee
+      description: 'cognify: paragraph chunks, one model call per chunk returns entities and relations as structured output.
+        Optional OWL/RDF ontology; strict mode drops entities that match no class, with their edges.'
+      evidence:
+      - inferred | https://docs.cognee.ai/python-api/cognify | chunking, entity and relation extraction, optional ontology
+        resolver (from a web search summary; page not read)
+      url: https://docs.cognee.ai/python-api/cognify
+      checked: 2026-12-06
+      listedIn: extraction
+    re-docred:
+      title: Re-DocRED
+      description: DocRED with corrected annotations, for document-level relation extraction. Only 96 relation types and still
+        incomplete, so correct extra relations count as errors. Use as a sanity check.
+      evidence:
+      - inferred | https://aclanthology.org/2026.kallm-1.21/ | DocRED has incomplete annotations; Re-DocRED is the corrected
+        version (from a web search summary; page not read)
+      checked: 2026-12-06
+      listedIn: extraction
+    frugal-kg-construction:
+      title: Frugal KG Construction
+      description: A zero-shot pipeline with local models, self-consistency and wisdom of crowds, tested on DocRED with 500
+        samples. The closest published match to our setup.
+      evidence:
+      - inferred | https://arxiv.org/html/2604.11104 | local-LLM zero-shot pipeline evaluated on DocRED (from a web search
+        summary; page not read)
+      url: https://arxiv.org/abs/2604.11104
+      checked: 2026-12-06
+      listedIn: extraction
+    spacy:
+      title: spaCy
+      description: 'Rule and statistical pipeline: tokens, noun chunks, entities, an entity ruler for your own patterns. CPU
+        only, built for streaming (nlp.pipe). Vendor figures: en_core_web_lg about 10,000 words a second on CPU, the transformer
+        model about 684. Fixed label set unless you add rules or train.'
+      url: https://spacy.io/usage/facts-figures
+      checked: '2026-12-06'
+      listedIn: extraction
+      evidence:
+      - inferred | https://spacy.io/usage/facts-figures | en_core_web_lg 10,014 words per second on CPU, en_core_web_trf 684
+        (from a web search summary; page not read)
+    gliner:
+      title: GLiNER family
+      description: 'Small zero-shot entity models: you give the entity types as words and it finds spans. One on-device study:
+        about 9 times slower than spaCy small on CPU, with higher F1 on CoNLL (0.70 against 0.60). GLiNER2.5 (reported August
+        2026, 74M to 0.3B, Apache 2.0) has no span length limit; GLiNER-Relex does entities and relations together. Needs
+        a model download.'
+      url: https://arxiv.org/html/2610.00007v1
+      checked: '2026-12-06'
+      listedIn: extraction
+      evidence:
+      - inferred | https://arxiv.org/html/2610.00007v1 | spaCy sm 0.11 s against GLiNER-small 0.96 s; F1 0.595 against 0.698
+        (from a web search summary; page not read)
+    stanza:
+      title: Stanza
+      description: Stanford's neural NLP toolkit, many languages. Its own paper says it takes about 10 times spaCy's time
+        on CPU.
+      url: https://aclanthology.org/2020.acl-demos.14.pdf
+      checked: '2026-12-06'
+      listedIn: extraction
+      evidence:
+      - inferred | https://aclanthology.org/2020.acl-demos.14.pdf | about 10.3 times spaCy's runtime on CPU (from a web search
+        summary; page not read)
+    cognee-small-models:
+      title: Cognee with GLiNER (no LLM)
+      description: Cognee can extract entities and relations locally with GLiNER and FastEmbed, no LLM key, and picks entity
+        types from a short sample of each document's most informative sentences.
+      url: https://www.cognee.ai/small-models-in-ai-memory
+      checked: '2026-12-06'
+      listedIn: extraction
+      evidence:
+      - inferred | https://www.cognee.ai/small-models-in-ai-memory | LLM-free extraction with GLiNER and FastEmbed (from a
+        web search summary; page not read)
+    pet:
+      title: 'PET: process extraction from text'
+      description: '45 business process descriptions (about 400 sentences) annotated with Actor, Activity, Activity Data,
+        Further Specification, XOR and AND gateways, conditions, and flow / uses / actor-recipient relations. The closest
+        published match to the business pack. Test set only, MIT license, about 75 kB on Hugging Face (patriziobellan/PET;
+        v1.1 at PETv11 has fixes). Its loading script is no longer supported by recent datasets versions, so read the data
+        files directly. Baselines reported by third parties: CRF entity F1 0.74, end-to-end relation extraction 0.61; two-step
+        pipelines beat end-to-end neural models in a 10-tool comparison.'
+      url: https://huggingface.co/datasets/patriziobellan/PET
+      checked: '2026-12-06'
+      listedIn: extraction
+      evidence:
+      - inferred | https://huggingface.co/datasets/patriziobellan/PET | 45 documents, IOB2 tags for Actor, Activity, Activity
+        Data and others, MIT license, 74.8 kB (from the dataset card as read by a fetch agent; files not downloaded)
+    paged:
+      title: 'PAGED: procedural graph extraction'
+      description: A benchmark for extracting procedural graphs (steps and their order) from documents. Not read beyond its
+        title and listing.
+      url: https://arxiv.org/pdf/2408.03630
+      checked: '2026-12-06'
+      listedIn: extraction
+      evidence:
+      - 'inferred | https://arxiv.org/pdf/2408.03630 | titled PAGED: a benchmark for procedural graphs extraction from documents
+        (from a web search listing; page not read)'

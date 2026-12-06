@@ -20,6 +20,8 @@ def item(folder, item, fields, problems):
         item["requires"], item["derive"] = {}, {}
     proof = fields.get("proof") or {}
     for prop, line in (proof.items() if isinstance(proof, dict) else []):
+        if str(prop).partition(":")[0] in item["rel"]:
+            continue   # a relation's proof, read by the core
         m = mapkit.EVIDENCE.match(str(line))
         if not m or prop not in item["values"]:
             problems.append(f"{item['id']}: proof of {prop} needs the property and an evidence line")

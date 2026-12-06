@@ -132,6 +132,26 @@ def vocabulary(types, relations):
             "relation_terms": {n: r[2] for n, r in rels.items()}}
 
 
+def edge_proof(folder, slug, rel, proof, problems):
+    """Where a relation came from. proof: {relation: line} covers every target of that relation; {"relation:target": line}
+    one. Returns {"relation:target": evidence}. Keys that are not relations are properties' proofs, read elsewhere."""
+    out = {}
+    for key, line in (proof.items() if isinstance(proof, dict) else []):
+        relation, _, target = str(key).partition(":")
+        if relation not in rel:
+            continue
+        m = EVIDENCE.match(str(line))
+        if not m or (target and target not in rel[relation]):
+            problems.append(f"{slug}: proof of {key} needs an existing link and an evidence line")
+            continue
+        status = verify(folder, m[2], m[3])
+        if status == "missing":
+            problems.append(f"{slug}: quote not found at {m[2]} (proof of {key})")
+        for t in [target] if target else rel[relation]:
+            out.setdefault(f"{relation}:{t}", {"trust": m[1], "source": m[2], "quote": m[3], "status": status})
+    return out
+
+
 @functools.cache
 def modules_in(where):
     """The modules: packs whose card says module:, each adding words, and what they do, to the maps that take it on."""
@@ -302,6 +322,7 @@ def build(folder, doc=None):
                 "fields": {k: squash(", ".join(map(str, v)) if isinstance(v, list) else v) for k, v in fields.items()
                            if k not in RELATIONS and k not in ("title", "evidence") and plain(v)}}
         item["aliases"] = many(fields.get("aliases"))
+        item["edge_proof"] = edge_proof(folder, slug, item["rel"], fields.get("proof"), problems)
         item["was"], broken = history.read(fields.get("was"))
         if broken:
             problems.append(f"{slug}: {broken}")

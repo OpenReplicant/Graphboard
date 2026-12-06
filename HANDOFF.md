@@ -1,13 +1,19 @@
-# Handoff, 2026-12-05 (end of day)
+# Handoff, 2026-12-06
 
 ## Start here (new session)
 
-**First, remind the owner** (asked for on 2026-12-05, for 2026-12-06): bring API keys for other free model servers:
-Groq, Gemini, Mistral and Cloudflare. They go in `.env` as `GROQ_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, then
-`./providers.py ~/mind`. Cloudflare is not in `providers.py` yet: check what Bifrost needs for it (likely an account id
-as well as a token) before naming its variables.
+**2026-12-06 (newer than everything below; read `docs/principles.md` first):** the owner wants published benchmarks, not
+our own tests, and catalogs (slot to options) treated as part of self-mapping. Done today, uncommitted: relations carry
+their own proof (`edge_proof`, shown in the item's Links), the `benchmarks` and `extraction` sets in `catalogs/seed`
+(evidence `inferred`, from search summaries, pages not read), and the gateway has groq and gemini added (mistral removed;
+Cloudflare still not wired). Agreed next: **extraction pipeline before any benchmark run** (stages in `principles.md`;
+first step is its split and extract stages with the quote guard; extractors `groq/openai/gpt-oss-120b` and
+`gemini/gemini-3.5-flash-lite`). After that, LongMemEval `oracle` sample: ask before downloading, and check its real size
+and dataset id first (unverified). Then a Table lens in `cms.html`. The shared catalog at `~/Clients/catalog` was made from
+the old seed and lacks the new entries. Not proven: the agent and chat have never run with a model.
+This file is a layered diary (500 lines); lasting ideas go in `docs/`, and it should be cut down to state and next steps.
 
-Branch `general-graph-map`, no remote. Everything is committed (see `git log`). `./test.sh`: 94 pass.
+Branch `general-graph-map`, no remote. Last commit `176b655`; today's work and earlier bench changes are uncommitted. `./test.sh`: 95 pass.
 The sections below are newest first; where an older one disagrees, the newer one holds. `docs/theory.md` has the
 owner's wider framing.
 
@@ -32,6 +38,11 @@ both resident. Update: memory cases with both resident and same-or-new on (k2, s
 median 15.0 s, 3 stopped or errored, 0 duplicates, 1 change left waiting (`bench/results/k2-same-both-loaded-*`): no
 loss against the decider-on-CPU run (38, 15.5 s). "-ngl 0" is not pure CPU: the decider only reads the prompt, and
 llama.cpp's CUDA build still sends big prompt batches to the GPU (hence 0.57 s, not the 3.2 s of `CUDA_VISIBLE_DEVICES=""`).
+Reverse split (k2 partly on CPU, decider all on GPU `-ngl 99 -ub 4096`, 5.8 GB): k2 `--gpu 0` 9.5 tokens/s, 0.25 12.5,
+0.30 13 (largest that loads; 0.35 and up fail to allocate the KV cache); decider 0.20 s; scores identical at every split.
+Memory cases at 0.30: 38/52, 40 neutral, 3 stopped (same as both-loaded) but 40.75 s a case against 14.25 s. So keep
+k2 on the GPU and the decider at `-ngl 4`. LM Studio seems to keep the 16384 KV cache on the GPU once any layers are
+offloaded (`--gpu 0` uses ~180 MiB, 0.25 jumps 1.7 GB).
 Scripts were in the session scratchpad only (`run.sh`, `probe.py`).
 
 **Next (proposed, owner has not chosen):**
@@ -81,6 +92,33 @@ empty or garbled replies (2 for notes), which retrying now covers; none came bac
 Confident mistakes are the model stating 0.8 or more while wrong: they stay about equal. Not tried: more rules than
 fit in a prompt, a second seed, other models. The harness's `uv` run fetched `cryptography` (a dependency of the
 script's declared `mcp`); no other download.
+
+**Replication blocked (2026-12-06, 00:30):** the 120-episode, 30-extra-rule run and its seeds could not finish: OpenRouter's
+free-model daily cap for Nemotron was reached (`free-models-per-day-high-balance`, HTTP 429). A 120-episode three-arm
+run is roughly 500 calls, so seeds 1 to 3 plus the small task need about 2,000: spread them over days, one arm at a
+time, or use the local k2 (`lmstudio/k2-horizon-3.7b`) or the other free providers once their keys are in. `learn.py`
+now waits out 429s and marks rows `error`.
+
+**Empty-map test, k2 local, 8 runs each of the 6 cases that start from an empty map (2026-12-06):** plain 37/48 passed
+(3 to 6 a run), with `thing` and `place` listed from the start (`bench/run.py --types thing,place`) 40/48 (4 to 6 a
+run). The 3 extra passes sit inside the run-to-run spread: **null result, no starter types added**. By case, plain then
+with types: fact-no-machinery-types 3 then 6, link-chain 4 then 6, fact-person 5 then 6, self-both-names 1 then 0,
+the other two equal (8 and 8, 8 and 7). So the "empty map makes k2 invent types" idea (k2 analysis, explanation 2) is
+at best a small effect; most of the small-versus-large gap is run-to-run noise (same configuration, 12 cases differ).
+
+**Learning over attempts on local k2 3.7B, 36 rules, 90 orders, seed 1, one run (2026-12-06,
+`bench/results/learn-k2-horizon-3.7b-20261206-015127.jsonl`):** right by thirds (of 30): none 3, 4, 4; notes 8, 24, 23;
+recall 8, 24, 24. No errors. On the 53 orders whose rule had come up before: notes 51 right, recall 50, none 3. Prompt
+memory: notes 2,799 characters on average (up to 4,317), recall 703 (up to 888), so recall matches notes at about a
+quarter of the prompt, which is the only edge seen so far; accuracy is equal. k2 is confident when wrong in every arm
+(30 to 32 mistakes at 0.8 or more, 3 for none), so its stated confidence does not tell a user when to check. One seed,
+one model; the Nemotron seeds wait for the daily quota. Not yet shown: recall beating notes where notes no longer fit.
+
+**Larger local k2 run stopped (2026-12-06, 240 orders, 80 extra rules, seed 2):** after 3 hours the notes and recall arms
+had only reached order ~38 to 44, because many calls came back with no usable JSON and were retried (some 200 s each),
+while the no-memory arm finished 228. Stopped by me; rows kept in `bench/results/learn-k2-horizon-3.7b-*`, unfinished,
+not compared. Likely cause (unverified): with long memory and many rules the reasoning model spends its 1,500-token
+limit thinking. If this is run again: raise `max_tokens` for k2 or use a non-reasoning model, and log the empty replies.
 
 ## Latest, 2026-12-05 late
 

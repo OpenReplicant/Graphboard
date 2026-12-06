@@ -4,3 +4,4 @@ examples/*/graph/
 bench/results/
 .claude/worktrees/
 .env
+.venv-extract/

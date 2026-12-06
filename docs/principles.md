@@ -1,0 +1,91 @@
+# Principles (set with the owner, 2026-12-06)
+
+Short and lasting. Session state belongs in `HANDOFF.md`; the wider framing is in `theory.md`.
+
+## Three lenses on one store
+A map is items with a type and properties, plus typed relations. There are three ways to slice it, and they are
+views of that one store, not layers: **sets** (items by type), **tables** (items by their properties) and **graphs**
+(items by their relations). Not covered by these: time (`was` history), per-claim provenance (evidence), ordering.
+The "1D/2D/3D" picture is the owner's; a design review (Opus, same day) found it useful as a way to remember the three
+views but wrong as dimensions. Next for the dashboard: a Table lens with each type's properties as columns, so
+"no source" cells show at a glance.
+
+## Catalogs and slots (the blueprint)
+The map is a blueprint where parts can be swapped. A **slot** is a place a part fits; a **catalog** lists the
+compatible **options** for a slot, for anything, including ontologies (a catalog of catalogs). It is computed over
+the graph (`compat.py`: fits, fails, unknown) and lives in `packs/design`, not in the core. A catalog's members form a
+set, but the concept is slot to options. Knowing what alternatives exist is how the agent finds changes it would
+otherwise skip: it is part of self-mapping and self-maintenance, not a later extra.
+
+## Never assume
+Check the store first (`find`, `recall`, `catalog_find`), then research with citations, then write back: new members,
+corrections, the change in history. `recalled` evidence is a hypothesis until checked. Not finding something is
+"unknown" unless someone checked and said so. Keep it light: evidence trust (`stated | inferred | recalled`) and
+`unknown` versus `fails` already carry most of this. Relations now carry their own proof (`proof: {relation: line}` or
+`{"relation:target": line}`, read into `edge_proof`). No set-level "complete" flag for now: a completeness claim is one
+more sourced item. The loop belongs in the agent skill, not the schema.
+
+## Use existing benchmarks
+Do not write our own tests where published ones exist. Search the catalog and the web first, and say what was searched
+when building something custom. See `catalogs/seed` (`benchmarks`): LongMemEval, LoCoMo, MemoryAgentBench. Published
+scores for graph memory are contested and often not better than full context or plain retrieval, so compare under one
+scoring method and against those baselines. Ask before downloading.
+
+## Extraction before benchmarks
+Every benchmark and every client folder starts by turning text into a graph, so a recall score is meaningless if
+extraction is weak. Pipeline, each stage testable alone: split (keep line numbers and dates), extract entities, then
+edges (two passes, each with the quote guard), resolve duplicates cheap to semantic (exact, then candidates, the model
+only for what is left; `same.py`), write through `edit_map`, measure the guard's counts. What Graphiti and Cognee do is
+in the catalog (`extraction`). Extraction tests: Re-DocRED (corrected, still incomplete) as a sanity check, and
+open-domain sets built from multi-hop QA.
+
+## Models for tests
+All through the one gateway (`./providers.py ~/mind`, keys in `.env`, free tiers only, made-up or public material
+only). Working 2026-12-06: openrouter (Nemotron free), groq (`openai/gpt-oss-120b`, `openai/gpt-oss-20b`,
+`qwen/qwen3.8-27b`), gemini (`gemini-3.5-flash-lite`; `gemini-2.5-flash` is closed to new users). Mistral ended its
+free API and was removed. Cloudflare is not wired.
+
+## Measured on Re-DocRED (2026-12-06; `bench/redocred.py`, `bench/redocred_gliner.py`; dev_revised, 40 documents, seed 1)
+Person / organisation / location entities (473), first mention each, sentence by sentence. Wikipedia text, three clean
+types, one wording written before the data, so this does not yet say anything about business text.
+- **extract.py** (spaCy + regex candidates, gate, three type questions to the decision model): 85% found and typed
+  right end to end (86% with the gate line at 0.3). Candidates found 95% of gold things; the gate dropped 203 of 203
+  dates and numbers; type accuracy 96%, and confidence separates: nothing wrong among 234 answers above 0.99.
+  `calibrate.widest` puts the 5% line at 0.957 (79% of answers, upper bound 2.7%). Most type errors are DocRED's own
+  labels (nationalities as LOC). Cost: about 6 candidates a sentence, 4 questions each, about 0.5 s a question.
+- **GLiNER small v2.1, CPU** (`urchade/gliner_small-v2.1`, labels person / organization / location, exact span): 75% at
+  threshold 0.5, 78% at 0.3, 37 ms a sentence, 2.4 spans a sentence. So extract.py is about 8 points better and about
+  350 times slower. The decision model earns its cost only where GLiNER is unsure or wrong: the next test is GLiNER
+  proposing and the decider verifying the doubtful ones, with GLiNER's score as one more thing to calibrate.
+- Setup: `.venv-extract` (git-ignored) holds spaCy, CPU torch, gliner. On this machine an expired Hugging Face token
+  makes public downloads fail with "not found": set `HF_HUB_DISABLE_IMPLICIT_TOKEN=1`.
+- **GLiNER large v2.1, CPU** (same documents; 225 ms a sentence, 6 times the small one): exact span 78% at 0.5 and 79% at
+  0.3. Counting a prediction that contains or is inside the gold span, it finds 462 of 473 and types 419 right (89%).
+  So most of the gap to extract.py was span boundaries ("the Gulf of Mexico"), not understanding, and on this task
+  GLiNER large is about as good as extract.py (85%, exact spans) at a fraction of the cost. extract.py's own numbers
+  were scored on exact spans too, so compare the exact-span rows with each other and treat the loose row as the
+  fairest view of what each one can do. The decision model has shown no accuracy edge on clean person / organisation /
+  location text.
+- **Two tiers** (`bench/redocred_tiers.py`; GLiNER large proposes, the decision model checks what GLiNER is unsure of;
+  lines tuned on one half of the 40 documents and scored on the other, both ways, pooled; 473 entities; GLiNER spans
+  matched loosely). At a 5% target: 399 right, 27 wrong, 47 left for a person, 969 decision-model questions. Tier 1
+  kept 139 (133 right), the decision model decided 287 (266 right, 7% wrong), 36 stayed unsure. The same pipeline run
+  with the decision model only (candidates, gate, type) got 400 right and needed about 8,700 questions (2,191
+  candidates, four questions each): the same number right at about a ninth of the questions. At a 10% target:
+  422 right, 40 wrong, 255 questions, no better than GLiNER alone (419 right, 43 wrong). Findings: the escalated
+  cases are the hard ones, so the decision model's line tuned on all cases did not hold on them (7% wrong against 4%
+  overall): fit lines on the cases that will be escalated, not on everything. GLiNER's confidence only reached a 5%
+  line with all 40 documents (0.944), not with 20, so lines need a few hundred labelled answers each. "Decision model
+  alone on the gold span" (455 right) is a ceiling, not a pipeline: it was handed the right span.
+
+## Tiers in extract.py, and the business-text gap (2026-12-06)
+`extract.py --proposer gliner --decider URL`: GLiNER large types each span from the map's type names, every span kept
+goes to the decision model for the gate and one check of that type (one request), and anything it disagrees with or
+GLiNER is unsure of gets the full type questions. Settings can sit in ROOT/mapkit.yaml under `extract:` (candidates,
+proposer, gliner_model, decider). On the made-up Fernhill overview this ran in about 70 s against 200 s for the
+decision model alone, with `Office`, `Workshop` and `Surveyor` (which GLiNER typed wrongly from names alone) moving to
+the unsure list; `Team`, a table header, is still kept as an organisation. GLiNER's keep line (0.95) came from
+person / organisation / location and does not transfer to the pack's types: it needs a line fitted on labels for these
+types. No business gold has been scored yet. PET (catalog, `extraction`) is the published set for it: Actor, Activity
+and Activity Data spans in 45 process descriptions. `bench/pet_gliner.py` is ready for it (GLiNER label styles: name,
+gloss, definition; strict and overlap scoring) and was only run on the one example row printed on PET's card.
