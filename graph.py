@@ -10,6 +10,7 @@ from urllib.parse import quote
 import yaml
 
 import mapkit
+import storage
 
 NS = "urn:mapkit:"
 PREFIXES = {"org": "http://www.w3.org/ns/org#", "foaf": "http://xmlns.com/foaf/0.1/", "schema": "https://schema.org/",
@@ -33,7 +34,7 @@ def load(folder):
     folder = Path(folder)
     data = mapkit.build(folder)
     try:
-        doc = yaml.safe_load((folder / "map.yaml").read_text()) or {}
+        doc = yaml.safe_load(storage.of(folder).read() or "") or {}
         raw = {str(n): f for g in (doc.get("items") or {}).values() for n, f in (g or {}).items()}
     except (OSError, yaml.YAMLError, AttributeError):
         raw = {}

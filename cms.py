@@ -12,6 +12,7 @@ import local
 import mapkit
 import modules
 import reshape
+import storage
 
 HIDDEN = ("graph",)
 
@@ -36,13 +37,9 @@ def files(folder):
 def data(folder):
     folder = Path(folder).resolve()
     built, info, pack = mapkit.build(folder), card(folder), mapkit.pack_of(folder)
-    try:
-        lines = (folder / ".mapkit" / "log.jsonl").read_text().splitlines()[-30:]
-    except FileNotFoundError:
-        lines = []
     recent = [{"at": r["at"], "action": r["action"],
                "what": approval.describe(r["change"]) if "change" in r else "; ".join(r.get("done", []))}
-              for r in (json.loads(l) for l in reversed(lines))]
+              for r in reversed(storage.of(folder).logged(30))]
     waiting = [{"id": w["id"], "why": w.get("why") or approval.WHY[w["kind"]], "what": approval.describe(w["change"]),
                 "same_as": (w.get("same") or {}).get("item"),
                 "evidence": mapkit.many(w["change"].get("evidence")) + mapkit.many(w["change"].get("add_evidence"))}

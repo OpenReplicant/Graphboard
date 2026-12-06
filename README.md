@@ -116,6 +116,11 @@ Words alone do not find a synonym. Embeddings from a server on this computer can
 
 `bench/recall_score.py [--embed URL]` scores it on made-up cases (`bench/recall.yaml`).
 
+## Where it is kept
+
+A map is `map.yaml` and the approval state is under `.mapkit/`, behind one small interface (`storage.py`), so another
+store can be added without changing checks, approval or history.
+
 ## Business maps
 
 **Prospecting:** add a prospect with their website, open the chat, and ask it to research them

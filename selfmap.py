@@ -10,6 +10,7 @@ from pathlib import Path
 import yaml
 
 import mapkit
+import storage
 
 SUFFIXES = {".py", ".html", ".js", ".yaml", ".md", ".sh"}   # selfruntime.yaml among them
 SKIP = ("vendor/", "examples/", "mockups/", "docs/")
@@ -117,8 +118,8 @@ def refresh(folder, source=mapkit.HERE, help_text=None):
     folder = folder.resolve()
     copy_code(folder, source)
     found = extractor().changes(folder)
-    path = folder / "map.yaml"
-    doc = (yaml.safe_load(path.read_text()) if path.exists() else None) or {"domain": "self"}
+    kept_in = storage.of(folder)
+    doc = yaml.safe_load(kept_in.read() or "") or {"domain": "self"}
     items = doc.get("items") or {}
     old = {str(n): (t, f or {}) for t, g in items.items() for n, f in (g or {}).items()}
     new = {}
@@ -178,7 +179,7 @@ def refresh(folder, source=mapkit.HERE, help_text=None):
     problems = mapkit.build(folder, doc)["problems"]
     if problems:
         raise ValueError("the self map was not updated: " + "; ".join(problems[:5]))
-    path.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=120))
+    kept_in.write(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=120))
     import graph
     graph.export(folder)
     return f"{len(new)} items from {source}" + (f", {len(gone)} gone" if gone else "")

@@ -19,6 +19,7 @@ import yaml
 import mapkit
 import reshape
 import same
+import storage
 
 MODES = ("review", "add", "auto")
 WHY = {"add": "a sourced addition", "inferred": "rests on inference, recall or an unchecked source",
@@ -39,10 +40,8 @@ def allowed(setting):
 
 
 def document(folder):
-    try:
-        doc = yaml.safe_load((Path(folder) / "map.yaml").read_text())
-    except FileNotFoundError:
-        doc = None
+    text = storage.of(folder).read()
+    doc = None if text is None else yaml.safe_load(text)
     return doc if isinstance(doc, dict) else {}
 
 
@@ -77,32 +76,26 @@ def kind(folder, change, items):
     return "add"
 
 
-def store(folder):
-    path = Path(folder) / ".mapkit"
-    (path / "history").mkdir(parents=True, exist_ok=True)
-    return path
-
-
 def items_of(folder):
     """name -> fields of the items in the map as saved."""
     return {str(n): f or {} for g in (document(folder).get("items") or {}).values() for n, f in (g or {}).items()}
 
 
 def queue(folder):
-    try:
-        return json.loads((Path(folder) / ".mapkit" / "queue.json").read_text())
-    except FileNotFoundError:
-        return []
+    return storage.of(folder).queue()
 
 
 def keep_queue(folder, entries):
-    (store(folder) / "queue.json").write_text(json.dumps(entries, indent=1, ensure_ascii=False, default=str))
+    storage.of(folder).keep_queue(entries)
 
 
 def log(folder, action, **what):
-    entry = {"at": datetime.datetime.now().isoformat(timespec="seconds"), "action": action, **what}
-    with open(store(folder) / "log.jsonl", "a") as f:
-        f.write(json.dumps(entry, ensure_ascii=False, default=str) + "\n")
+    storage.of(folder).add_log({"at": datetime.datetime.now().isoformat(timespec="seconds"), "action": action, **what})
+
+
+def current(folder):
+    """A fingerprint of the map as saved."""
+    return digest(storage.of(folder).read() or "")
 
 
 def digest(text):
@@ -111,17 +104,13 @@ def digest(text):
 
 def save(folder, changes):
     """Apply CHANGES, keeping the map as it was. Returns (done, problems)."""
-    path = Path(folder) / "map.yaml"
-    before = path.read_text() if path.exists() else ""
+    before = storage.of(folder).read() or ""
     done, new, after = mapkit.edit_map(folder, changes)
     if not new:
         waiting, moved = reshape.follow_queue(queue(folder), changes, linking(after, queue(folder)))
         if moved:
             keep_queue(folder, waiting)
-        history = store(folder) / "history"
-        n = max((int(p.stem) for p in history.glob("*.json")), default=0) + 1
-        (history / f"{n}.json").write_text(json.dumps({"before": before, "after": digest(path.read_text()), "done": done,
-                                                       "queue": moved}, default=str))
+        storage.of(folder).keep_undo({"before": before, "after": current(folder), "done": done, "queue": moved})
     return done, new
 
 
@@ -347,7 +336,7 @@ def decide(folder, which, yes, who=None):
             new = [str(e)]
         if new:
             raise ValueError("cannot apply (it may depend on another waiting change): " + "; ".join(new))
-        save_id = digest((Path(folder) / "map.yaml").read_text())
+        save_id = current(folder)
     for e in chosen:
         log(folder, "approved" if yes else "rejected", id=e["id"], kind=e["kind"], change=e["change"])
         if who and e.get("same") and str(e["change"].get("set")) not in saved_before:
@@ -374,7 +363,7 @@ def same_as(folder, which, who=None):
         _, new = save(folder, [{"set": other, "add_evidence": quotes}])
         if new:
             raise ValueError("cannot apply: " + "; ".join(new))
-        save_id = digest((Path(folder) / "map.yaml").read_text())
+        save_id = current(folder)
     log(folder, "merged", id=entry["id"], kind=entry["kind"], change=change, into=other)
     if who:
         same.label(folder, entry["same"], True, "said it is the same", who, save=save_id)
@@ -386,18 +375,18 @@ def same_as(folder, which, who=None):
 
 def undo(folder):
     """Put the map back as it was before the last save, unless something else has changed it since."""
-    history = Path(folder) / ".mapkit" / "history"
-    last = max(history.glob("*.json"), key=lambda p: int(p.stem), default=None)
+    kept = storage.of(folder)
+    last = kept.last_undo()
     if not last:
         raise ValueError("nothing to undo")
-    record, path = json.loads(last.read_text()), Path(folder) / "map.yaml"
-    if digest(path.read_text()) != record["after"]:
+    key, record = last
+    if current(folder) != record["after"]:
         raise ValueError("the map has changed since that save, outside this history; not undone")
-    path.write_text(record["before"])
+    kept.write(record["before"])
     followed = record.get("queue") or []            # what waited goes back to the names it had
     if followed:
         keep_queue(folder, [next((was for now, was in followed if now == e), e) for e in queue(folder)])
-    last.unlink()
+    kept.drop_undo(key)
     same.retract(folder, record["after"])      # an answer that was undone is no longer an answer
     log(folder, "undone", done=record["done"])
     import graph

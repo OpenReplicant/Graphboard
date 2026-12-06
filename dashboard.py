@@ -13,6 +13,7 @@ import approval
 import chat
 import cms
 import mapkit
+import storage
 
 STAGES = ["prospect", "consultation booked", "consulted", "proposal sent", "client", "not now"]
 CSS = """<style>
@@ -73,13 +74,9 @@ def review(folder, message=""):
         f"<pre>{e(chr(10).join(mapkit.many(w['change'].get('evidence')) + mapkit.many(w['change'].get('add_evidence'))))}</pre>"
         f"{button('approve', w['id'], 'Approve')}{button('reject', w['id'], 'Reject')}"
         f"{button('same', w['id'], e('It is ' + w['same']['item'])) if w.get('same') else ''}</div>" for w in approval.queue(folder))
-    try:
-        lines = (folder / ".mapkit" / "log.jsonl").read_text().splitlines()[-25:]
-    except FileNotFoundError:
-        lines = []
     recent = "".join(f"<li><span class=dim>{e(r['at'])} · {e(r['action'])}</span> "
                      f"{e(approval.describe(r['change']) if 'change' in r else '; '.join(r.get('done', [])))}</li>"
-                     for r in reversed([json.loads(l) for l in lines]))
+                     for r in reversed(storage.of(folder).logged(25)))
     return page(f"Review · {name}", f"<a href='{base}'>← {e(name)}</a><h1>Review</h1><div class=card>Approve: {modes}"
                 f"<div class=dim>Auto-add saves sourced additions. Auto saves everything that passes the checks, before you see it.</div></div>"
                 + (f"<p><b>{e(message)}</b></p>" if message else "")

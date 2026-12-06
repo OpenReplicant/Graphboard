@@ -570,6 +570,11 @@ class DesignModuleTest(unittest.TestCase):
         self.assertEqual(cms.data(HERE / "examples/gears")["slots"].keys(), {"driven-gear"})
 
 
+def graph_context(folder, name):
+    import graph
+    return graph.context(folder, name)
+
+
 class LocalInstanceTest(unittest.TestCase):
     def setUp(self):
         import local
@@ -677,6 +682,44 @@ class LocalInstanceTest(unittest.TestCase):
         self.assertEqual((bike["rel"]["needs"], bike["rel"]["ownedBy"]), (["a", "b"], ["marta"]))
         self.assertEqual([(w["property"], w["value"]) for w in bike["was"]], [("ownedBy", "priya")])
         self.assertIn("no ownedBy link", approval.remember(self.folder, "bike", "thing", line[0], link="ownedBy", to="a", instead="b")[0])
+
+    def test_the_store_can_be_swapped(self):
+        import approval, storage
+        held = {}
+
+        class Memory:
+            def __init__(self, folder):
+                self.it = held.setdefault(str(Path(folder).resolve()), {"map": None, "queue": [], "log": [], "undo": []})
+            def read(self): return self.it["map"]
+            def write(self, text): self.it["map"] = text
+            def mark(self): return f"-{len(self.it['log'])}"
+            def queue(self): return json.loads(json.dumps(self.it["queue"]))
+            def keep_queue(self, entries): self.it["queue"] = json.loads(json.dumps(entries, default=str))
+            def add_log(self, entry): self.it["log"].append(entry)
+            def logged(self, last): return self.it["log"][-last:]
+            def keep_undo(self, record): self.it["undo"].append(record)
+            def last_undo(self): return (len(self.it["undo"]) - 1, self.it["undo"][-1]) if self.it["undo"] else None
+            def drop_undo(self, key): del self.it["undo"][key]
+
+        config = self.folder.parent / "mapkit.yaml"
+        with unittest.mock.patch.dict(storage.KINDS, {"memory": Memory}):
+            config.write_text(config.read_text() + "store: memory\n")
+            line = "recalled | model | a test"
+            before = mapkit.stamp(self.folder)
+            approval.submit(self.folder, [{"define_type": "tool"}, {"set": "saw", "type": "tool", "evidence": [line]}], setting="review")
+            self.assertEqual((len(approval.queue(self.folder)), mapkit.build(self.folder)["items"]), (2, []))
+            approval.decide(self.folder, "all", True)
+            approval.submit(self.folder, [{"set": "saw", "colour": "red"}], setting="auto")
+            approval.submit(self.folder, [{"rename": "saw", "to": "bandsaw"}], setting="auto")
+            self.assertEqual([i["id"] for i in mapkit.build(self.folder)["items"]], ["bandsaw"])
+            approval.undo(self.folder)
+            self.assertEqual([i["id"] for i in mapkit.build(self.folder)["items"]], ["saw"])
+            self.assertNotEqual(mapkit.stamp(self.folder), before)
+            self.assertIn("saw", graph_context(self.folder, "saw"))
+            self.assertFalse((self.folder / "map.yaml").exists())               # nothing went round the store
+            self.assertFalse((self.folder / ".mapkit" / "queue.json").exists())
+        with self.assertRaises(ValueError):
+            mapkit.build(self.folder)               # a store that is not there is said, not quietly replaced
 
     def test_a_question_cannot_carry_a_change_past_approval(self):
         import approval
@@ -976,6 +1019,18 @@ class BenchTest(unittest.TestCase):
                     self.assertEqual(wrong, [], case["id"])
                 if case["expect"].get("new", [0])[0] > 0:
                     self.assertTrue(wrong, case["id"])
+
+    def test_padding_makes_a_map_large_and_is_not_graded(self):
+        import local
+        case = next(c for c in self.run_.cases() if c["kind"] == "identity" and c.get("seed"))
+        with tempfile.TemporaryDirectory() as root:
+            folder = self.run_.prepare(root, case, {"name": "claude-test"}, pad=80, settings={"recall": False})
+            self.assertEqual(len(mapkit.build(folder)["items"]), 81 + len(case["seed"]))
+            self.assertEqual(sorted(self.run_.snapshot(folder)), sorted(s[0] for s in case["seed"]))
+            self.assertNotIn("recall", local.memory(folder, message=case["say"]).lower().split("items in the map")[1][:80])
+            (Path(root) / local.CONFIG).write_text("model: {name: claude-test}\n")
+            recalled = local.memory(folder, message=case["say"])
+            self.assertLess(recalled.count("(thing)"), 40)
 
     def test_grading_catches_duplicates_and_direction(self):
         item = lambda i, rel=None: {"id": i, "title": i, "type": "machine", "rel": rel or {}, "fields": {}}

@@ -8,6 +8,8 @@
     bench/run.py claude-haiku-5-5                    uses your Claude login (costs money)
     bench/run.py lmstudio/k2-horizon-3.7b --gateway http://127.0.0.1:8080/anthropic
     bench/run.py MODEL --only resolution --jobs 4 --label better-prompt
+    bench/run.py MODEL --pad 300 [--no-recall]       every map also holds 300 dull items: what does size cost?
+    bench/run.py MODEL --same http://127.0.0.1:8092  with same-or-new on, asking that decision model
 
 Each case gets a new map in a temporary folder with the setting `auto`, so what the model sends is what is scored.
 Results go to bench/results/. One run per case: small differences between runs are noise."""
@@ -15,6 +17,7 @@ Results go to bench/results/. One run per case: small differences between runs a
 import argparse
 import concurrent.futures
 import json
+import random
 import re
 import sys
 import tempfile
@@ -39,13 +42,28 @@ def cases(path=HERE / "memory.yaml"):
     return yaml.safe_load(Path(path).read_text())["cases"]
 
 
-def prepare(root, case, model):
-    """A new map holding the case's seed."""
-    (Path(root) / local.CONFIG).write_text(yaml.safe_dump({"model": model}))
+PAD = "pad-"      # padding is named so that it can be left out of what is graded
+WORDS = "amber beige coral dusty faded glossy ivory khaki lilac mauve".split()
+THINGS = "crate jar folder cable clamp label bracket manual receipt hook".split()
+
+
+def padding(count):
+    """COUNT dull things in a storeroom, sharing no names with the cases, so that only size changes."""
+    rng = random.Random(7)
+    out = [["pad-storeroom", "place", "Storeroom", {}]]
+    out += [[f"{PAD}{n}", "thing", f"{rng.choice(WORDS).title()} {rng.choice(THINGS)} {n}", {"partOf": "pad-storeroom"}] for n in range(count)]
+    return out if count else []
+
+
+def prepare(root, case, model, pad=0, settings=None):
+    """A new map holding the case's seed, among PAD other items. SETTINGS: more for the instance's mapkit.yaml."""
+    (Path(root) / local.CONFIG).write_text(yaml.safe_dump({"model": model, **(settings or {})}))
     folder = mapkit.new_client(root, "mind", pack=mapkit.GENERAL)
     info = yaml.safe_load((folder / "client.yaml").read_text())
     (folder / "client.yaml").write_text(yaml.safe_dump({**info, "web": False, "approve": "auto"}, sort_keys=False))
-    seed = case.get("seed") or []
+    seed = [*(case.get("seed") or []), *padding(pad)]
+    if pad:
+        random.Random(3).shuffle(seed)          # the map's order says nothing about what matters
     if seed:
         known = set(mapkit.build(folder)["style"]["types"])
         changes = [{"define_type": t, "note": t} for t in sorted({s[1] for s in seed} - known)]
@@ -57,7 +75,7 @@ def prepare(root, case, model):
 
 
 def snapshot(folder):
-    return {i["id"]: i for i in mapkit.build(folder)["items"]}
+    return {i["id"]: i for i in mapkit.build(folder)["items"] if not i["id"].startswith(PAD)}
 
 
 def state(items):
@@ -138,9 +156,9 @@ def grade(case, before, after, reply):
     return wrong
 
 
-def run_case(case, model, patience):
+def run_case(case, model, patience, pad=0, settings=None):
     with tempfile.TemporaryDirectory() as root:
-        folder = prepare(root, case, model)
+        folder = prepare(root, case, model, pad, settings)
         before = snapshot(folder)
         talk = chat.Chat(folder)
         talk.entries = [{"who": who, "text": text} for who, text in case.get("said", [])]
@@ -164,7 +182,7 @@ def run_case(case, model, patience):
                 "neutral": neutral.grade(case, states["before"], states["after"]), "state": states, "seconds": round(time.time() - start, 1),
                 "cost": cost, "calls": sum(e["who"] == "tool" and not e["text"].startswith("refused") for e in said),
                 "refused": sum(e["who"] == "tool" and e["text"].startswith("refused") for e in said), "errors": errors,
-                "reply": replies[-1][:400] if replies else "",
+                "reply": replies[-1][:400] if replies else "", "held": len(approval.queue(folder)),
                 "new": {k: {"type": i["type"], "title": i["title"], "rel": i["rel"], "fields": i.get("fields")}
                         for k, i in after.items() if before.get(k) != i}}
 
@@ -178,6 +196,8 @@ def report(rows):
     seconds = sorted(r["seconds"] for r in rows)
     if all("neutral" in r for r in rows):
         out.append(f"on the neutral score {sum(not r['neutral'] for r in rows)}/{len(rows)}")
+    twice = [r["id"] for r in rows if any(w.startswith("a second entry") for w in r.get("neutral", []))]
+    out.append(f"cases with a duplicate {len(twice)}; changes left waiting {sum(r.get('held', 0) for r in rows)}")
     out.append(f"passed {sum(r['passed'] for r in rows)}/{len(rows)}; median {seconds[len(seconds) // 2]} s; "
                f"cost ${sum(r['cost'] for r in rows):.3f}; stopped or errored {sum(bool(r['errors']) for r in rows)}")
     return "\n".join(out)
@@ -191,7 +211,11 @@ def main(argv=None):
     p.add_argument("--jobs", type=int, default=1)
     p.add_argument("--patience", type=int, default=180)
     p.add_argument("--label")
+    p.add_argument("--pad", type=int, default=0, help="other items in every map")
+    p.add_argument("--no-recall", action="store_true", help="send the first items, as before recall")
+    p.add_argument("--same", help="turn same-or-new on, with this decision model")
     args = p.parse_args(argv)
+    settings = {**({"recall": False} if args.no_recall else {}), **({"same": {"decider": args.same}} if args.same else {})}
     model = {"name": args.model, **({"gateway": args.gateway} if args.gateway else {})}
     chosen = [c for c in cases() if not args.only or {c["kind"], c["id"]} & set(args.only)]
     results = HERE / "results"
@@ -199,7 +223,7 @@ def main(argv=None):
     out = results / f"{mapkit.slugify(args.label or args.model)}-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
     rows = []
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        for row in pool.map(lambda c: run_case(c, model, args.patience), chosen):
+        for row in pool.map(lambda c: run_case(c, model, args.patience, args.pad, settings), chosen):
             rows.append(row)                     # each case is saved and shown as it finishes
             with out.open("a") as f:
                 f.write(json.dumps(row, default=str) + "\n")

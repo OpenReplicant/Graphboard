@@ -57,6 +57,7 @@ import yaml
 
 import history
 import reshape
+import storage
 
 HERE = Path(__file__).resolve().parent
 CLIENTS = Path.home() / "Clients"
@@ -256,7 +257,10 @@ def build(folder, doc=None):
     data["affects"], data["relation_terms"] = pack["affects"], pack["relation_terms"]
     try:
         if doc is None:
-            doc = yaml.safe_load((folder / "map.yaml").read_text()) or {}
+            text = storage.of(folder).read()
+            if text is None:
+                return data
+            doc = yaml.safe_load(text) or {}
         pack = load_pack(pack["name"], (*pack["modules"], *spoken(pack, doc)))
         data["modules"] = list(pack["modules"])
         words = map_vocabulary(pack, doc, problems)
@@ -343,7 +347,7 @@ def stamp(folder):
     files = [p for p in folder.rglob("*") if p.is_file() and not p.name.endswith(".tmp")
              and p.relative_to(folder).parts[0] != "graph"
              and not any(x.startswith(".") for x in p.relative_to(folder).parts)]
-    return f"{max((p.stat().st_mtime_ns for p in files), default=0)}-{len(files)}"
+    return f"{max((p.stat().st_mtime_ns for p in files), default=0)}-{len(files)}{storage.of(folder).mark()}"
 
 
 def what_ifs(folder):
@@ -473,18 +477,17 @@ class Written(yaml.SafeDumper):
 def edit_map(folder, changes, dry_run=False):
     """Apply CHANGES to FOLDER/map.yaml if they add no problem. Returns (done, new problems, the checked map)."""
     folder = Path(folder)
-    path = folder / "map.yaml"
+    kept = storage.of(folder)
     before = build(folder)
-    doc = yaml.safe_load(path.read_text()) if path.exists() else None
+    text = kept.read()
+    doc = None if text is None else yaml.safe_load(text)
     doc = doc if isinstance(doc, dict) else {"domain": folder.resolve().name}
     done = apply_changes(doc, changes, folder)
     after = build(folder, doc)
     had = reshape.carried(before["problems"], changes)
     new = [p for p in after["problems"] if p not in had]
     if not new and not dry_run:
-        temp = path.with_suffix(".yaml.tmp")
-        temp.write_text(yaml.dump(doc, Dumper=Written, sort_keys=False, allow_unicode=True, width=120))
-        temp.replace(path)
+        kept.write(yaml.dump(doc, Dumper=Written, sort_keys=False, allow_unicode=True, width=120))
         import graph
         graph.export(folder)
     return done, new, after

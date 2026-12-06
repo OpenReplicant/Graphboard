@@ -3,10 +3,20 @@
 **Read `docs/theory.md`**: the owner frames this as the "theory of everything" with business as a modular domain.
 Committed through `59bcae6` on `general-graph-map`.
 
-## Latest, 2026-12-05 evening (uncommitted; `7786966` is the last commit)
+## Latest, 2026-12-05 night (uncommitted; `4bbfb3e` is the last commit)
+
+- **Store interface** (`storage.py`): map text, queue, log and undo go through `storage.of(folder)`; files by default,
+  another class can be added to `KINDS` and named by `store:` in `ROOT/mapkit.yaml`. Sources and notes stay files; so
+  do chat logs, `same.jsonl` and recall vectors. Tested with an in-memory store. SQLite is the next one to write, then
+  Postgres; neither exists. Moving an existing map between stores is not built.
+- **Bench:** `--pad N`, `--no-recall`, `--same URL`; rows count duplicates and held changes. Running on the local k2
+  3.7B (results `bench/results/k2-small-*`, `k2-large-recall-*`, `k2-large-first60-*`).
+- 92 tests. The three worktrees' work is committed and the worktrees removed.
+
+## Earlier, 2026-12-05 evening
 
 Four subagents built in parallel (owner: "commit and build out ... launch subagents in parallel"); merged by hand, 90
-tests. Their worktrees are still under `.claude/worktrees/` (ignored by git), safe to remove once this is committed.
+tests, committed `4bbfb3e`.
 
 - **Design module** (`packs/design`, judging in `compat.py`): slots, parameters, ports, connections, catalog and option
   are out of the core. A map has it by `modules: [design]` in its pack or `client.yaml`, or by using its words.
