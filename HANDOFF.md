@@ -35,9 +35,9 @@ llama.cpp's CUDA build still sends big prompt batches to the GPU (hence 0.57 s, 
 Scripts were in the session scratchpad only (`run.sh`, `probe.py`).
 
 **Next (proposed, owner has not chosen):**
-1. The learning-over-attempts experiment: a small task with a hidden rule learned across attempts; arms are no memory,
-   a plain notes file, mapkit `recall`; measure success, confident mistakes, handoffs, seconds. Free Nemotron can run it.
-2. A SQLite store behind `storage.py`, then Postgres.
+1. ~~Learning-over-attempts experiment~~ First run done (`bench/learn.py`, uncommitted; see Latest). Next step there: many
+   more rules than a notes file can carry, to see whether `recall` ever beats notes.
+2. ~~SQLite, then Postgres store~~ Dropped by the owner (2026-12-05): another backend only when it shows an advantage. Files stay; `storage.py` is the seam, SQLite was an example, Postgres the ideal.
 3. Leave same-or-new off by default until there are cases where duplicates are common; judge with several runs.
 
 **Open:** why local k2 does better on large maps with recall (43/52) than on small maps (34/52) is unexplained.
@@ -62,6 +62,25 @@ MODEL=~/user_data/models/pplx-decider-flash-v1.3-v4-noncausal-Q8_0.gguf "$HOME/P
 **Rules that hold:** commit or push only when asked; ask before downloading; test on free APIs, not the Claude
 subscription, and ask before any run on it; only made-up cases go to free providers; never print `.env` values; only
 Decider Flash v1.3 v4-noncausal as decision model; don't reset `~/mind`; spawn subagents only when asked.
+
+## Learning over attempts, 2026-12-05 night (`bench/learn.py`, Nemotron 3.5 super VL free, uncommitted)
+
+An order desk with six hidden rules; 30 made-up orders, the same for every arm; the model answers, is told right or
+wrong and why, writes a lesson. Arms: none, plain notes (all lessons in the prompt), mapkit `recall` (lessons as items,
+top 5 recalled by the order's words). Right by thirds of the run, one run each:
+
+| Arm | first 10 | middle 10 | last 10 | confident mistakes | wrong handoffs |
+|---|---|---|---|---|---|
+| none | 3 | 4 | 2 | 0 | 6 |
+| notes | 5 | 9 | 10 | 4 | 1 |
+| recall | 5 | 9 | 10 | 5 | 1 |
+
+So the task is learnable across attempts and either memory works; at six rules recall gives no edge over notes (the
+notes file is only ~25 lines). An earlier run had recall at 15 right and notes 21, but 8 of recall's 30 answers were
+empty or garbled replies (2 for notes), which retrying now covers; none came back in the rerun, cause not found.
+Confident mistakes are the model stating 0.8 or more while wrong: they stay about equal. Not tried: more rules than
+fit in a prompt, a second seed, other models. The harness's `uv` run fetched `cryptography` (a dependency of the
+script's declared `mcp`); no other download.
 
 ## Latest, 2026-12-05 late
 
