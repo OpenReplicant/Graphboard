@@ -134,3 +134,66 @@ Limits, to settle before relying on it:
 - It takes rules from a **base commit**, so the work being judged must be committed; mapkit's current work is not.
 - Never tried end to end. Its entity resolver overlaps `same.py`, and the prior resolution work noted in the project
   memory: not read, so check before touching either.
+
+## Second reading (2026-12-06): calibration, promotion, and Morphogen's whole role
+
+Read this time: harness `s1pair/calibration/` (module docs, not the logic), `contracts.md` headings; standard sections 5
+and 9; Morphogen `README.md`, `BRIEF.md`, `PLAN.md` (head and tail), `judge.py`, `request.py`, `optimize.py`
+(module docs), `agents/`, `skills/morphogen/SKILL.md`, `demos/entity-resolution/README.md`. Not read: the code bodies, the
+rest of the standard (sections 6-8, 10), `contracts.md` section 5 in full.
+
+**Calibration (decision 2).** The harness's is the fuller one, with the same core (isotonic, Wilson): a record per risk
+level, `bound_to` the model, config, observer and SKILL.md hashes, k-fold ECE, a choice between two raw scores by
+held-out ECE, no threshold below a minimum of labels, and a `CalibratedGate` that applies it. It reads labelled runs
+(traces plus `evaluator/labels.jsonl`). `calibrate.py` should become an adapter that writes those, not a second fit.
+Still to do: map one `.mapkit/extract.jsonl` decision to a one-step trace and a label.
+
+**A correction to our own numbers.** The standard's section 9 says: fix the plan before the evidence comes in, judge
+once, and never check until a bound happens to pass. `calibrate.widest` scans cut-offs and reports the first that passes,
+so its bound is in-sample and optimistic. The cross-fitted two-tier test (lines tuned on one half, scored on the other)
+is the valid evidence; the `0.957 / 2.7%` figure is not. `principles.md` now says so.
+
+**What risk bars imply.** The standard's proposal puts `write` at no more than 0.5% wrong takes. Our best type accuracy
+is about 96% (about 4% wrong), so nothing extracted can write to the map unreviewed, which is what the approval queue
+already does for `inferred` evidence. The bar is for a person to set per skill; it is not ours to loosen.
+
+**Cases.** The standard records each decision with no outcome ("whoever knows them must add them"). `.mapkit/*.jsonl` plus
+the labels from the approval queue (`calibrate.labelled`) are that, so no new store is needed.
+
+### Morphogen as the whole external role
+
+The owner is considering extending Morphogen from judge only to the whole external role (choose what to try, dispatch,
+judge), which is what its own `BRIEF.md` first described. What is already there:
+- a **selector** (`optimize.py`): a meta-optimizer over grid, random, hill-climb, anneal, Optuna and GEPA, with a bandit
+  policy now and an LLM policy "planned, not built" that could also add optimizers to the catalog;
+- an **agent surface**: an MCP server and a skill (`status`, `measure`, `judge`, probes, `tune`, the evidence log), a
+  `worker` agent (one candidate per branch and worktree, never calls the judge) and a `reviewer` agent (reads the diff
+  without the author's reasoning);
+- a **request** document kept outside the repository (`kind: judge | change | probe | measure`), and an `autonomy`
+  option for letting an agent merge a pass.
+
+The harness plan put dispatch on the generate side because a party that chooses both the target and the measure drifts
+toward where improvement is easy to show. Morphogen already blocks the measure half: `better` and the tests are part of
+the cell on the base commit, changed only by a reviewed change, so a selector choosing among approved cells and
+optimizers does not choose the measure. The whole role is consistent with that if the objective stays with a person.
+
+Conditions, so that merging the roles does not bring Goodhart back one level up:
+1. The selector may choose among cells and optimizers a person approved. It may not edit `morphogen.yaml` or add a
+   measure; a new measure goes through the ratchet (a new cheat becomes a test, then a reviewed fix).
+2. The generator never sees held-out data or the scorer's private answers (already enforced: default deny, base-commit
+   rules, a private scorer directory).
+3. A budget for verdicts. Each verdict leaks a little about the held-out set, and at p <= 0.01 per verdict, many judged
+   candidates will pass by luck. Fresh seeds per round fix this only for generated inputs; fixed sets (Re-DocRED's dev
+   set, PET's 45 documents) need a verdict budget or fresh data, and the standard's plan-first, judge-once rule applied.
+4. The "selector earns its place" test in `BRIEF.md` (GEPA or a coding agent alone, behind the gate only, with the
+   selector) has to show a gain, or the selector is cut by its own rule. Whether it has been run, I did not find.
+
+On Goodhart: an external judge removes the tampering cases (edit the test, read the answers, keep a lucky run). It does
+not remove a poor proxy (the measure is not what is wanted: a person's job), held-out wear-out, or multiple comparisons.
+GEPA's own risk is selecting on a validation set it holds; behind the judge its inner score is "practice" and only the
+held-out verdict counts, which `optimize.py` already says. So Morphogen turns the problem from silent into measured. It
+does not end it.
+
+**Reusable benchmark, noted:** Morphogen's entity-resolution demo scores on Abt-Buy with a held-out F1 (about 0.43 for its
+baseline matchers). It is a demo cell, not a product module, and Abt-Buy is a published entity-resolution set that could
+test `same.py`.

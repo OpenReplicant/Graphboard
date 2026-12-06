@@ -51,7 +51,7 @@ types, one wording written before the data, so this does not yet say anything ab
 - **extract.py** (spaCy + regex candidates, gate, three type questions to the decision model): 85% found and typed
   right end to end (86% with the gate line at 0.3). Candidates found 95% of gold things; the gate dropped 203 of 203
   dates and numbers; type accuracy 96%, and confidence separates: nothing wrong among 234 answers above 0.99.
-  `calibrate.widest` puts the 5% line at 0.957 (79% of answers, upper bound 2.7%). Most type errors are DocRED's own
+  `calibrate.widest` found a 5% line at 0.957 (79% of answers, upper bound 2.7%), but that bound is in-sample: it was read off after scanning many cut-offs on the same data, so it is optimistic (see interface.md, standard section 9). The honest numbers are the held-out ones in the two-tier test below. Most type errors are DocRED's own
   labels (nationalities as LOC). Cost: about 6 candidates a sentence, 4 questions each, about 0.5 s a question.
 - **GLiNER small v2.1, CPU** (`urchade/gliner_small-v2.1`, labels person / organization / location, exact span): 75% at
   threshold 0.5, 78% at 0.3, 37 ms a sentence, 2.4 spans a sentence. So extract.py is about 8 points better and about
