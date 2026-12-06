@@ -121,6 +121,11 @@ Words alone do not find a synonym. Embeddings from a server on this computer can
 A map is `map.yaml` and the approval state is under `.mapkit/`, behind one small interface (`storage.py`), so another
 store can be added without changing checks, approval or history.
 
+## Other models for testing
+
+`./providers.py ROOT` adds OpenRouter, Gemini, Groq or Mistral to that instance's gateway, for whichever keys are in the
+environment or `.env`; the settings name the variables and hold no key.
+
 ## Business maps
 
 **Prospecting:** add a prospect with their website, open the chat, and ask it to research them

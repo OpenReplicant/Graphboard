@@ -832,6 +832,27 @@ class LocalInstanceTest(unittest.TestCase):
         self.assertIn("APP_HOST=127.0.0.1", ran[0])
         self.assertEqual(ran[0][ran[0].index("--pull") + 1], "never")
 
+    def test_one_gateway_takes_other_providers_by_name_and_writes_no_key_down(self):
+        import local, providers, subprocess
+        env = self.root / ".env"
+        env.write_text("export OPENROUTER_API_KEY='secret-one'\nCLAUDE_CODE_OAUTH_TOKEN=secret-two\nGROQ_API_KEY=\n")
+        have = providers.keys(env, {})
+        self.assertEqual(list(have), ["OPENROUTER_API_KEY"])
+        config = self.root / ".gateway" / "config.json"
+        self.assertEqual(providers.add(config, have), ["openrouter"])
+        self.assertEqual(providers.add(config, have), [])
+        written = config.read_text()
+        self.assertEqual(sorted(json.loads(written)["providers"]), ["lmstudio", "openrouter"])      # one gateway, both
+        config.write_text(written.replace('"client"', '"stray": "env.CLAUDE_CODE_OAUTH_TOKEN", "client"'))
+        seen = {}
+        local.gateway(self.root, run=lambda args, **k: seen.update(args=args, **k) or subprocess.CompletedProcess(args, 0, "", ""),
+                      have={**have, "CLAUDE_CODE_OAUTH_TOKEN": "secret-two"})
+        self.assertIn("OPENROUTER_API_KEY", seen["args"])
+        for text in (config.read_text(), " ".join(seen["args"])):
+            self.assertNotIn("secret", text)
+        self.assertEqual(seen["env"]["OPENROUTER_API_KEY"], "secret-one")
+        self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", seen["args"])
+
 
 class CalibrationTest(unittest.TestCase):
     def setUp(self):
@@ -1031,6 +1052,16 @@ class BenchTest(unittest.TestCase):
             (Path(root) / local.CONFIG).write_text("model: {name: claude-test}\n")
             recalled = local.memory(folder, message=case["say"])
             self.assertLess(recalled.count("(thing)"), 40)
+
+    def test_a_run_keeps_what_same_or_new_answered(self):
+        import same
+        case = next(c for c in self.run_.cases() if c["kind"] == "identity" and c.get("seed"))
+        with tempfile.TemporaryDirectory() as root:
+            folder = self.run_.prepare(root, case, {"name": "claude-test"}, settings={"same": {"decider": "http://127.0.0.1:9"}})
+            self.assertEqual(self.run_.asked(folder), [])
+            with unittest.mock.patch.object(same, "ask", lambda url, state: (0.5, "stub")):
+                same.check(folder, {"name": "x", "type": "t", "title": "x"}, [{"name": "y", "type": "t", "title": "y", "known": ""}], "m")
+            self.assertEqual(self.run_.asked(folder), [["x", "y", 0.5, "ask"]])
 
     def test_grading_catches_duplicates_and_direction(self):
         item = lambda i, rel=None: {"id": i, "title": i, "type": "machine", "rel": rel or {}, "fields": {}}

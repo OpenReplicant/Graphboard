@@ -23,6 +23,7 @@ import yaml
 
 import approval
 import mapkit
+import providers
 import recall
 
 CONFIG = "mapkit.yaml"
@@ -173,7 +174,7 @@ def container(root):
     return "mapkit-gateway-" + mapkit.slugify(Path(root).resolve().name)
 
 
-def gateway(root, down=False, run=subprocess.run):
+def gateway(root, down=False, run=subprocess.run, have=None):
     """Start (or stop) Bifrost for this instance: only on this machine, from an image already here."""
     root = Path(root).expanduser().resolve()
     cfg, docker = config(root), shutil.which("docker")
@@ -183,9 +184,16 @@ def gateway(root, down=False, run=subprocess.run):
         done = run([docker, "stop", container(root)], capture_output=True, text=True)
     else:
         port = re.search(r":(\d+)", cfg["gateway"].split("//", 1)[1])
+        try:
+            wanted = providers.named((root / ".gateway" / "config.json").read_text())
+        except FileNotFoundError:
+            wanted = []
+        have = {n: v for n, v in (providers.keys() if have is None else have).items() if n in wanted}
+        # "-e NAME" with no value: docker takes it from our environment, so no key appears on a command line
         done = run([docker, "run", "-d", "--rm", "--name", container(root), "--pull", "never", "--network", "host",
                     "-e", "APP_HOST=127.0.0.1", "-e", f"APP_PORT={port[1] if port else 8080}",
-                    "-v", f"{root / '.gateway'}:/app/data", "maximhq/bifrost:latest"], capture_output=True, text=True)
+                    *[x for n in have for x in ("-e", n)], "-v", f"{root / '.gateway'}:/app/data", "maximhq/bifrost:latest"],
+                   capture_output=True, text=True, **({"env": {**os.environ, **have}} if have else {}))
     if done.returncode:
         raise ValueError(done.stderr.strip() or "docker failed")
     return f"gateway {'stopped' if down else 'started'}: {container(root)}"

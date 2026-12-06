@@ -3,3 +3,4 @@ map.html
 examples/*/graph/
 bench/results/
 .claude/worktrees/
+.env

@@ -156,6 +156,15 @@ def grade(case, before, after, reply):
     return wrong
 
 
+def asked(folder):
+    """same-or-new's answers in this case: [new name, existing item, probability, verdict]."""
+    try:
+        lines = [json.loads(l) for l in (Path(folder) / ".mapkit" / "same.jsonl").read_text().splitlines()]
+    except FileNotFoundError:
+        return []
+    return [[r["new"], r["item"], round(r["p"], 3), r["verdict"]] for r in lines if "verdict" in r]
+
+
 def run_case(case, model, patience, pad=0, settings=None):
     with tempfile.TemporaryDirectory() as root:
         folder = prepare(root, case, model, pad, settings)
@@ -183,6 +192,7 @@ def run_case(case, model, patience, pad=0, settings=None):
                 "cost": cost, "calls": sum(e["who"] == "tool" and not e["text"].startswith("refused") for e in said),
                 "refused": sum(e["who"] == "tool" and e["text"].startswith("refused") for e in said), "errors": errors,
                 "reply": replies[-1][:400] if replies else "", "held": len(approval.queue(folder)),
+                "asked": asked(folder),                  # what same-or-new answered, as the folder is about to go
                 "new": {k: {"type": i["type"], "title": i["title"], "rel": i["rel"], "fields": i.get("fields")}
                         for k, i in after.items() if before.get(k) != i}}
 

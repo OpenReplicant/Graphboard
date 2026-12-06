@@ -1,9 +1,76 @@
-# Handoff, 2026-12-04
+# Handoff, 2026-12-05 (end of day)
 
-**Read `docs/theory.md`**: the owner frames this as the "theory of everything" with business as a modular domain.
-Committed through `59bcae6` on `general-graph-map`.
+## Start here (new session)
 
-## Latest, 2026-12-05 night (uncommitted; `4bbfb3e` is the last commit)
+**First, remind the owner** (asked for on 2026-12-05, for 2026-12-06): bring API keys for other free model servers:
+Groq, Gemini, Mistral and Cloudflare. They go in `.env` as `GROQ_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, then
+`./providers.py ~/mind`. Cloudflare is not in `providers.py` yet: check what Bifrost needs for it (likely an account id
+as well as a token) before naming its variables.
+
+Branch `general-graph-map`, no remote. Everything is committed (see `git log`). `./test.sh`: 94 pass.
+The sections below are newest first; where an older one disagrees, the newer one holds. `docs/theory.md` has the
+owner's wider framing.
+
+**Direction, in the owner's words:** mapkit is "a knowledge graph or world model as a content management system", AI-first,
+with swappable modules and the interfaces a dual-process harness will need; it "will take the place of the kernel repo";
+"keep it modular and don't stack too much in the core". The harness stays a separate project.
+
+**Next (proposed, owner has not chosen):**
+1. The learning-over-attempts experiment: a small task with a hidden rule learned across attempts; arms are no memory,
+   a plain notes file, mapkit `recall`; measure success, confident mistakes, handoffs, seconds. Free Nemotron can run it.
+2. A SQLite store behind `storage.py`, then Postgres.
+3. Leave same-or-new off by default until there are cases where duplicates are common; judge with several runs.
+
+**Open:** why local k2 does better on large maps with recall (43/52) than on small maps (34/52) is unexplained.
+From `arXiv 2611.11480` and the harness (not changed there): order-desk's destructive actions (162 labels) and reads
+(38) gate on raw scores; proving the 0.5% destructive target needs 765 error-free labels, so between 200 and that,
+destructive actions would stop auto-running.
+
+**Running on this machine at sign-off:** one gateway, `mapkit-gateway-mind` (Bifrost, 127.0.0.1:8080), serving LM Studio
+and OpenRouter; the owner's mind dashboard on 8760 (a session background task, may be gone); LM Studio server up with
+no model loaded; no decision server; GPU free. The owner's `~/.bifrost` and their stopped `bifrost` container untouched.
+
+```sh
+~/.lmstudio/bin/lms server start; ~/.lmstudio/bin/lms load k2-horizon-3.7b -c 16384 --gpu max
+./mapkit.py gateway ~/mind            # hands the container the provider keys it names, from .env
+./mapkit.py serve ~/mind --port 8760
+./providers.py ~/mind                 # after adding GEMINI_API_KEY, GROQ_API_KEY or MISTRAL_API_KEY to .env
+bench/run.py openrouter/nvidia/nemotron-3.5-super-vl:free --gateway http://127.0.0.1:8080/anthropic
+# decision model, GPU (not together with k2) or CPU (add: -ngl 0 -t 8, CUDA_VISIBLE_DEVICES="")
+MODEL=~/user_data/models/pplx-decider-flash-v1.3-v4-noncausal-Q8_0.gguf "$HOME/Projects/Dual-Process Harness/scripts/serve-decider.sh"
+```
+
+**Rules that hold:** commit or push only when asked; ask before downloading; test on free APIs, not the Claude
+subscription, and ask before any run on it; only made-up cases go to free providers; never print `.env` values; only
+Decider Flash v1.3 v4-noncausal as decision model; don't reset `~/mind`; spawn subagents only when asked.
+
+## Latest, 2026-12-05 late
+
+Owner added `.env` (ignored by git) so tests run on free APIs, not the Claude subscription; Gemini, Groq and Mistral
+keys are to come. The owner wants one Bifrost only: `providers.py ROOT` adds a provider to that instance's gateway for
+each key present, and `mapkit.py gateway` passes the container only the variables its settings name. `~/mind`'s gateway
+now has LM Studio and OpenRouter (backup `config.json.before-merge` beside it); an OpenRouter tool call was checked
+through it, LM Studio's models are listed but no call to one was made since the merge. Only made-up cases go to free
+providers.
+
+52 memory cases, one run each, passed (neutral score differs by 0 to 4):
+
+| Map | Nemotron 3.5 super VL, free | k2 3.7B local |
+|---|---|---|
+| small | 45 (6 s) | 34 (14.5 s) |
+| large (300 padding), recall | 43 (7 s) | 43 (18.6 s) |
+| large, first 60 | 37 (8.7 s) | 31 (21.6 s) |
+| small, same-or-new on CPU | 42 (7 s) | 38 (15.5 s) |
+| small, 5 padding items | 43 (6 s) | 34 (16.5 s) |
+
+Recall helps on large maps. Same-or-new shows no clear benefit (one item wrongly held with each model). Why k2 does
+better on large maps with recall than on small maps is unexplained: giving small maps a few typed items did not help
+either model. k2 with same-or-new: 38 against 34 passed but 38 both ways on the neutral score, and 0 stopped against 6;
+it held 2 items, one wrongly. The run did not keep its answers, so the gain cannot be attributed; rows now keep them
+(`asked`).
+Nemotron: no errors in 260 cases. Decider on CPU: 3.2 s a question against 0.21 s on GPU, 2 of 96 verdicts differ.
+
+## Earlier, 2026-12-05 night
 
 - **Store interface** (`storage.py`): map text, queue, log and undo go through `storage.of(folder)`; files by default,
   another class can be added to `KINDS` and named by `store:` in `ROOT/mapkit.yaml`. Sources and notes stay files; so
