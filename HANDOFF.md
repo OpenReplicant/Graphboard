@@ -15,6 +15,25 @@ owner's wider framing.
 with swappable modules and the interfaces a dual-process harness will need; it "will take the place of the kernel repo";
 "keep it modular and don't stack too much in the core". The harness stays a separate project.
 
+**Owner's interest for tomorrow (said at sign-off; "something for production"):** fit k2 and the decision model on the
+8 GB card together, by partial offload or a strategic CPU/GPU layer split of either, and time it. Not yet measured:
+k2 on CPU. Known: k2 on GPU takes 3.9 GiB at 16384 context (median 14.5 s a memory case, small maps); the decider is
+a 5.2 GB file, 0.21 s a question on GPU, 3.23 s on CPU. Knobs to try first: k2 context and parallel slots (loaded with
+16384 and 4), `lms load --gpu <fraction>`, decider `-ngl N` or `--override-tensor`, its `-c`/`-ub`. Check answers match
+the all-GPU ones, since calibration is bound to the model.
+
+**Measured 2026-12-05 (k2 at 16384 context, 4 slots default, `--gpu max`, plus the decider):** both fit with the decider
+at `-ngl 4 -c 4096 -ub 1024` (7.8 of 8.2 GB used): 0.51 s a question (all-GPU 0.19 s, all-CPU `-ngl 0` 0.57 s, which
+still takes ~1 GB of the GPU), and k2 still makes ~40 tokens/s (150 tokens in 3.8 s). `-ngl 8` runs out of memory with
+k2 loaded (fine without it). On 24 same-or-new pairs the scores matched the all-GPU ones to 0.0002 and no verdict
+changed, at every `-ngl` and `-ub` tried (a stale cache entry had briefly suggested otherwise). So the split buys
+little: 4 layers on the GPU save 0.05 s over CPU. Not done: k2 on CPU with the decider on GPU; the memory cases with
+both resident. Update: memory cases with both resident and same-or-new on (k2, small maps): 38/52 passed, 40/52 neutral,
+median 15.0 s, 3 stopped or errored, 0 duplicates, 1 change left waiting (`bench/results/k2-same-both-loaded-*`): no
+loss against the decider-on-CPU run (38, 15.5 s). "-ngl 0" is not pure CPU: the decider only reads the prompt, and
+llama.cpp's CUDA build still sends big prompt batches to the GPU (hence 0.57 s, not the 3.2 s of `CUDA_VISIBLE_DEVICES=""`).
+Scripts were in the session scratchpad only (`run.sh`, `probe.py`).
+
 **Next (proposed, owner has not chosen):**
 1. The learning-over-attempts experiment: a small task with a hidden rule learned across attempts; arms are no memory,
    a plain notes file, mapkit `recall`; measure success, confident mistakes, handoffs, seconds. Free Nemotron can run it.
