@@ -374,3 +374,31 @@ Its earlier answers were read from a checkout 39 commits behind main. The substa
 - Its plan now has three roles under separate Unix users: an improver, an adversary (proposes cheats, intent tests and fresh
   held-out cases) and a deterministic judge.
 Points (a) to (g) in the design answers above still stand.
+
+### Morphogen on the PET cell, the host minimum and Substrate (2026-12-06; its text, checked by it only in part: it read `pet_replay.py` and the heads of the records, ran nothing)
+
+0. **A call count printed by candidate code is the candidate's claim.** With the decision model's answers in the run's inputs,
+   changeable code can read them and print "no call". So: **(A) first verdict:** a cell that may change *settings only*
+   (`bench/pet_policy.py#GLINER_MIN`, `#DECIDER_MIN`, in ranges); the routing function and the run script stay frozen at the
+   base, so the count comes from base code. **(B) later:** a code-and-text cell needs the answers served from an operator
+   container behind the gateway, which logs each call with the run id; the scorer then counts from the log. Until then a cell
+   with changeable adapters can use accuracy only as its deciding metric.
+1. **The cell** (current schema): `change` the two settings; `run: python bench/pet_run.py` (prints `id<TAB>label<TAB>call`);
+   `score: python bench/score_pet.py` (runs from the base, reads `$MORPHOGEN_PRIVATE/gold.jsonl`); `better`: `model_calls`
+   lower (min 0.02, absolute, mean) primary, `accuracy` higher with `max_regression 0.005`; `rounds` repeats 4, max 8
+   (constraints are still tested across rounds until its 8d, and a deterministic replay needs about 7 rounds to fail a real
+   regression at p <= 0.01). The gold the scorer reads is the **resolved** gold per candidate id (overlap rule applied in
+   advance), limited to the headline set so the policy cannot change which cases count. Local settings: `inputs`
+   (`records.jsonl` only), `search` (dev answers), `private` (test answers), all **outside the mapkit tree** (the judge refuses
+   `inputs` inside the repository even when ignored; `bench/data/pet` does not qualify, and also holds the dataset with labels).
+2. **Host minimum with no GPU or network:** git, Python 3.12, uv, Morphogen from GitHub, rootless Podman with the sandbox
+   image pulled first, disk for two worktrees per verdict; runs get no network, 1 GB, 1 CPU. Against an agent running as the
+   same user this is not enough: for verdicts that count use intake (a second Unix user owning answers, clone and log, plus one
+   sudoers rule); a repository with no remote is fine. Per-case scoring (8b) is its PR #120, complete and tested, waiting for
+   the owner's merge. The first verdict need not wait for the budget (8c): plan first, tune on `search` only, judge once,
+   count each test verdict by hand (17 test documents will not stand many).
+3. **For Substrate, missing for a stable wire:** request/v1 as a published JSON schema; a verdict/v1 output schema; documented
+   exit codes and a "stop" outcome; intake as the default path; the map contract both ways (Backstage entity files in,
+   evidence records out; its proposal `docs/contract.md`); later a queue for the adversary's proposals; versioned releases
+   (0.10.0 not tagged yet). Entry points that exist: `morphogen request FILE`, `morphogen intake judge NAME`, `morphogen pr`,
+   the MCP server and the CLI.
