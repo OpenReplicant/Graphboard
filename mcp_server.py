@@ -26,7 +26,7 @@ import approval
 import graph
 import graphboard
 import modules
-from nexus import Nexus
+from board import Board
 
 
 @contextlib.contextmanager
@@ -55,7 +55,7 @@ def server(folder):
     if not (folder / "client.yaml").is_file():
         raise SystemExit(f"{folder} is not a map folder (no client.yaml)")
     mcp = MCPServer("graphboard")
-    here = Nexus(folder)
+    here = Board(folder)
     catalog = lambda: graphboard.shared_catalog(folder.parent)
 
     def inside(path):
@@ -213,7 +213,7 @@ def server(folder):
     def catalog_find(words: str = "", linked_to: str = "") -> str:
         """Search the shared catalog: ontologies, places to search, options that exist. linked_to: only entries
         linked to that one."""
-        found = Nexus(catalog()).find(words, linked_to or None)
+        found = Board(catalog()).find(words, linked_to or None)
         return "\n".join(graph.line(i) + "".join(f"\n    {k}: {v}" for k, v in i["fields"].items()) for i in found) or "nothing"
 
     @mcp.tool()
@@ -227,7 +227,7 @@ def server(folder):
         target = catalog()
         if note_words and not changes:
             return f"{graphboard.save_note(target, note_words, note_source or 'research').relative_to(target)} (the words start on line 3)"
-        return "\n".join(Nexus(target).observe(changes, dry_run, to_catalog=True, setting=approval.mode(folder)))
+        return "\n".join(Board(target).observe(changes, dry_run, to_catalog=True, setting=approval.mode(folder)))
 
     return mcp
 

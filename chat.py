@@ -14,6 +14,7 @@ from pathlib import Path
 
 import local
 import graphboard
+from board import Board
 
 HERE = Path(__file__).resolve().parent
 SKILL = HERE / "skills" / "map" / "SKILL.md"
@@ -52,7 +53,7 @@ def command(folder, claude, message, model):
     else:
         # No shell and no file tools: the map's MCP server is the only way to read or change anything.
         about = (f"You are in a chat page beside a live graph. Web research is {'ON' if web else 'OFF'} for this map.\n\n"
-                 + GRAPH.read_text() + "\n" + graphboard.guides(graphboard.build(folder).get("modules", [])))
+                 + GRAPH.read_text() + "\n" + graphboard.guides(Board(folder).items().get("modules", [])))
         args += ["--tools", "WebSearch" if web else "", "--strict-mcp-config", "--setting-sources", "project",
                  "--mcp-config", json.dumps(graphboard.mcp_config(folder)),
                  "--allowedTools", "mcp__graphboard", *(["WebSearch"] if web else []),

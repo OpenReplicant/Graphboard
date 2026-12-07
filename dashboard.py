@@ -13,7 +13,7 @@ import approval
 import chat
 import cms
 import graphboard
-import storage
+from board import Board
 
 STAGES = ["prospect", "consultation booked", "consulted", "proposal sent", "client", "not now"]
 CSS = """<style>
@@ -66,17 +66,17 @@ def review(folder, message=""):
     base, name = f"/c/{quote(folder.name)}", str(info_of(folder).get("name") or folder.name)
     button = lambda do, which, label: (f"<form method=post action='{base}/review' style='display:inline'>"
                                        f"<input type=hidden name=do value={do}><input type=hidden name=id value={which}><button>{label}</button></form> ")
-    current = approval.mode(folder)
+    current = Board(folder).mode()
     modes = "".join(button("mode", m, f"{'● ' if m == current else ''}{label}")
                     for m, label in zip(approval.MODES, ("Review all", "Auto-add", "Auto")))
     waiting = "".join(
         f"<div class=card><div class=dim>{e(w.get('why') or approval.WHY[w['kind']])}</div><b>{e(approval.describe(w['change']))}</b>"
         f"<pre>{e(chr(10).join(graphboard.many(w['change'].get('evidence')) + graphboard.many(w['change'].get('add_evidence'))))}</pre>"
         f"{button('approve', w['id'], 'Approve')}{button('reject', w['id'], 'Reject')}"
-        f"{button('same', w['id'], e('It is ' + w['same']['item'])) if w.get('same') else ''}</div>" for w in approval.queue(folder))
+        f"{button('same', w['id'], e('It is ' + w['same']['item'])) if w.get('same') else ''}</div>" for w in Board(folder).waiting())
     recent = "".join(f"<li><span class=dim>{e(r['at'])} · {e(r['action'])}</span> "
                      f"{e(approval.describe(r['change']) if 'change' in r else '; '.join(r.get('done', [])))}</li>"
-                     for r in reversed(storage.of(folder).logged(25)))
+                     for r in reversed(Board(folder).log(25)))
     return page(f"Review · {name}", f"<a href='{base}'>← {e(name)}</a><h1>Review</h1><div class=card>Approve: {modes}"
                 f"<div class=dim>Auto-add saves sourced additions. Auto saves everything that passes the checks, before you see it.</div></div>"
                 + (f"<p><b>{e(message)}</b></p>" if message else "")
@@ -86,7 +86,7 @@ def review(folder, message=""):
 
 
 def client(folder):
-    i, data, base = info_of(folder), graphboard.build(folder), f"/c/{quote(folder.name)}"
+    i, data, base = info_of(folder), Board(folder).items(), f"/c/{quote(folder.name)}"
     notes = folder / "notes" / "consultation.md"
     field = lambda k, label: f"<label>{label}<input name={k} value='{e(str(i.get(k) or ''), quote=True)}'></label>"
     options = "".join(f"<option{' selected' if s == i.get('stage') else ''}>{s}</option>" for s in STAGES)
@@ -168,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
         last, quiet = None, 0
         try:
             while True:
-                now = graphboard.stamp(folder)
+                now = Board(folder).stamp()
                 if now != last or quiet >= 15:
                     self.wfile.write(f"event: map\ndata: {now}\n\n".encode() if now != last else b": still here\n\n")
                     self.wfile.flush()
@@ -249,8 +249,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(str(error), 404, "text/plain")
             if parts[2:] == ["map"]:
                 base = f"/c/{quote(folder.name)}"
-                live = {"json": f"{base}/map.json", "events": f"{base}/events", "stamp": graphboard.stamp(folder)}
-                return self.send(graphboard.render({**graphboard.build(folder), "live": live}))
+                live = {"json": f"{base}/map.json", "events": f"{base}/events", "stamp": Board(folder).stamp()}
+                return self.send(graphboard.render({**Board(folder).items(), "live": live}))
             if parts[2:] == ["review"]:
                 return self.send(review(folder))
             if parts[2:] == ["chat"]:
@@ -270,7 +270,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(json.dumps({"entries": entries, "total": total, "busy": talk.busy,
                                              "web": graphboard.web_allowed(folder)}), kind="application/json")
             if parts[2:] == ["map.json"]:
-                return self.send(json.dumps(graphboard.build(folder)), kind="application/json")
+                return self.send(json.dumps(Board(folder).items()), kind="application/json")
             if parts[2:] == ["events"]:
                 return self.events(folder)
             if parts[2] == "file":
@@ -310,11 +310,11 @@ class Handler(BaseHTTPRequestHandler):
             do, which, message = form.get("do"), form.get("id", ""), ""
             try:
                 if do in ("approve", "reject"):
-                    approval.decide(folder, which, do == "approve", who="dashboard")
+                    Board(folder).decide(do, which, "dashboard")
                 elif do == "same":
-                    message = approval.same_as(folder, which, who="dashboard")
+                    message = Board(folder).decide("same", which, "dashboard")
                 elif do == "undo":
-                    approval.undo(folder)
+                    Board(folder).decide("undo")
                 elif do == "mode" and which in approval.MODES:
                     info = info_of(folder)
                     info["approve"] = which

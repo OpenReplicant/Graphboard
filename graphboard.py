@@ -830,15 +830,16 @@ def main(argv=None):
         return 0
     if args.command in ("find", "context", "impact", "query", "export"):
         import graph
+        from board import Board
         try:
             if args.command == "find":
-                print("\n".join(graph.line(i) for i in find(args.folder, " ".join(args.words), args.linked)) or "nothing")
+                print("\n".join(graph.line(i) for i in Board(args.folder).find(" ".join(args.words), args.linked)) or "nothing")
             elif args.command == "context":
-                print(graph.context(args.folder, args.item, args.hops))
+                print(Board(args.folder).context(args.item, args.hops))
             elif args.command == "impact":
-                print(graph.impact_text(args.folder, args.item, args.hops))
+                print(Board(args.folder).impact(args.item, args.hops))
             elif args.command == "query":
-                print(graph.query(args.folder, args.sparql))
+                print(Board(args.folder).query(args.sparql))
             else:
                 print("\n".join(str(p) for p in graph.export(args.folder)))
         except ValueError as e:
@@ -846,11 +847,11 @@ def main(argv=None):
             return 1
         return 0
     if args.command in ("rollup", "tools", "run"):
-        import graph
         import modules
+        from board import Board
         try:
             if args.command == "rollup":
-                print(graph.rollup(args.folder, args.item, args.depth))
+                print(Board(args.folder).rollup(args.item, args.depth))
             elif args.command == "tools":
                 print(modules.listing(args.folder))
             else:
@@ -888,20 +889,21 @@ def main(argv=None):
         import agent
         import approval
         import selfmap
+        from board import Board
         try:
             if args.command == "review":
                 who = "cli" if sys.stdin.isatty() else None       # without a terminal, nothing is learned from it
                 if args.same:
-                    print(approval.same_as(args.folder, args.same, who))
+                    print(Board(args.folder).decide("same", args.same, who))
                 elif args.approve or args.reject:
-                    n = approval.decide(args.folder, args.approve or args.reject, bool(args.approve), who)
+                    n = Board(args.folder).decide("approve" if args.approve else "reject", args.approve or args.reject, who)
                     print(f"{n} {'approved' if args.approve else 'rejected'}")
-                waiting = approval.queue(args.folder)
-                print(f"approve: {approval.mode(args.folder)}; {len(waiting)} waiting")
+                waiting = Board(args.folder).waiting()
+                print(f"approve: {Board(args.folder).mode()}; {len(waiting)} waiting")
                 for e in waiting:
                     print(f"  {e['id']}  {approval.describe(e['change'])}   [{e.get('why') or approval.WHY[e['kind']]}]")
             elif args.command == "undo":
-                print("undone: " + "; ".join(approval.undo(args.folder)))
+                print("undone: " + "; ".join(Board(args.folder).decide("undo")))
             elif args.command == "self":
                 print(selfmap.refresh(args.clients.expanduser() / "self"))
             elif args.command == "agent":

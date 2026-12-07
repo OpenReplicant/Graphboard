@@ -7,12 +7,11 @@ from pathlib import Path
 import yaml
 
 import approval
-import graph
 import local
 import graphboard
 import modules
 import reshape
-import storage
+from board import Board
 
 HIDDEN = ("graph",)
 
@@ -36,17 +35,17 @@ def files(folder):
 
 def data(folder):
     folder = Path(folder).resolve()
-    built, info, pack = graphboard.build(folder), card(folder), graphboard.pack_of(folder)
+    built, info, pack = Board(folder).items(), card(folder), graphboard.pack_of(folder)
     recent = [{"at": r["at"], "action": r["action"],
                "what": approval.describe(r["change"]) if "change" in r else "; ".join(r.get("done", []))}
-              for r in reversed(storage.of(folder).logged(30))]
+              for r in reversed(Board(folder).log(30))]
     waiting = [{"id": w["id"], "why": w.get("why") or approval.WHY[w["kind"]], "what": approval.describe(w["change"]),
                 "same_as": (w.get("same") or {}).get("item"),
                 "evidence": graphboard.many(w["change"].get("evidence")) + graphboard.many(w["change"].get("add_evidence"))}
-               for w in approval.queue(folder)]
+               for w in Board(folder).waiting()]
     seen = {**built, "name": str(info.get("name") or folder.name), "pack_name": pack["name"],
             "types": built["style"]["types"], "relations": built["style"]["relations"], "files": files(folder), "waiting": waiting, "recent": recent,
-            "model": (local.config(folder.parent) or {}).get("name"), "mode": approval.mode(folder), "web": {True: "on", False: "off"}.get(info.get("web"), "automatic"),
+            "model": (local.config(folder.parent) or {}).get("name"), "mode": Board(folder).mode(), "web": {True: "on", False: "off"}.get(info.get("web"), "automatic"),
             "web_now": graphboard.web_allowed(folder),
             "tools": [{"name": n, "role": role[:-1], "does": s.get("does", "")} for n, role, s in modules.tools(pack)]}
     for run in graphboard.hooks(built["modules"], "screen"):
@@ -59,11 +58,11 @@ def act(folder, body):
     if do in reshape.SCREEN:
         return reshape.from_screen(folder, body)
     if do in ("approve", "reject"):
-        approval.decide(folder, str(body.get("id")), do == "approve", who="content view")
+        Board(folder).decide(do, str(body.get("id")), "content view")
     elif do == "same":
-        return approval.same_as(folder, str(body.get("id")), who="content view")
+        return Board(folder).decide("same", str(body.get("id")), "content view")
     elif do == "undo":
-        approval.undo(folder)
+        Board(folder).decide("undo")
     elif do in ("mode", "web"):
         info, to = card(folder), body.get("to")
         if do == "mode" and to in approval.MODES:
@@ -78,7 +77,7 @@ def act(folder, body):
     elif do == "run":
         return modules.run(folder, str(body.get("tool")))
     else:
-        offered = {k: v for found in graphboard.hooks(graphboard.build(folder).get("modules", []), "ACTIONS") for k, v in found.items()}
+        offered = {k: v for found in graphboard.hooks(Board(folder).items().get("modules", []), "ACTIONS") for k, v in found.items()}
         if do not in offered:
             raise ValueError("not an action")
         offered[do](folder, body)
@@ -87,5 +86,5 @@ def act(folder, body):
 
 def about(folder, name):
     """What the item page needs beyond the map: what a change to it affects."""
-    found, _ = graph.impact(folder, name)
+    found, _ = Board(folder).affected(name)
     return [{"id": node["id"], "via": path} for node, _, path in found]

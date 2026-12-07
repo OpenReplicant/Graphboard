@@ -25,6 +25,7 @@ import approval
 import graphboard
 import providers
 import recall
+from board import Board
 
 CONFIG = "graphboard.yaml"
 SKILL = graphboard.HERE / "skills" / "local" / "SKILL.md"
@@ -94,7 +95,7 @@ def listed(folder, data, message, said):
     """The memory's lines about items: all of a small map; of a larger one, those recall picks for MESSAGE."""
     items = data["items"]
     count = f"Items in the map ({len(items)})"
-    found = recall.recall(folder, message, [e["text"] for e in said], data=data) if len(items) > SMALL else None
+    found = Board(folder).recall(message, [e["text"] for e in said], data=data) if len(items) > SMALL else None
     if found is None:                                     # small, or recall is off
         return [count + ":", *[shown(i) for i in items[:SMALL]], *(["- ... more: use `search`"] if len(items) > SMALL else [])]
     by = {i["id"]: i for i in items}
@@ -110,13 +111,13 @@ def memory(folder, entries=(), message=""):
     """What the model starts each message knowing: the map (or what of it bears on MESSAGE), what waits, and the latest
     turns. It is put together here, so nothing depends on the model remembering to look, and the conversation never
     outgrows a small context."""
-    data = graphboard.build(folder)
+    data = Board(folder).items()
     types, links, _ = graphboard.everyday(data)
     said = [e for e in entries if e["who"] in ("you", "claude")][-TURNS:]
     out = ["Types in this map: " + ("; ".join(f"{n} ({m[:60]})" if m else n for n, m in types.items()) or "none yet"),
            "Link names in this map: " + ", ".join(links),
            *listed(folder, data, message, said)]
-    waiting = approval.queue(folder)
+    waiting = Board(folder).waiting()
     if waiting:
         out.append("Waiting for the user's approval (not in the map yet, do not send again):")
         out += [f"- {approval.describe(e['change'])[:160]}" for e in waiting[-20:]]

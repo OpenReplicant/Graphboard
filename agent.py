@@ -22,6 +22,7 @@ import approval
 import local
 import graphboard
 import selfmap
+from board import Board
 
 BRANCH = "self/workspace"
 SKILL = graphboard.HERE / "skills" / "agent" / "SKILL.md"
@@ -112,9 +113,9 @@ def start(root, model=None):
 
 def at_start(folder):
     """The SessionStart hook: what is in memory, briefly. Claude Code adds what this prints to the session."""
-    data = graphboard.build(folder)
-    waiting = len(approval.queue(folder))
-    out = [f"Long-term memory: {len(data['items'])} items; approve: {approval.mode(folder)}; {waiting} changes waiting for the user.",
+    data = Board(folder).items()
+    waiting = len(Board(folder).waiting())
+    out = [f"Long-term memory: {len(data['items'])} items; approve: {Board(folder).mode()}; {waiting} changes waiting for the user.",
            "Use the memory tools (context, search, query) for detail. Items, newest last:"]
     out += [f"  {i['id']} ({i['type']}): {i['title']}" for i in data["items"]]
     if data["questions"]:

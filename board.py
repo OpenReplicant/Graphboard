@@ -1,8 +1,9 @@
-"""The Nexus interface (docs/architecture.md): what modules and interfaces use instead of reaching into a map folder.
+"""The board, the shared space of the blackboard graph (docs/architecture.md): what modules and interfaces use instead of reaching into a map folder.
 
     observe, remember     propose changes; the checks and the map's approval setting decide what saves
     decide                a person's judgment on what waits, or an undo
-    items, find, recall, context, impact, rollup, query      asking
+    items, find, recall, context, impact, affected, rollup, query      asking
+    waiting, mode, log, stamp      what waits, who may save, what was done, whether anything changed
 
 So far this stands in front of the file store and changes nothing about how it behaves. Not here yet: the record of
 observations, watch, and allowed (who may see or do what)."""
@@ -13,9 +14,10 @@ import approval
 import graph
 import graphboard
 import recall as recalling
+import storage
 
 
-class Nexus:
+class Board:
     def __init__(self, folder):
         self.folder = Path(folder).resolve()
 
@@ -43,17 +45,33 @@ class Nexus:
     def find(self, words="", linked_to=None):
         return graphboard.find(self.folder, words, linked_to)
 
-    def recall(self, message, said=(), limit=20):
-        return recalling.recall(self.folder, message, said, limit)
+    def recall(self, message, said=(), limit=20, data=None):
+        return recalling.recall(self.folder, message, said, limit, data)
 
     def context(self, item, hops=1):
         return graph.context(self.folder, item, hops)
 
-    def impact(self, item):
-        return graph.impact_text(self.folder, item)
+    def impact(self, item, hops=0):
+        return graph.impact_text(self.folder, item, hops)
+
+    def affected(self, item):
+        """As impact, but the records rather than text."""
+        return graph.impact(self.folder, item)
 
     def rollup(self, item, depth=1):
         return graph.rollup(self.folder, item, depth)
 
     def query(self, sparql):
         return graph.query(self.folder, sparql)
+
+    def waiting(self):
+        return approval.queue(self.folder)
+
+    def mode(self):
+        return approval.mode(self.folder)
+
+    def log(self, last):
+        return storage.of(self.folder).logged(last)
+
+    def stamp(self):
+        return graphboard.stamp(self.folder)

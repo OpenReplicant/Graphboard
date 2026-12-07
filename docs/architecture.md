@@ -2,20 +2,20 @@
 
 A shared, typed graph that observers write into and everything else works from. It indexes sources of any kind (files,
 repos, databases, APIs) without taking them over. Agents reach it over MCP and hooks, people through a UI. The working name
-of the shared space in these pages is **the Nexus**; the project is **graphboard** (formerly mapkit).
+of the shared space in these pages is **the board**; the project is **graphboard** (formerly mapkit).
 
 Agreed with the owner: the blackboard shape and the module kinds. Everything under "to build" does not exist yet.
 
 ```
-sources -> observers -> encoders -> [ Nexus interface ] <-> processors
+sources -> observers -> encoders -> [ board interface ] <-> processors
                                        |            |
                                     a backend     decoders -> MCP, hooks, UI, exports, actions
 ```
 
 ## Rules
-1. **Index, not warehouse.** The Nexus keeps references, relations, vectors and whatever else helps processing or
+1. **Index, not warehouse.** The board keeps references, relations, vectors and whatever else helps processing or
    retrieval. Sources stay where they are.
-2. **Modules talk only to the Nexus interface.** Backends sit behind it, so a module is written once.
+2. **Modules talk only to the board interface.** Backends sit behind it, so a module is written once.
 3. **Observations and decisions are the record.** Observations are append-only; a person's or agent's judgments are original.
    The graph and the vectors are built from the two, so a new backend or embedding model is a replay.
 4. **Every claim traces to a source**, and a derived claim stays marked derived.
@@ -44,7 +44,7 @@ with the types and relations they use.
 | processor | graph -> observations or an answer | pack scripts; `same.py`, `compat.py` stand outside |
 | decoder | graph -> output | pack scripts |
 
-- An observer watches something outside (a folder, a table, an API) or the Nexus itself. Bulk ingestion is the same
+- An observer watches something outside (a folder, a table, an API) or the board itself. Bulk ingestion is the same
   encoder, started as a one-off job.
 - An **adapter** is one source's observer, encoder and actions in one pack. It gives `list`, `read`, `locate` and
   `changed(since)`. Where a source already has an MCP server, wrap it.
@@ -66,8 +66,9 @@ it, and RDF stays an export (`graph.py` writes Turtle). Two backends keep the in
   mention's graph neighbours prevent wrong merges on Re-DocRED?
 
 ## To build, in order (tests pass at every step)
-1. `nexus.py`: observe, decide, ask over the file store; move callers of `storage` and `graphboard.build` behind it. No new
-   behaviour.
+1. Done 2026-12-07: `board.py` (observe, decide, ask) over the file store, used by the MCP server, dashboard, content screen,
+   chat, agent hooks, local mode and the command line. Inner modules (`approval`, `recall`, `graph`, `reshape`, `selfmap`,
+   packs' own code, notes, fetch and file reads) still use the folder directly.
 2. The observation record, and a test that rebuilding from it gives the same map. To settle here: `map.yaml` is edited by
    hand and by `reshape` today. Proposed: a hand edit is picked up as an observation.
 3. Locators, fingerprints, stale.
@@ -76,7 +77,7 @@ it, and RDF stays an export (`graph.py` writes Turtle). Two backends keep the in
 6. A second source of a different shape, then an API with one safe action, then a UI for many sources.
 
 ## Reorganizing without losing work
-After step 1, in one commit with `git mv`: `core/` (nexus, graph, approval, storage, history, expr, reshape, the core of
+After step 1, in one commit with `git mv`: `core/` (board, graph, approval, storage, history, expr, reshape, the core of
 `graphboard.py`), `interfaces/` (mcp_server, agent, chat, dashboard, cms, pages, local, providers), `modules/` (extract, same,
 recall, calibrate, compat, selfmap); `packs/`, `skills/`, `bench/`, `docs/` as they are. Imports are flat today, `selfmap.py`
 reads the layout, and Substrate's start script runs `graphboard.py` from the root: keep a root entry script and tell the

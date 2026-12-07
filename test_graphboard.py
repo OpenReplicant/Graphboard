@@ -1388,12 +1388,12 @@ class AgentTest(unittest.TestCase):
             agent.command(self.root, "claude")
 
 
-class NexusTest(unittest.TestCase):
+class BoardTest(unittest.TestCase):
     def test_what_waits_is_seen_only_after_a_decision(self):
-        from nexus import Nexus
+        from board import Board
         with tempfile.TemporaryDirectory() as root:
             graphboard.new_client(Path(root), "Nex", pack="general")
-            here = Nexus(Path(root) / "nex")
+            here = Board(Path(root) / "nex")
             here.observe([{"define_type": "thing", "term": "thing", "note": "a test type"},
                           {"set": "pump", "type": "thing", "evidence": ["recalled | model | a test"]}])
             self.assertEqual(here.items()["items"], [])
