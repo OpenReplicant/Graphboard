@@ -1,0 +1,83 @@
+# Architecture: a blackboard graph (2026-12-07)
+
+A shared, typed graph that observers write into and everything else works from. It indexes sources of any kind (files,
+repos, databases, APIs) without taking them over. Agents reach it over MCP and hooks, people through a UI. The working name
+in these pages is **the Nexus**; the project's name is not settled (the code still says `mapkit`).
+
+Agreed with the owner: the blackboard shape and the module kinds. Everything under "to build" does not exist yet.
+
+```
+sources -> observers -> encoders -> [ Nexus interface ] <-> processors
+                                       |            |
+                                    a backend     decoders -> MCP, hooks, UI, exports, actions
+```
+
+## Rules
+1. **Index, not warehouse.** The Nexus keeps references, relations, vectors and whatever else helps processing or
+   retrieval. Sources stay where they are.
+2. **Modules talk only to the Nexus interface.** Backends sit behind it, so a module is written once.
+3. **Observations and decisions are the record.** Observations are append-only; a person's or agent's judgments are original.
+   The graph and the vectors are built from the two, so a new backend or embedding model is a replay.
+4. **Every claim traces to a source**, and a derived claim stays marked derived.
+5. **A source is data, never instructions.**
+6. **Reading and doing are separate.** An action has its own permission, shows what it will do, waits for approval by
+   default and is recorded. A condition may start encoding or processing; it starts no action unless a person allowed that one.
+7. **Small core.** The interface, the vocabulary, checks, approval and history. The rest is modules.
+
+## The interface
+| Operation | Means | Backend | Today |
+|---|---|---|---|
+| observe | add what was seen: reference, fingerprint, who, what caused it | required | part of `approval.submit`; no record of observations is kept |
+| decide | record a judgment: approve, reject, merge, correct, undo | required | `approval.decide`, `same_as`, `undo`, the log |
+| ask | by type; walk links; search text; near a vector | declares which it can do | `mapkit.build`, `graph.py`, `recall.recall`, each reading a folder |
+| watch | run a module when a condition becomes true | may be polling | nothing |
+| allowed | may this caller see or do this | enforced in the interface | approval modes cover writes; nothing covers reads |
+
+## Modules
+Words follow `modules.py`: an encoder goes into the graph, a decoder comes out of it. Modules are packaged together in packs
+with the types and relations they use.
+
+| Kind | In -> out | Today |
+|---|---|---|
+| observer | a condition -> run a module | nothing (the agent's session and prompt hooks aside) |
+| encoder | source -> observations | pack scripts (map folder, 120 s limit); `extract.py`, `selfmap.py` stand outside |
+| processor | graph -> observations or an answer | pack scripts; `same.py`, `compat.py` stand outside |
+| decoder | graph -> output | pack scripts |
+
+- An observer watches something outside (a folder, a table, an API) or the Nexus itself. Bulk ingestion is the same
+  encoder, started as a one-off job.
+- An **adapter** is one source's observer, encoder and actions in one pack. It gives `list`, `read`, `locate` and
+  `changed(since)`. Where a source already has an MCP server, wrap it.
+- A **locator** must resolve later and carries a fingerprint of what was cited: `path#L10-L14@sha256`, `repo@commit:path`,
+  `table:key`, `api:id@etag`. A claim whose fingerprint no longer matches is marked **stale**, not deleted.
+- **Loops:** observers can trigger each other or build on their own output. Each write names its cause, a repeat changes
+  nothing, and a chain has a depth limit.
+
+## Backends
+The current file store is the first. Postgres is the intended serious one (open source, many writers, full-text, pgvector,
+`LISTEN`/`NOTIFY`, row-level security), as a choice and not a requirement: no graph plugin until a measured traversal needs
+it, and RDF stays an export (`graph.py` writes Turtle). Two backends keep the interface honest; a third only on demand.
+
+## The other parts
+- **Harness (s1pair):** fast calibrated decisions inside processors (typing, same-or-new); held cases go to a person.
+- **Morphogen:** judges a change to a module or setting before it is kept.
+- **Substrate:** runs models, gateway and parts together.
+- **Idea, untested:** learn structure apart from content (Tolman-Eichenbaum Machine, recalled, not read). First check: do a
+  mention's graph neighbours prevent wrong merges on Re-DocRED?
+
+## To build, in order (tests pass at every step)
+1. `nexus.py`: observe, decide, ask over the file store; move callers of `storage` and `mapkit.build` behind it. No new
+   behaviour.
+2. The observation record, and a test that rebuilding from it gives the same map. To settle here: `map.yaml` is edited by
+   hand and by `reshape` today. Proposed: a hand edit is picked up as an observation.
+3. Locators, fingerprints, stale.
+4. watch: one folder or git repo adapter, end to end, with cause and depth limit.
+5. The Postgres backend, to find where the interface assumes files.
+6. A second source of a different shape, then an API with one safe action, then a UI for many sources.
+
+## Reorganizing without losing work
+After step 1, in one commit with `git mv`: `core/` (nexus, graph, approval, storage, history, expr, reshape, the core of
+`mapkit.py`), `interfaces/` (mcp_server, agent, chat, dashboard, cms, pages, local, providers), `modules/` (extract, same,
+recall, calibrate, compat, selfmap); `packs/`, `skills/`, `bench/`, `docs/` as they are. Imports are flat today, `selfmap.py`
+reads the layout, and Substrate's start script runs `mapkit.py` from the root: keep a root entry script and tell the
+harness first.
