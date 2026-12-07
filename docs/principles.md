@@ -144,3 +144,35 @@ GLiNER found no activities at all (they are verbs; it looks for entities). Plain
 about two decider questions per gold span. Caveats: overlap is generous (a long chunk touching a gold span counts), boundaries
 are not scored here, and PET's text is short and plain, which suits the parser. Next: record the decision model on these
 candidates and score end to end, with the same dev/test split.
+
+### Reconciling with the harness's PET run (2026-12-06)
+
+The harness ran its live decision model once on test (single choice, `not_an_entity` among the types): ceiling 0.760, headline
+0.641. Our replay gave 0.835 and 0.660, and the difference is not a bug:
+- The 0.835 used a threshold chosen on dev (0.05), which never answers "none": all 60 non-gold test candidates are wrong and it
+  scores 0.925 on the other 557. At a fixed 0.5 the same answers give 0.796 (0.853 on non-gold-excluded spans).
+- The harness asks one choice question; we asked three yes/no questions. Our single-choice replay (argmax) gives 0.746
+  overall and 0.806 on spans with a gold type, close to its 0.760 and 0.824. Three separate questions beat the single choice
+  by about 5 points on spans with a gold type.
+- Both agree the model almost never answers "none" (11 of 60 right here, 10 of 60 there), and that Activity Data drops from dev to
+  test (about 0.78 to 0.49 in the harness's run), so rules fitted on dev for it are suspect.
+Lesson: report a policy's accuracy at its default alongside a dev-tuned one, and say which candidates are counted.
+
+### PET with spaCy candidates, end to end (2026-12-06; `bench/pet_record2.py`, `pet_spacy_files.py`, `pet_cache.py`)
+
+3,029 candidates (noun chunks and verbs; 2,078 dev, 951 test; the same hash split), the decision model's three yes/no
+answers recorded for each, overlap gold. 49% (dev) and 42% (test) of candidates are not gold spans, so telling an item from a
+non-item matters as much as typing:
+
+| threshold | dev overall | dev gold-typed | dev none right | test overall | test gold-typed | test none right |
+|---|---|---|---|---|---|---|
+| 0.05 (never none) | 0.531 | 0.922 | 126/1017 | 0.562 | 0.897 | 37/397 |
+| 0.5 | 0.707 | 0.849 | 569/1017 | 0.676 | 0.778 | 212/397 |
+| 0.8 (best overall on dev) | 0.735 | 0.776 | 704/1017 | 0.650 | 0.650 | 258/397 |
+
+The dev-best threshold does not carry to test (0.735 to 0.650); the fixed 0.5 does better on test. Typing real items drops from
+0.85 (dev) to 0.78 (test). Calibration through the harness: threshold 1.01 for write (nothing meets 3% held back).
+
+A cache keyed on (situation, head lemma), fed by correct answers (a ceiling): within a document 38% hit and 76% agree; dev to
+test 32% hit and 72% agree; verbs and subjects best (86% and 84% in one setting). Far below a write bound, so at most a
+`proposed` prior. Its errors are the same lemma being an item in one place and not another, the none-detection problem.

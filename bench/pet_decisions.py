@@ -32,9 +32,9 @@ def main():
             f.write(json.dumps({"id": r["id"], "group": r["group"], "risk": "write", "label": "optimal" if pred == r["gold"] else "wrong",
                                 "label_source": "oracle", "split": "train" if split[r["group"]] == "dev" else "heldout",
                                 "scores": {"confidence": round(p, 4)}}) + "\n")
-    wording = json.dumps({k: extract.type_question(v) for k, v in TYPES.items()}, sort_keys=True)
+    wording = json.dumps({"form": "yes_no_per_type", "questions": {k: extract.type_question(v) for k, v in TYPES.items()}}, sort_keys=True)
     (out / "bound.json").write_text(json.dumps({
-        "binding": "systemone", "model": rows[0]["model"].rsplit("/", 1)[-1], "config_version": 1,
+        "binding": "systemone:yes_no_per_type", "model": rows[0]["model"].rsplit("/", 1)[-1], "config_version": 1,
         "config_sha256": hashlib.sha256(wording.encode()).hexdigest(), "observer_sha256": None,
         "skill_md_sha256": hashlib.sha256(b"mapkit-pet-types-1").hexdigest()}, indent=1))
     print(sum(1 for _ in (out / "decisions.jsonl").open()), "decisions", file=sys.stderr)
