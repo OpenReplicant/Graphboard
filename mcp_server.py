@@ -26,7 +26,7 @@ import approval
 import graph
 import graphboard
 import modules
-import recall as recalling
+from nexus import Nexus
 
 
 @contextlib.contextmanager
@@ -55,6 +55,7 @@ def server(folder):
     if not (folder / "client.yaml").is_file():
         raise SystemExit(f"{folder} is not a map folder (no client.yaml)")
     mcp = MCPServer("graphboard")
+    here = Nexus(folder)
     catalog = lambda: graphboard.shared_catalog(folder.parent)
 
     def inside(path):
@@ -67,7 +68,7 @@ def server(folder):
 
     def offer():
         """Register the tools of modules the map has taken on and that are not offered yet. Returns those modules."""
-        new = [m for m in graphboard.build(folder).get("modules", []) if m not in offered]
+        new = [m for m in here.items().get("modules", []) if m not in offered]
         offered.extend(new)
         for found in graphboard.hooks(new, "mcp_tools"):
             for run in found(folder):
@@ -89,7 +90,7 @@ def server(folder):
     @told
     async def overview(ctx: Context) -> str:
         """The map at a glance: its ontology, items, open questions, problems and files. Start here."""
-        data = graphboard.build(folder)
+        data = here.items()
         style = data.get("style", {})
         files = [str(p.relative_to(folder)) for sub in ("material", "notes", "analysis")
                  for p in sorted((folder / sub).rglob("*")) if p.is_file()]
@@ -107,34 +108,34 @@ def server(folder):
     @told
     def search(words: str, linked_to: str = "") -> str:
         """Items in this map holding all the words (empty: all), optionally only those linked to one item."""
-        return "\n".join(graph.line(i) for i in graphboard.find(folder, words, linked_to or None)) or "nothing"
+        return "\n".join(graph.line(i) for i in here.find(words, linked_to or None)) or "nothing"
 
     @mcp.tool()
     @told
     def recall(message: str, said: list[str] | None = None, limit: int = 20) -> str:
         """The few items that bear on a message, best first, as JSON: {items: [{id, score, why, lines}], total,
         method, note}. said: earlier turns, oldest first. Then use context for one of them."""
-        found = recalling.recall(folder, message, said or [], limit)
+        found = here.recall(message, said or [], limit)
         return json.dumps(found if found is not None else {"off": True}, ensure_ascii=False)
 
     @mcp.tool()
     @told
     def context(item: str, hops: int = 1) -> str:
         """One item with its sources, what lies within `hops` links of it, and open questions about those."""
-        return graph.context(folder, item, hops)
+        return here.context(item, hops)
 
     @mcp.tool()
     @told
     def impact(item: str) -> str:
         """What is affected if this item changes, computed along relations that declare `affects`."""
-        return graph.impact_text(folder, item)
+        return here.impact(item)
 
     @mcp.tool()
     @told
     def rollup(item: str, depth: int = 1) -> str:
         """A branch along partOf, summed up: what it holds, what crosses its edge, what is open. Start high, then
         open parts as needed."""
-        return graph.rollup(folder, item, depth)
+        return here.rollup(item, depth)
 
     @mcp.tool()
     @told
@@ -153,7 +154,7 @@ def server(folder):
     def query(sparql: str) -> str:
         """A SPARQL SELECT or ASK over this map. item:<name> is an item; mk:type its type; mk:<relation> a link;
         mk:<field> a field; rdfs:label its title."""
-        return graph.query(folder, sparql)
+        return here.query(sparql)
 
     @mcp.tool()
     @told
@@ -188,7 +189,7 @@ def server(folder):
         {rename_type: t, to: new}  {rename_relation: r, to: new}  (the map's own words). Use these, never drop and
         add again: links, questions, evidence and history follow, and the old name is kept as an alias.
         Evidence: 'stated|inferred | <file>:L<n> | "<exact words>"', or 'recalled | model | <why you believe it>'."""
-        return "\n".join(approval.submit(folder, changes, dry_run)) + await taken_on(ctx)
+        return "\n".join(here.observe(changes, dry_run)) + await taken_on(ctx)
 
     offer()
     for more in graphboard.hooks(offered, "EDIT"):
@@ -205,14 +206,14 @@ def server(folder):
         link=ownedBy to=priya. instead: the item that link no longer goes to, when something changed (sold, moved);
         the old value is kept as history. A new part_of or property value replaces the old by itself. property and value: one detail about it. Use the types and link names your memory lists
         where they fit. The user's setting decides whether it saves now or waits for them."""
-        return "\n".join(approval.remember(folder, name, type, evidence, title, part_of, needs, property, value, link, to, instead))
+        return "\n".join(here.remember(name, type, evidence, title, part_of, needs, property, value, link, to, instead))
 
     @mcp.tool()
     @told
     def catalog_find(words: str = "", linked_to: str = "") -> str:
         """Search the shared catalog: ontologies, places to search, options that exist. linked_to: only entries
         linked to that one."""
-        found = graphboard.find(catalog(), words, linked_to or None)
+        found = Nexus(catalog()).find(words, linked_to or None)
         return "\n".join(graph.line(i) + "".join(f"\n    {k}: {v}" for k, v in i["fields"].items()) for i in found) or "nothing"
 
     @mcp.tool()
@@ -226,7 +227,7 @@ def server(folder):
         target = catalog()
         if note_words and not changes:
             return f"{graphboard.save_note(target, note_words, note_source or 'research').relative_to(target)} (the words start on line 3)"
-        return "\n".join(approval.submit(target, changes, dry_run, to_catalog=True, setting=approval.mode(folder)))
+        return "\n".join(Nexus(target).observe(changes, dry_run, to_catalog=True, setting=approval.mode(folder)))
 
     return mcp
 

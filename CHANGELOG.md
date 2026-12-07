@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (2026-12-07)
+- `nexus.py`: the first slice of the Nexus interface (observe, decide, ask) over the file store; the MCP server uses it.
 - Renamed mapkit to graphboard: `graphboard.py`, `ROOT/graphboard.yaml`, `.graphboard/` state, MCP server `graphboard`, `GRAPHBOARD_NO_WEB`.
 - Agent: optional `agent-servers.json` adds MCP servers, allowed tools and plugin folders to the launch.
 - Docs: draft Morphogen cell for the PET replay policy; short HANDOFF; old diary moved to `docs/diary-2026-12.md`.

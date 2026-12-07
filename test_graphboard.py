@@ -1388,6 +1388,23 @@ class AgentTest(unittest.TestCase):
             agent.command(self.root, "claude")
 
 
+class NexusTest(unittest.TestCase):
+    def test_what_waits_is_seen_only_after_a_decision(self):
+        from nexus import Nexus
+        with tempfile.TemporaryDirectory() as root:
+            graphboard.new_client(Path(root), "Nex", pack="general")
+            here = Nexus(Path(root) / "nex")
+            here.observe([{"define_type": "thing", "term": "thing", "note": "a test type"},
+                          {"set": "pump", "type": "thing", "evidence": ["recalled | model | a test"]}])
+            self.assertEqual(here.items()["items"], [])
+            here.decide("approve", "all")
+            self.assertEqual([i["id"] for i in here.items()["items"]], ["pump"])
+            here.decide("undo")
+            self.assertEqual(here.items()["items"], [])
+            with self.assertRaises(ValueError):
+                here.decide("maybe")
+
+
 class DashboardTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
