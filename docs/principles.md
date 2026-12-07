@@ -176,3 +176,24 @@ The dev-best threshold does not carry to test (0.735 to 0.650); the fixed 0.5 do
 A cache keyed on (situation, head lemma), fed by correct answers (a ceiling): within a document 38% hit and 76% agree; dev to
 test 32% hit and 72% agree; verbs and subjects best (86% and 84% in one setting). Far below a write bound, so at most a
 `proposed` prior. Its errors are the same lemma being an item in one place and not another, the none-detection problem.
+
+### The harness's span classifier on PET (its run, 2026-12-06; report in `../Dual-Process Harness/runs/span-classifier-pet/`)
+
+Softmax regression over parser features, head lemma, the decision model's two scores and two embeddings (span; line with the span
+marked), fitted on dev, dev scores out-of-fold by document, judged once on the 951 spaCy test candidates. Embedder
+embeddinggemma-300m, named in the bound.
+
+| test, argmax, ungated | overall | non-items caught | typing real items |
+|---|---|---|---|
+| classifier | 0.718 | 268/397 = 0.675 | 0.749 |
+| decision model alone at 0.5 | 0.676 | 212/397 = 0.534 | 0.778 |
+| classifier without the decision model's scores | 0.710 | 282/397 = 0.710 | 0.709 |
+
+- A clear gain on telling items from non-items (+14 points, +18 without the scores) at some cost in typing.
+- Gates: nothing passes 3%. At 10% pooled, the classifier passes on dev (held-back upper bound 0.0945 over 1,042) and runs
+  475 of 951 on test, but 67 of 475 (14.1%, Wilson upper 0.175) are wrong, so **the dev bound did not hold on test.** The
+  decision model alone passes nothing at 10%. Not admitted at write.
+- My reading, unchecked: the Wilson bound treats spans as independent, but errors cluster within a document, and PET's dev has only
+  28 documents; a bound that counts by document (cluster bootstrap or a design-effect correction), a shift margin, or checking
+  each new document against System 2 would be the honest versions. The harness suggests the same: a more varied dev, a margin, or
+  online checking.
