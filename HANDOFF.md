@@ -1,42 +1,60 @@
-# Handoff, 2026-12-07
+# Handoff, 2026-12-07 (written for a fresh session)
 
-Short current state. The old layered diary is `docs/diary-2026-12.md` (history only; where it disagrees, this file holds).
-Lasting ideas and measured results: `docs/principles.md`. Interfaces with the other parts: `docs/interface.md`.
+Short current state. Design: `docs/architecture.md` (read it). Measured results and lasting ideas: `docs/principles.md`.
+Interfaces with the other parts: `docs/interface.md` (its owner-decision list is stale). `docs/diary-2026-12.md` is history only.
 
 ## What this is
-A typed graph with cited sources: one folder per map, checks, MCP server, dashboard, agent mode. Named **graphboard** (formerly mapkit; the owner's choice,
-2026-12-07; the checkout folder is still `~/Projects/mapkit`). It is to become the knowledge kernel in Substrate, replacing `OpenReplicant/kernel`
-(to be archived). Licence Apache-2.0. Branch `general-graph-map`, no remote, nothing pushed; the owner makes the new repo
-and keeps the history. `./test.sh`: 98 pass.
+**graphboard** (was mapkit): a blackboard graph. A shared, typed index over sources that stay where they live; observers,
+encoders, processors and decoders work from it; agents come in over MCP and hooks, people through a UI. Today it is still
+mostly the map tool it grew from: one folder per map, cited items, checks, approval, dashboard, agent mode.
+`board.py` is the interface to the shared space. "Nexus" names nothing; it describes sources converging.
+It replaces the old Knowledge Kernel in Substrate. Apache-2.0 (LICENSE still has the owner-name placeholder).
 
-## Parts and who owns what
-- **Dual-Process Harness** (`../Dual-Process Harness`, s1pair) with the skills standard (`../system1-skills`): decisions,
-  calibration (`refit`), cascade of cache, rules, System 1, System 2. Rules and cache tiers live there, not here.
-- **Morphogen** (`../Morphogen`, pin 7447696): the judge. Cells are `spec.morphogen` in a Backstage `catalog-info.yaml`; a
-  person marks them. Draft cell for PET: `docs/morphogen-cell-draft.md`.
-- **Substrate** composes them. `agent.py` reads `<root>/agent-servers.json` (extra MCP servers, `allow` list of tools that
-  run unasked, `plugins` folders) so the harness's `s1pair mcp` and Morphogen join the agent. Start: `graphboard.py agent <root>`.
-  The graphboard repo must have no uncommitted changes (the agent's workspace check).
+## State
+- Branch `general-graph-map`, no remote, nothing pushed. `./test.sh`: 99 pass. Last commit `9756ee9`.
+- The owner is renaming the folder (it was `~/Projects/mapkit`) and will set up the GitHub repo when it is time, keeping
+  history; `OpenReplicant/kernel` is to be archived, not overwritten.
+- `board.py` covers the MCP server, interfaces and command line. `approval`, `recall`, `graph`, `reshape`, `selfmap`, pack
+  scripts, notes, fetch and file reads still use the map folder directly.
 
-## Measured so far (details in docs/principles.md)
-- PET (Actor/Activity/Activity Data, 28 dev / 17 test documents): spaCy candidates reach 0.994 overlap recall. The
-  harness's span classifier gets 0.718 on test, System 1 0.676, System 2 alone 0.658. The dev to test shift is real.
-- Same-or-new on Re-DocRED: the string rule beats the decision model except on new names; embeddings do not help under
-  cost 5/2/1, which is an assumption; the missed-link cost is unmeasured.
-- Recall benchmarks (LongMemEval, LoCoMo, MemoryAgentBench): planned in `docs/recall-plan.md`, nothing downloaded or run.
+## Next (proposed to the owner, not yet agreed)
+One thin path before the observation record, because it makes this the thing described:
+1. a locator for a file in an outside folder or git repo, with a fingerprint;
+2. an encoder that reads it without copying;
+3. a watcher that notices change, with cause and depth limit;
+4. stale claims shown on the content screen.
+Proposed first source: graphboard's own repo (`selfmap.py` reads it already). Then the order in `docs/architecture.md`:
+observation record (open: a hand edit of `map.yaml` becomes an observation, proposed), pack scripts get the board instead of
+the folder, one set of module kinds, Postgres as a second backend, `allowed`, actions. Rewrite the README opening.
+
+## After renaming the folder
+- Claude Code memory is keyed by path. Copy it, NEW being the new folder name:
+  `cp -r ~/.claude/projects/-home-pete-Projects-mapkit/memory ~/.claude/projects/-home-pete-Projects-NEW/`
+- `.mcp.json` and `CLAUDE.md` in maps under `~/Clients` name the old path (`self/` is rebuilt by the agent; check the others).
+- `.venv-extract` may need remaking if its scripts fail.
+- Tell the harness session: Substrate's `scripts/start.sh` and its `agent-servers.json` name the path.
+- `order-desk-world` and `babyai-world` in `~/Clients` still have `.mapkit/`; rename to `.graphboard/` to keep their queue,
+  log and undo.
+
+## The other parts
+- **Dual-Process Harness** (`../Dual-Process Harness`): s1pair decisions, calibration, `s1pair mcp`. Its session was last
+  listed as "Feelings about this project". Rules and cache tiers belong there.
+- **Morphogen** (`../Morphogen`, session `morphogen-4b`): the judge; pin 7447696. Draft PET cell: `docs/morphogen-cell-draft.md`.
+  A person marks cells. The owner creates the judge user, `morphogen.local.yaml` and the sandbox image.
+- **Substrate**: composes them. Its start script was not committed when last heard.
+- `agent.py` reads `<root>/agent-servers.json` (servers, `allow`, `plugins`). Start: `graphboard.py agent <root>`; the repo
+  must have no uncommitted changes.
+
+## Measured (details in docs/principles.md)
+- PET: spaCy candidates 0.994 overlap recall; test accuracy: harness span classifier 0.718, System 1 0.676, System 2 0.658.
+- Re-DocRED same-or-new: the string rule beats the decision model except on new names; costs 5/2/1 are assumed.
+- Data, git-ignored: `bench/data/pet`, `pet-spacy`, `redocred/dev_revised.json`.
 
 ## Not proven
-- The agent and chat have never run end to end with a model, nor with `s1pair` and Morphogen loaded together.
-- No Morphogen verdict has been run on PET. `policy/` for the cell does not exist yet.
-- The shift-aware gate is open on the harness side.
-
-## Next
-1. Owner: create the repo (keep history); archive `kernel`; create the judge user, the three PET
-   directories outside the repo, and a digest-pinned sandbox image.
-2. Build `policy/` for the PET cell on the spaCy corpus; one verdict, expected to fail on test.
-3. Read the LoCoMo and LongMemEval papers; ask before downloading.
-4. CHANGELOG entries per tag; README opening; `docs/interface.md` owner-decision list is stale.
+The agent has never run end to end with a model, nor with s1pair and Morphogen. No Morphogen verdict yet. No recall
+benchmark run (`docs/recall-plan.md`). The Tolman-Eichenbaum idea is recalled, not read; its first check is whether a
+mention's graph neighbours prevent wrong merges on Re-DocRED.
 
 ## How to work with the owner
-Ask before downloading. Commit only when asked. Use published benchmarks, not our own tests. Keep the core small and modular.
-Correct mistakes plainly in `docs/principles.md`. The decision model is only Decider Flash v1.3 v4-noncausal.
+Ask before downloading. Commit only when asked. Published benchmarks, not our own tests. Small core, modular. Backends only
+for an advantage. Only the Decider Flash v1.3 v4-noncausal decision model. Say plainly what is unverified or was wrong.
