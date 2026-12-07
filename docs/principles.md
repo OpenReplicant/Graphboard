@@ -108,3 +108,22 @@ found and fixed.)
   result. Indicative only: 17 test documents, one wording, thresholds from dev; the interval is wide. Candidate proposal
   (recall 0.28) is the bottleneck, not typing, so the next question is candidates for verb-phrase activities, not the
   type check.
+
+### Single choice with `none` in the same question (PET, 2026-12-06)
+
+The harness found that a separate "type or none?" question made the decision model say none for most spans, and that one
+choice among the types plus `none` fixed it. Tested here on PET with argmax (no threshold fitted, so nothing tuned on test),
+against our three separate type questions at 0.5:
+
+| set | split | n | single choice | three questions |
+|---|---|---|---|---|
+| headline | dev | 364 | 0.772 | 0.755 |
+| headline | test | 206 | 0.646 | 0.665 |
+| ceiling | dev | 1169 | 0.837 | 0.856 |
+| ceiling | test | 617 | 0.746 | 0.796 |
+
+No gain on PET; on the larger ceiling test set it is worse (0.746 against 0.796). The harness's problem (a separate gate
+asked before the types are in view) is real, but our three questions have no separate gate, so there was nothing to fix
+here. It also took far longer to record (about an hour for 1,786 spans, against minutes for the three questions), though
+other work shared the machine, so that timing is not a clean measure. One run, one wording: the `none` description was
+not tuned. Keep the three questions; the single choice is not worth switching to on this evidence.
