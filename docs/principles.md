@@ -221,3 +221,27 @@ reading order, with gold types as an oracle. Not pairs we made up. 833 mentions 
 - So disambiguation errors exist and are concentrated in two places: wrong merges of look-alikes and the held middle. That is what
   the concept-and-symbol idea would have to improve, and now there is a number to beat. Caveats: gold types given to `same.py`
   (the real pipeline types with about 96% accuracy), one seed, one wording, shipped lines not tuned for this data.
+
+### An embedding step before the decision model, same 833 mentions (2026-12-06; `bench/redocred_same_embed.py`, embeddinggemma-300m)
+
+The cheap first form of the symbols-and-concepts idea: embed the mention (name, and name with its sentence) and each candidate
+entity (title and aliases, and title with its first sentence), average the two cosine similarities, and use it before the
+decision model. Thresholds fitted on one half of the documents and scored on the other, then swapped (cost: wrong merge 5,
+missed link 2, held for a person 1; a first grid hit its edge, so it was widened).
+
+| policy | right | wrong merge | missed link | held | cost |
+|---|---|---|---|---|---|
+| string only | 763 | 4 | 66 | 0 | **152** |
+| decision model after strings (shipped lines) | 712 | 21 | 2 | 98 | 207 |
+| embeddings only after strings | 763 | 6 | 64 | 0 | 158 |
+| embeddings, then the decision model when unsure | 752 | 9 | 49 | 23 | 166 |
+
+- Embeddings alone do not separate the hard cases: they land where strings do (the chosen lines ended near the top of the
+  similarity range). Combined with the decision model they cut its wrong merges (21 to 9) and held items (98 to 23), but give
+  back most of its missed-link recovery (2 to 49).
+- Under these weights, strings win. The weights decide it: with a missed link costing 10 (wrong merge 5, held 1) the decision
+  model wins (223 against 680 for strings and 558 for embeddings plus the decision model). Which is right depends on what a
+  missed link costs a user, which nobody has measured.
+- So this cheap form does not beat what exists. A learned model of symbols and concepts would have to separate new names for a
+  known thing from look-alikes better than name and context similarity does. One embedder, one run, shipped wording, gold
+  types as an oracle; the embedder is a dimension not searched here (the cache is keyed by text, so do not mix embedders in it).
