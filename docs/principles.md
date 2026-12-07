@@ -200,3 +200,24 @@ embeddinggemma-300m, named in the bound.
   Admission flipping between two embedders of equal accuracy (0.0945 against 0.101 around a 0.10 line) is a boundary effect, not
   a difference between them. The remedy is a gate that accounts for shift (a margin learned from leave-documents-out variation) or
   online checking against System 2 on each new document, which is the harness's next step.
+
+## Same-or-new on Re-DocRED mention clusters (2026-12-06; `bench/redocred_same.py`, 40 documents, seed 1)
+
+`same.py`'s own machinery (`likeliest`, `ask`, the shipped lines 0.845 / 0.05) against DocRED's own clusters, document by document in
+reading order, with gold types as an oracle. Not pairs we made up. 833 mentions of people, organisations, places and misc things:
+
+| mention | n | correct | wrong | held for the user | string-only baseline |
+|---|---|---|---|---|---|
+| first mention of an entity (should be new) | 582 | 476 correct new | 17 wrongly merged | 89 | 578 right, 4 wrong |
+| exact repeat of a name already seen | 185 | 135 correct merge | 4 wrong merges, 2 missed | 44 | 184 right, 1 wrong |
+| a new name for a known entity | 66 | 51 correct merge | 0 wrong, 2 missed | 13 | 0 right (cannot link) |
+
+- A same-normalised-name rule is better than the decision model on first mentions and exact repeats (99% against 82% and 73%
+  right with the rest held). The decision model adds something in one place only: new names for known things, where it merges
+  51 of 66 with no wrong merge and holds 13.
+- The price: 17 first mentions wrongly merged into an existing item (2.9%), which `same.py` would do without asking, and 102
+  items held for a person, against 66 missed links with strings alone. Rules first, decision model on what the rules cannot
+  link, is the right order, but this is not yet a clear win; a wrong merge is worse than a missed link.
+- So disambiguation errors exist and are concentrated in two places: wrong merges of look-alikes and the held middle. That is what
+  the concept-and-symbol idea would have to improve, and now there is a number to beat. Caveats: gold types given to `same.py`
+  (the real pipeline types with about 96% accuracy), one seed, one wording, shipped lines not tuned for this data.
