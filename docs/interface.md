@@ -402,3 +402,18 @@ Points (a) to (g) in the design answers above still stand.
    evidence records out; its proposal `docs/contract.md`); later a queue for the adversary's proposals; versioned releases
    (0.10.0 not tagged yet). Entry points that exist: `morphogen request FILE`, `morphogen intake judge NAME`, `morphogen pr`,
    the MCP server and the CLI.
+
+### The mapping contract (Morphogen PR #122, `docs/contract.md`, owner's split decided 2026-12-06)
+
+Mapping lives with the mapper; Morphogen works on cells, the judge, the improver and the adversary; **files only**. Map to
+Morphogen: Backstage entity files (`catalog-info.yaml` plus Location targets; `spec.morphogen` on cell entities; component,
+system, domain, AiResource = cell; API = interface; `lifecycle: candidate` = option, `type: role` = role). Morphogen to map:
+evidence records (hash-chained, counts only, JSON Lines export planned, plan 8o). Rules for the mapper: the catalog is the
+judge's rules and reaches the trunk only through review; never write `morphogen.local.yaml`; no held-out data in the
+catalog; a cell's `change` never covers its tests, workload or scorer.
+
+mapkit's answers (sent to Morphogen): the Backstage files are an **export** from mapkit's own store, a small function that
+does not exist yet; people mark which items are cells and own their rules; evidence is read from a JSON Lines file after
+verifying its chain, and recorded on the cell's item with a new proof kind for judge records (not mapkit's weaker
+`inferred`); option shape (`fills`, `parameters`, `licence`) is plausible but untested until the judge reads it. Nothing
+moves between projects before mapkit writes the same entity files. Verdict budget defaults: 5 per held-out set, alpha 0.05.
