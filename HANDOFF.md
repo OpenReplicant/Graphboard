@@ -4,8 +4,8 @@ Short current state. The old layered diary is `docs/diary-2026-12.md` (history o
 Lasting ideas and measured results: `docs/principles.md`. Interfaces with the other parts: `docs/interface.md`.
 
 ## What this is
-A typed graph with cited sources: one folder per map, checks, MCP server, dashboard, agent mode. Working name "mapkit"
-(the owner wants a better one). It is to become the knowledge kernel in Substrate, replacing `OpenReplicant/kernel`
+A typed graph with cited sources: one folder per map, checks, MCP server, dashboard, agent mode. Named **graphboard** (formerly mapkit; the owner's choice,
+2026-12-07; the checkout folder is still `~/Projects/mapkit`). It is to become the knowledge kernel in Substrate, replacing `OpenReplicant/kernel`
 (to be archived). Licence Apache-2.0. Branch `general-graph-map`, no remote, nothing pushed; the owner makes the new repo
 and keeps the history. `./test.sh`: 98 pass.
 
@@ -15,8 +15,8 @@ and keeps the history. `./test.sh`: 98 pass.
 - **Morphogen** (`../Morphogen`, pin 7447696): the judge. Cells are `spec.morphogen` in a Backstage `catalog-info.yaml`; a
   person marks them. Draft cell for PET: `docs/morphogen-cell-draft.md`.
 - **Substrate** composes them. `agent.py` reads `<root>/agent-servers.json` (extra MCP servers, `allow` list of tools that
-  run unasked, `plugins` folders) so the harness's `s1pair mcp` and Morphogen join the agent. Start: `mapkit.py agent <root>`.
-  The mapkit repo must have no uncommitted changes (the agent's workspace check).
+  run unasked, `plugins` folders) so the harness's `s1pair mcp` and Morphogen join the agent. Start: `graphboard.py agent <root>`.
+  The graphboard repo must have no uncommitted changes (the agent's workspace check).
 
 ## Measured so far (details in docs/principles.md)
 - PET (Actor/Activity/Activity Data, 28 dev / 17 test documents): spaCy candidates reach 0.994 overlap recall. The
@@ -31,7 +31,7 @@ and keeps the history. `./test.sh`: 98 pass.
 - The shift-aware gate is open on the harness side.
 
 ## Next
-1. Owner: choose the name; create the repo (keep history); archive `kernel`; create the judge user, the three PET
+1. Owner: create the repo (keep history); archive `kernel`; create the judge user, the three PET
    directories outside the repo, and a digest-pinned sandbox image.
 2. Build `policy/` for the PET cell on the spaCy corpus; one verdict, expected to fail on test.
 3. Read the LoCoMo and LongMemEval papers; ask before downloading.

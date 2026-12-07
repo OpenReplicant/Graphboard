@@ -2,7 +2,7 @@
 
 A shared, typed graph that observers write into and everything else works from. It indexes sources of any kind (files,
 repos, databases, APIs) without taking them over. Agents reach it over MCP and hooks, people through a UI. The working name
-in these pages is **the Nexus**; the project's name is not settled (the code still says `mapkit`).
+of the shared space in these pages is **the Nexus**; the project is **graphboard** (formerly mapkit).
 
 Agreed with the owner: the blackboard shape and the module kinds. Everything under "to build" does not exist yet.
 
@@ -29,7 +29,7 @@ sources -> observers -> encoders -> [ Nexus interface ] <-> processors
 |---|---|---|---|
 | observe | add what was seen: reference, fingerprint, who, what caused it | required | part of `approval.submit`; no record of observations is kept |
 | decide | record a judgment: approve, reject, merge, correct, undo | required | `approval.decide`, `same_as`, `undo`, the log |
-| ask | by type; walk links; search text; near a vector | declares which it can do | `mapkit.build`, `graph.py`, `recall.recall`, each reading a folder |
+| ask | by type; walk links; search text; near a vector | declares which it can do | `graphboard.build`, `graph.py`, `recall.recall`, each reading a folder |
 | watch | run a module when a condition becomes true | may be polling | nothing |
 | allowed | may this caller see or do this | enforced in the interface | approval modes cover writes; nothing covers reads |
 
@@ -66,7 +66,7 @@ it, and RDF stays an export (`graph.py` writes Turtle). Two backends keep the in
   mention's graph neighbours prevent wrong merges on Re-DocRED?
 
 ## To build, in order (tests pass at every step)
-1. `nexus.py`: observe, decide, ask over the file store; move callers of `storage` and `mapkit.build` behind it. No new
+1. `nexus.py`: observe, decide, ask over the file store; move callers of `storage` and `graphboard.build` behind it. No new
    behaviour.
 2. The observation record, and a test that rebuilding from it gives the same map. To settle here: `map.yaml` is edited by
    hand and by `reshape` today. Proposed: a hand edit is picked up as an observation.
@@ -77,7 +77,7 @@ it, and RDF stays an export (`graph.py` writes Turtle). Two backends keep the in
 
 ## Reorganizing without losing work
 After step 1, in one commit with `git mv`: `core/` (nexus, graph, approval, storage, history, expr, reshape, the core of
-`mapkit.py`), `interfaces/` (mcp_server, agent, chat, dashboard, cms, pages, local, providers), `modules/` (extract, same,
+`graphboard.py`), `interfaces/` (mcp_server, agent, chat, dashboard, cms, pages, local, providers), `modules/` (extract, same,
 recall, calibrate, compat, selfmap); `packs/`, `skills/`, `bench/`, `docs/` as they are. Imports are flat today, `selfmap.py`
-reads the layout, and Substrate's start script runs `mapkit.py` from the root: keep a root entry script and tell the
+reads the layout, and Substrate's start script runs `graphboard.py` from the root: keep a root entry script and tell the
 harness first.

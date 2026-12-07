@@ -2,7 +2,7 @@
 <html lang=en>
 <meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1">
-<title>__TITLE__ · mapkit</title>
+<title>__TITLE__ · graphboard</title>
 <style>
 :root{--bg:#f4f5f8;--card:#fff;--ink:#171a21;--dim:#6a7080;--line:#e2e4ea;--acc:#4f5bd5;--soft:#eef0fd;--ok:#2f9e5b;--warn:#b86e00;--bad:#d33b40}
 @media(prefers-color-scheme:dark){:root{--bg:#111318;--card:#1a1d25;--ink:#e9eaee;--dim:#98a0b0;--line:#2b2f3a;--acc:#8b95ff;--soft:#232842;--ok:#4cc27d;--warn:#f0a33a;--bad:#ff6b6f}}
@@ -46,7 +46,7 @@ aside>div{padding:10px 14px}#about{border-bottom:1px solid var(--line)}#log{over
 <div id=note></div>
 <script>
 const BASE = __BASE__, $ = id => document.getElementById(id);
-const KEY = 'mapkit-hidden:' + BASE;
+const KEY = 'graphboard-hidden:' + BASE;
 let hidden; try { hidden = new Set(JSON.parse(localStorage.getItem(KEY))); } catch { hidden = new Set(); }
 const keep = () => localStorage.setItem(KEY, JSON.stringify([...hidden]));
 let D, I = {}, selected = null, filter = '', frame = null, seen = 0, shape = 'Table';
@@ -62,7 +62,7 @@ const dot = t => el('span', {className: 'dot', style: `background:${color(t)}`})
 const table = (head, rows) => el('table', {}, el('thead', {}, el('tr', {}, head.map(h => el('th', {textContent: h})))),
   el('tbody', {}, rows.map(([hash, ...cells]) => el('tr', {className: hash ? 'go' : '', onclick: e => { if (hash && !e.target.closest('a,button,input,select')) location.hash = hash; }}, cells.map(c => el('td', {}, c ?? ''))))));
 const note = text => { $('note').textContent = text; $('note').style.display = 'block'; clearTimeout(note.t); note.t = setTimeout(() => $('note').style.display = 'none', 7000); };
-const post = async (path, body) => { const r = await fetch(BASE + path, {method: 'POST', headers: {'X-Mapkit': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(body || {})}); const text = await r.text(); if (!r.ok) note(text); return r.ok ? text : null; };
+const post = async (path, body) => { const r = await fetch(BASE + path, {method: 'POST', headers: {'X-Graphboard': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(body || {})}); const text = await r.text(); if (!r.ok) note(text); return r.ok ? text : null; };
 const act = async body => { const out = await post('/act', body); await load(); return out; };
 const ofType = t => D.items.filter(i => i.type === t);
 const matching = list => list.filter(i => !filter || `${i.title} ${i.type} ${i.id}`.toLowerCase().includes(filter.toLowerCase()));
@@ -189,11 +189,11 @@ function about() {
   $('about').replaceChildren(...(selected && I[selected] ? [el('div', {className: 'dim small', textContent: 'The chat is told you are looking at'}), el('b', {textContent: I[selected].title}),
     el('div', {className: 'row'}, el('button', {textContent: 'Open', onclick: () => location.hash = '/item/' + encodeURIComponent(selected)}), el('button', {textContent: 'Clear', onclick: () => { selected = null; about(); }}))] : [dim('Nothing selected.')]));
 }
-const focusGraph = () => { frame?.contentWindow?.postMessage({mapkit: 'hide', types: [...hidden]}, location.origin); if (frame && selected) frame.contentWindow?.postMessage({mapkit: 'focus', id: selected}, location.origin); };
+const focusGraph = () => { frame?.contentWindow?.postMessage({graphboard: 'hide', types: [...hidden]}, location.origin); if (frame && selected) frame.contentWindow?.postMessage({graphboard: 'focus', id: selected}, location.origin); };
 addEventListener('message', e => { if (e.origin !== location.origin || !frame || e.source !== frame.contentWindow) return;
-  if (e.data?.mapkit === 'select') { selected = I[e.data.id] ? e.data.id : null; about(); }
-  if (e.data?.mapkit === 'open' && I[e.data.id]) location.hash = '/item/' + encodeURIComponent(e.data.id);
-  if (e.data?.mapkit === 'ready') focusGraph(); });
+  if (e.data?.graphboard === 'select') { selected = I[e.data.id] ? e.data.id : null; about(); }
+  if (e.data?.graphboard === 'open' && I[e.data.id]) location.hash = '/item/' + encodeURIComponent(e.data.id);
+  if (e.data?.graphboard === 'ready') focusGraph(); });
 
 async function load(redraw = true) {
   D = await (await fetch(BASE + '/cms.json')).json();

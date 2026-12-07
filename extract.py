@@ -7,13 +7,13 @@
     propose     (optional) GLiNER reads each line and names spans with a type and a score; above its line the type is kept
     decide      the rest, and any candidate it did not cover: a decision model on this machine answers each, as a probability; calibrate.py's lines turn it into
                 yes / no / ask. Yes and ask are kept; what the model is unsure of is left for a person or a model to settle
-    changes     the list for `mapkit.py edit`: one item per span with its best type, quoting the line it came from
+    changes     the list for `graphboard.py edit`: one item per span with its best type, quoting the line it came from
 
     ./extract.py FOLDER material/overview.md [--decider http://127.0.0.1:8092] [--relations] [--out FILE]
 
-Nothing is written to the map; the changes go to FOLDER/.mapkit/extracted.yaml and a count of what was decided is
+Nothing is written to the map; the changes go to FOLDER/.graphboard/extracted.yaml and a count of what was decided is
 printed. Without --decider it lists the questions it would ask. The shipped lines (0.9 / 0.1) are not calibrated:
-every answer is logged to FOLDER/.mapkit/extract.jsonl so `calibrate` can set them. Gaps: lists written as "a, b or c"
+every answer is logged to FOLDER/.graphboard/extract.jsonl so `calibrate` can set them. Gaps: lists written as "a, b or c"
 and lower-case things are not found as candidates yet, and a candidate is judged on its own line only."""
 
 import argparse
@@ -24,7 +24,7 @@ from pathlib import Path
 import yaml
 
 import calibrate
-import mapkit
+import graphboard
 import same
 
 KIND, WORDING_ID = "type-of", "type-1"
@@ -157,7 +157,7 @@ def both(lines, known=()):
             zip(spacy_candidates(lines, known), (candidates(l, known) for l in lines))]
 
 
-def meanings(types, packs=mapkit.PACKS):
+def meanings(types, packs=graphboard.PACKS):
     """type -> what it means, for the questions: the type's note, else the comment of its class in the packs'
     vocabularies (their source's name dropped), else just its name."""
     comments = {}
@@ -204,12 +204,12 @@ def run(folder, file, ask=None, source="regex", propose=None, hidden=("event", "
     the decision model: first the gate, then a question for each type. ASK(state, {name: words}) -> ({name: p}, model),
     or None: then only the questions are listed and the first tier's doubtful ones are held."""
     folder = Path(folder).resolve()
-    data = mapkit.build(folder)
+    data = graphboard.build(folder)
     types = {n: m for n, m in meanings(data["style"]["types"]).items() if n not in hidden}
     held_titles = {i["title"].lower(): i["id"] for i in data["items"]}
     known = [i["title"] for i in data["items"]]
     rel = Path(file).resolve().relative_to(folder).as_posix()
-    log, lines = folder / ".mapkit" / "extract.jsonl", folder.parent / "extract-lines.yaml"
+    log, lines = folder / ".graphboard" / "extract.jsonl", folder.parent / "extract-lines.yaml"
     result = {"changes": [], "held": [], "dropped": [], "asked": 0, "questions": [], "tier1": 0}
     done = set()
     rows = split(folder / rel)
@@ -299,9 +299,9 @@ def run(folder, file, ask=None, source="regex", propose=None, hidden=("event", "
 
 
 def settings(folder):
-    """The `extract:` block of ROOT/mapkit.yaml (which only the user writes): candidates, proposer, gliner_model, decider."""
+    """The `extract:` block of ROOT/graphboard.yaml (which only the user writes): candidates, proposer, gliner_model, decider."""
     try:
-        return (yaml.safe_load((Path(folder).resolve().parent / "mapkit.yaml").read_text()) or {}).get("extract") or {}
+        return (yaml.safe_load((Path(folder).resolve().parent / "graphboard.yaml").read_text()) or {}).get("extract") or {}
     except (FileNotFoundError, OSError, yaml.YAMLError, AttributeError):
         return {}
 
@@ -310,7 +310,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("folder", type=Path)
     parser.add_argument("file", type=Path)
-    parser.add_argument("--decider", help="a /v1/systemone server on this computer (or extract.decider in mapkit.yaml)")
+    parser.add_argument("--decider", help="a /v1/systemone server on this computer (or extract.decider in graphboard.yaml)")
     parser.add_argument("--candidates", choices=("none", "regex", "spacy", "both"))
     parser.add_argument("--proposer", choices=("none", "gliner"))
     parser.add_argument("--gliner-model")
@@ -332,7 +332,7 @@ def main(argv=None):
         for span, name, q in result["questions"][:4]:
             print(f"  [{span} as {name}] {q}")
         return 0
-    out = args.out or folder / ".mapkit" / "extracted.yaml"
+    out = args.out or folder / ".graphboard" / "extracted.yaml"
     out.parent.mkdir(exist_ok=True)
     clean = lambda cs: [{k: v for k, v in c.items() if not k.startswith("_")} for c in cs]
     out.write_text(yaml.safe_dump(clean(result["changes"]), sort_keys=False, allow_unicode=True))
@@ -342,7 +342,7 @@ def main(argv=None):
           f"unsure {len(result['held'])}, dropped {len(result['dropped'])}")
     for c in result["held"]:
         print(f"  unsure ({c['_by']}): {c['title']} as {c['type']} {c['_p']} (also {c['_others']})")
-    print(f"changes in {out}; check with: mapkit.py edit {folder} --dry-run {out}")
+    print(f"changes in {out}; check with: graphboard.py edit {folder} --dry-run {out}")
     return 0
 
 

@@ -519,10 +519,10 @@ SCREEN = ("rename", "retype", "merge")
 def from_screen(folder, body):
     """What the item page's controls do. Returns the name of the item afterwards."""
     import approval
-    import mapkit
+    import graphboard
     do, name, to = body["do"], str(body.get("item")), str(body.get("to") or "").strip()
     if do == "rename":
-        slug = mapkit.slugify(to)
+        slug = graphboard.slugify(to)
         if not slug:
             raise ValueError("the name needs a letter or a number")
         change, after = {"rename": name, "title": to, **({"to": slug} if slug != name else {})}, slug

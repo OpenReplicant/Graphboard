@@ -67,9 +67,9 @@ async function draw(keep) {
     node: {state: {on: {lineWidth: 4, stroke: '#6d78f0'}, near: {lineWidth: 2.5}, off: {opacity: .28, labelOpacity: .35},
       fresh: {lineWidth: 5, stroke: '#22c55e', shadowColor: '#22c55e', shadowBlur: 18}}},
     behaviors: ['drag-canvas', 'zoom-canvas']});
-  graph.on('node:click', e => { if (!e.target.id.startsWith('lane:')) { show(e.target.id); tell({mapkit: 'select', id: e.target.id}); } });
-  graph.on('edge:click', e => { showEdge(e.target.id); tell({mapkit: 'select', id: null}); });
-  graph.on('canvas:click', () => { mark(null); overview(); tell({mapkit: 'select', id: null}); });
+  graph.on('node:click', e => { if (!e.target.id.startsWith('lane:')) { show(e.target.id); tell({graphboard: 'select', id: e.target.id}); } });
+  graph.on('edge:click', e => { showEdge(e.target.id); tell({graphboard: 'select', id: null}); });
+  graph.on('canvas:click', () => { mark(null); overview(); tell({graphboard: 'select', id: null}); });
   await graph.render();
   if (zoom) { await graph.zoomTo(zoom, false); await graph.translateTo(at, false); } else if (drawn.nodes.length) await fit();
 }
@@ -94,12 +94,12 @@ function panel(open) { if (!embedded) return; document.getElementById('side').hi
 panel(false);
 addEventListener('message', e => {
   if (!embedded || e.origin !== location.origin || e.source !== window.parent) return;
-  if (e.data?.mapkit === 'focus' && I[e.data.id]) show(e.data.id);
-  if (e.data?.mapkit === 'hide') { const next = new Set(e.data.types); if ([...next].sort().join() === [...hidden].sort().join()) return; hidden = next; load(FULL); overview(); draw(); }
+  if (e.data?.graphboard === 'focus' && I[e.data.id]) show(e.data.id);
+  if (e.data?.graphboard === 'hide') { const next = new Set(e.data.types); if ([...next].sort().join() === [...hidden].sort().join()) return; hidden = next; load(FULL); overview(); draw(); }
 });
 const ref = id => { const b = el('button', I[id]?.title || id, 'link'); b.onclick = () => show(id); return b; };
 const action = (text, run) => { const b = el('button', text, 'link'); b.onclick = run; return b; };
-const closer = () => action(embedded ? '× Close' : '← Overview', () => { selected = null; mark(null); overview(); tell({mapkit: 'select', id: null}); });
+const closer = () => action(embedded ? '× Close' : '← Overview', () => { selected = null; mark(null); overview(); tell({graphboard: 'select', id: null}); });
 function quotes(side, list) {
   if (!list.length) side.append(el('div', 'Nothing cited.', 'missing'));
   for (const e of list) { const q = el('blockquote', e.quote), c = el('cite', `${e.trust} · ${e.source} · `); c.append(el('span', e.trust === 'recalled' ? 'no source' : {found: '✓ found in file', missing: '✗ not found', unchecked: 'not checked'}[e.status], e.status)); q.append(c); side.append(q); }
@@ -139,7 +139,7 @@ function show(id) {
   side.append(el('h2', 'Sources'));
   quotes(side, i.evidence);
   const row = el('div'); row.append(closer(), ' · ', action(around === id ? 'Show the whole map' : 'Only this and its neighbours', () => { around = around === id ? null : id; redraw(); }));
-  if (embedded) row.append(' · ', action('Open its page', () => tell({mapkit: 'open', id})));
+  if (embedded) row.append(' · ', action('Open its page', () => tell({graphboard: 'open', id})));
   side.append(row);
   mark(id);
 }
@@ -163,7 +163,7 @@ function header() {
 header();
 for (const v of PACK.views) { const b = el('button', v.label, v === view ? 'on' : null); b.onclick = () => { view = v; for (const x of $('views').children) x.classList.toggle('on', x === b); overview(); draw(); }; $('views').append(b); }
 $('fit').onclick = fit;
-overview(); draw().then(() => tell({mapkit: 'ready'}));
+overview(); draw().then(() => tell({graphboard: 'ready'}));
 
 /* In the dashboard the map follows its file: on each change, fetch it, redraw in place, and light up what changed. */
 if (D.live) {

@@ -23,7 +23,7 @@ Business mapping, where this started, is one domain: a pack.
 
 ## The four pieces
 
-| Piece | Question | In mapkit |
+| Piece | Question | In graphboard |
 |---|---|---|
 | Part | what is it, and what is it made of? | items; `partOf` |
 | Port | what can it connect through, and what does it require? | `port` items with `requires` |
@@ -80,7 +80,7 @@ The owner's research brief of 2026-11-29 (MetaSoar, "KG-Grounded Hierarchical JE
 latent world models whose levels and entity slots come from a knowledge graph. An earlier decision there (M-18) keeps
 H-JEPA as one part of a larger model, with knowledge remaining claims with provenance.
 
-| Needed for that | mapkit today |
+| Needed for that | graphboard today |
 |---|---|
 | Entities and hierarchy | entities; hierarchy only as ordinary links |
 | State that changes over time | episodes as files; no persistent world state |
@@ -123,7 +123,7 @@ A slot states what it requires of properties; `candidates` judges each option **
 | Case | Result |
 |---|---|
 | Made-up gear pair (`examples/gears`): module and pressure angle taken from the pinion, a range of teeth, a bore | one fits; two fail (wrong module; too many teeth); one unknown (pressure angle) |
-| mapkit's graph visualizer slot (requirements chosen by Claude as an example) | AntV G6 fits, on properties without a stated source; five fail |
+| graphboard's graph visualizer slot (requirements chosen by Claude as an example) | AntV G6 fits, on properties without a stated source; five fail |
 
 **What this shows:** one small mechanism handles a software slot and a mechanical one, and three-valued answers turn
 gaps into questions.
@@ -183,7 +183,7 @@ random episodes the rules predict fewer whole steps than "nothing changes" does 
 A **feature** is the general term: any named property something carries, and so any dimension of a representation.
 The ontology says what it means (its type, unit and range). What differs is **who sets it**:
 
-| Role | Set by | In mapkit |
+| Role | Set by | In graphboard |
 |---|---|---|
 | Fact | the world; we record it | a property with a source |
 | Parameter | us, tuned within a range or choices | a `parameter` item |

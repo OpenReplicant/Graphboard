@@ -23,7 +23,7 @@ model reads), answer. A wrong answer can come from any of them, so each stage ge
 1. **Retrieval:** given a question, are the evidence turns or items among the first k returned? (recall@k against the
    benchmark's own evidence labels; no answering model involved.)
 2. **Context:** with the right evidence handed over (oracle retrieval), does the answering model get it right? Then with
-   mapkit's context instead of the raw turns: same size or smaller, same accuracy?
+   graphboard's context instead of the raw turns: same size or smaller, same accuracy?
 3. **Ingest:** with oracle facts written into the graph, does retrieval plus context still answer? Then with extracted
    facts. The gap between the two is extraction's cost.
 4. **End to end:** the benchmark's own score, against baselines.
@@ -54,10 +54,10 @@ Checked against the arXiv abstracts on 2026-12-06 (abstracts only, nothing downl
 1. **No memory:** the question alone (a floor; shows how much the benchmark needs memory).
 2. **Whole history in the prompt**, where it fits (a ceiling for what the model can do with everything).
 3. **Plain retrieval over the raw turns** (words, and embeddings) with no graph: what a graph has to beat.
-4. **mapkit:** extract into the graph, `recall` + `graph.context`, answer.
+4. **graphboard:** extract into the graph, `recall` + `graph.context`, answer.
 5. **Published numbers** for Graphiti and Cognee, taken from their papers and marked as reported, not rerun.
 
-mapkit's claim stays modest until it beats 3: the graph has to earn its place over plain retrieval, as the memory work
+graphboard's claim stays modest until it beats 3: the graph has to earn its place over plain retrieval, as the memory work
 earlier showed it only matches a notes file.
 
 ## Measures
@@ -75,7 +75,7 @@ earlier showed it only matches a notes file.
   change them; a second look at test is a new, counted verdict (Morphogen's budget rule).
 - Models: local decision model for typing and same-or-new; free APIs (Groq, Gemini) through the single gateway for
   answering; the Claude subscription is not used for runs. Report which model answered.
-- No benchmark answers or gold in mapkit's own files that the system under test reads.
+- No benchmark answers or gold in graphboard's own files that the system under test reads.
 
 ## What this needs built (small, in order)
 
@@ -96,7 +96,7 @@ earlier showed it only matches a notes file.
 ## Symbols and concepts (the owner's idea, 2026-12-06)
 
 Idea: learn *concepts* and the *symbols* that point at them, so a word shared by several things resolves to the right one.
-In mapkit's terms: items are the concepts; names and aliases are the symbols; `same.py` decides whether a mention is a known
+In graphboard's terms: items are the concepts; names and aliases are the symbols; `same.py` decides whether a mention is a known
 concept or a new one. Test before building any model:
 1. Measure how often a wrong merge or a missed link is the cause of a wrong benchmark answer (stage 3 against stage 2). If it
    is a small share, the idea waits.

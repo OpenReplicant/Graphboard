@@ -9,10 +9,10 @@ from urllib.parse import quote
 
 import yaml
 
-import mapkit
+import graphboard
 import storage
 
-NS = "urn:mapkit:"
+NS = "urn:graphboard:"
 PREFIXES = {"org": "http://www.w3.org/ns/org#", "foaf": "http://xmlns.com/foaf/0.1/", "schema": "https://schema.org/",
             "bpmn": "http://www.omg.org/spec/BPMN/20100524/MODEL#", "skos": "http://www.w3.org/2004/02/skos/core#",
             "dcterms": "http://purl.org/dc/terms/", "owl": "http://www.w3.org/2002/07/owl#",
@@ -32,7 +32,7 @@ def typed(value):
 def load(folder):
     """(checked map, nodes, edges). Node fields keep their types; each edge is one record."""
     folder = Path(folder)
-    data = mapkit.build(folder)
+    data = graphboard.build(folder)
     try:
         doc = yaml.safe_load(storage.of(folder).read() or "") or {}
         raw = {str(n): f for g in (doc.get("items") or {}).values() for n, f in (g or {}).items()}
@@ -257,7 +257,7 @@ def query(folder, sparql, limit=200):
     except ValueError:
         raise
     except Exception as e:  # rdflib raises many kinds for a bad query
-        raise ValueError(f"the query could not be run: {mapkit.squash(e)[:300]}")
+        raise ValueError(f"the query could not be run: {graphboard.squash(e)[:300]}")
     head = "\t".join(str(v) for v in result.vars)
     more = [f"({len(rows) - limit} more rows)"] if len(rows) > limit else []
     return "\n".join([head, *rows[:limit], *more]) if rows else "no rows"

@@ -1,4 +1,4 @@
-"""Turn mapkit on as an agent: Claude Code with a long-term memory map and a map of its own code.
+"""Turn graphboard on as an agent: Claude Code with a long-term memory map and a map of its own code.
 
     memory   <clients>/memory            grows from what is said; saves go through the memory map's approval setting
     self     <clients>/self              rebuilt from the running code at each start
@@ -20,11 +20,11 @@ import yaml
 
 import approval
 import local
-import mapkit
+import graphboard
 import selfmap
 
 BRANCH = "self/workspace"
-SKILL = mapkit.HERE / "skills" / "agent" / "SKILL.md"
+SKILL = graphboard.HERE / "skills" / "agent" / "SKILL.md"
 SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|"
                     r"\b(password|passwd|api[_ -]?key|secret|token)\b\s*[:=]\s*\S+)", re.I)
 
@@ -32,14 +32,14 @@ SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9
 def memory(root):
     folder = Path(root) / "memory"
     if not folder.exists():
-        mapkit.new_client(root, "memory", pack="memory")
+        graphboard.new_client(root, "memory", pack="memory")
         info = yaml.safe_load((folder / "client.yaml").read_text())
         info.update({"web": False, "approve": "add"})
         (folder / "client.yaml").write_text(yaml.safe_dump(info, sort_keys=False))
     return folder.resolve()
 
 
-def workspace(root, source=mapkit.HERE):
+def workspace(root, source=graphboard.HERE):
     path = (Path(root) / "agent-workspace").resolve()
     git = lambda *a, at=source: subprocess.run(["git", "-C", str(at), *a], capture_output=True, text=True)
     if git("status", "--porcelain").stdout.strip():
@@ -79,22 +79,22 @@ def command(root, claude, model=None):
     root.mkdir(parents=True, exist_ok=True)
     remembers, own, work = memory(root), root / "self", workspace(root)
     selfmap.refresh(own)
-    mapkit.shared_catalog(root)
-    servers = {name: mapkit.mcp_config(folder)["mcpServers"]["mapkit"] for name, folder in (("memory", remembers), ("self", own))}
+    graphboard.shared_catalog(root)
+    servers = {name: graphboard.mcp_config(folder)["mcpServers"]["graphboard"] for name, folder in (("memory", remembers), ("self", own))}
     added, allowed, plugins = extras(root)
     servers.update(added)
-    run = f"UV_OFFLINE=1 {shlex.quote(str(mapkit.HERE / 'mapkit.py'))} hook"
+    run = f"UV_OFFLINE=1 {shlex.quote(str(graphboard.HERE / 'graphboard.py'))} hook"
     hook = lambda what: [{"hooks": [{"type": "command", "command": f"{run} {what} {shlex.quote(str(remembers))}"}]}]
     # The maps are changed through their servers, which apply the approval setting; never by writing the files.
-    guarded = [remembers, own.resolve(), (root / "catalog").resolve(), work / ".claude", mapkit.HERE]
+    guarded = [remembers, own.resolve(), (root / "catalog").resolve(), work / ".claude", graphboard.HERE]
     settings = {"hooks": {"SessionStart": hook("session"), "UserPromptSubmit": hook("prompt")},
                 "permissions": {"deny": [*[f"Edit(/{folder}/**)" for folder in guarded],
-                                         *[f"Edit(/{root / name})" for name in ("mapkit.yaml", "same-lines.yaml")]]}}
-    about = (SKILL.read_text() + f"\n\nYour running code: {mapkit.HERE} (read only). Your workspace: {work} (branch {BRANCH}). "
+                                         *[f"Edit(/{root / name})" for name in ("graphboard.yaml", "same-lines.yaml")]]}}
+    about = (SKILL.read_text() + f"\n\nYour running code: {graphboard.HERE} (read only). Your workspace: {work} (branch {BRANCH}). "
              f"The memory map: {remembers}. The self map: {own.resolve()}.")
     args = [claude, "--permission-mode", "manual", "--setting-sources", "project", "--strict-mcp-config",
             "--mcp-config", json.dumps({"mcpServers": servers}), "--settings", json.dumps(settings),
-            "--append-system-prompt", about, "--add-dir", str(mapkit.HERE),
+            "--append-system-prompt", about, "--add-dir", str(graphboard.HERE),
             *(["--model", model] if model else []), *[a for p in plugins for a in ("--plugin-dir", p)], "--allowedTools", "mcp__memory", "mcp__self", *allowed]
     return args, work
 
@@ -112,7 +112,7 @@ def start(root, model=None):
 
 def at_start(folder):
     """The SessionStart hook: what is in memory, briefly. Claude Code adds what this prints to the session."""
-    data = mapkit.build(folder)
+    data = graphboard.build(folder)
     waiting = len(approval.queue(folder))
     out = [f"Long-term memory: {len(data['items'])} items; approve: {approval.mode(folder)}; {waiting} changes waiting for the user.",
            "Use the memory tools (context, search, query) for detail. Items, newest last:"]
@@ -130,6 +130,6 @@ def at_prompt(folder, event):
         return ""
     if said.lower().startswith("off the record") or SECRET.search(said):
         return "These words were not saved to memory (off the record, or they look like they hold a secret). Do not map them."
-    note = mapkit.save_note(folder, said, "the user, in a session").relative_to(folder)
+    note = graphboard.save_note(folder, said, "the user, in a session").relative_to(folder)
     return (f"The user's words are saved in the memory map at {note} (they start on line 3). If anything in them is worth "
             "knowing again, add it with the memory edit tool, citing that note.")

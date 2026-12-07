@@ -74,7 +74,7 @@ terms:
    comment: "A process, a measure or a decision serves the goal (BMM: a means channelled toward an end)."}
 - {iri: "biz:goalOf", kind: property, label: goalOf, predicate: goalOf, parents: ["biz:businessRelation"], domain: "bmm:Goal",
    comment: "Whose goal it is: an organization or a unit."}
-# ---- added in mapkit (2026-12-02), from models already picked, for what the first trial could not record
+# ---- added in graphboard (2026-12-02), from models already picked, for what the first trial could not record
 - {iri: "bmm:BusinessPolicy", kind: class, label: BusinessPolicy, parents: ["wb:Item"],
    comment: "BMM 1.3: a directive that governs or guides the enterprise's courses of action; here, a rule or limit the business keeps, such as what must not change."}
 - {iri: "biz:governs", kind: property, label: governs, predicate: governs, parents: ["biz:businessRelation"], domain: "bmm:BusinessPolicy",

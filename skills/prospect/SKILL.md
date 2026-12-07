@@ -1,12 +1,12 @@
 ---
 name: prospect
-description: Research a prospect from public sources only, start their map, and write a one-page opening note the operator can send them, plus a private fit note. Use in a mapkit client folder at stage prospect, when asked to research, look into or prospect a business.
+description: Research a prospect from public sources only, start their map, and write a one-page opening note the operator can send them, plus a private fit note. Use in a graphboard client folder at stage prospect, when asked to research, look into or prospect a business.
 ---
 
 # Prospecting from public sources
 
-Follow the map skill (`<mapkit>/skills/map/SKILL.md`) for the map itself; this adds where the material comes from
-and what to hand back. The pack's guide (`<mapkit>/packs/<pack>/guide.md`) says where to look and what matters
+Follow the map skill (`<graphboard>/skills/map/SKILL.md`) for the map itself; this adds where the material comes from
+and what to hand back. The pack's guide (`<graphboard>/packs/<pack>/guide.md`) says where to look and what matters
 for this kind of business.
 
 ## Rules
@@ -22,7 +22,7 @@ for this kind of business.
 ## Steps
 
 1. **Search and save.** Start from `website` in `client.yaml`. Find pages with web search; save each page you
-   will cite with `<mapkit>/mapkit.py fetch . URL` (one plain command each). It refuses pages that ask robots
+   will cite with `<graphboard>/graphboard.py fetch . URL` (one plain command each). It refuses pages that ask robots
    not to read them and pages that need JavaScript; then try another page, or cite the search result's URL as
    `unchecked`, and say so.
 2. **Map what the pages show**, with the map skill's loop: propose, wait for the operator's yes, save with

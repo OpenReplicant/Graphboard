@@ -1,10 +1,10 @@
-"""An instance on a local model: a folder of maps with a mapkit.yaml saying which model answers.
+"""An instance on a local model: a folder of maps with a graphboard.yaml saying which model answers.
 
     model:
       gateway: http://127.0.0.1:8080/anthropic   anything that speaks Anthropic's Messages API (here, Bifrost)
       name: lmstudio/k2-horizon-3.7b             as the gateway names it
       upstream: http://127.0.0.1:1234            optional: where the gateway made by `gateway` sends requests
-      token_env: MAPKIT_GATEWAY_KEY              optional: the variable holding the gateway's key
+      token_env: GRAPHBOARD_GATEWAY_KEY              optional: the variable holding the gateway's key
       max_output: 4096
 
 Claude Code is run with its own config folder (ROOT/.claude-home) and the gateway's key, so it holds no claude.ai
@@ -22,15 +22,15 @@ from pathlib import Path
 import yaml
 
 import approval
-import mapkit
+import graphboard
 import providers
 import recall
 
-CONFIG = "mapkit.yaml"
-SKILL = mapkit.HERE / "skills" / "local" / "SKILL.md"
+CONFIG = "graphboard.yaml"
+SKILL = graphboard.HERE / "skills" / "local" / "SKILL.md"
 GATEWAY = "http://127.0.0.1:8080/anthropic"
 UPSTREAM = "http://127.0.0.1:1234"
-PLACEHOLDER = "mapkit-local"                 # a key that is nobody's: without one, a saved login would be sent
+PLACEHOLDER = "graphboard-local"                 # a key that is nobody's: without one, a saved login would be sent
 # Variables that could point Claude Code somewhere else or hand it a credential.
 FOREIGN = re.compile(r"^(ANTHROPIC_|CLAUDE|AWS_BEARER|CLOUD_ML|VERTEX_)")
 # Tools left out for a small model: each costs room in its context.
@@ -49,7 +49,7 @@ def config(root):
         return None
     except (OSError, yaml.YAMLError, AttributeError) as error:
         raise ValueError(f"{Path(root) / CONFIG}: {error}")
-    if found is None:               # a mapkit.yaml that only turns a module on
+    if found is None:               # a graphboard.yaml that only turns a module on
         return None
     gate = found.get("gateway") if isinstance(found, dict) else None
     if not isinstance(found, dict) or not found.get("name") or (gate and not str(gate).startswith(("http://", "https://"))) \
@@ -70,14 +70,14 @@ def token(cfg):
 def environment(root, cfg, base=None):
     if not cfg.get("gateway"):   # a Claude model on your own login: only drop what a surrounding session set
         source = os.environ if base is None else base
-        return {**{k: v for k, v in source.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}, "MAPKIT_NO_WEB": "1"}
+        return {**{k: v for k, v in source.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}, "GRAPHBOARD_NO_WEB": "1"}
     env = {k: v for k, v in (os.environ if base is None else base).items() if not FOREIGN.match(k)}
     name = str(cfg["name"])
     env.update({"CLAUDE_CONFIG_DIR": str(Path(root).resolve() / ".claude-home"), "ANTHROPIC_BASE_URL": str(cfg["gateway"]),
                 "ANTHROPIC_AUTH_TOKEN": token(cfg), "ANTHROPIC_MODEL": name,
                 **{f"ANTHROPIC_DEFAULT_{size}_MODEL": name for size in ("HAIKU", "SONNET", "OPUS")},
                 "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(cfg.get("max_output", 4096)),
-                "MAPKIT_NO_WEB": "1"})
+                "GRAPHBOARD_NO_WEB": "1"})
     return env
 
 
@@ -110,8 +110,8 @@ def memory(folder, entries=(), message=""):
     """What the model starts each message knowing: the map (or what of it bears on MESSAGE), what waits, and the latest
     turns. It is put together here, so nothing depends on the model remembering to look, and the conversation never
     outgrows a small context."""
-    data = mapkit.build(folder)
-    types, links, _ = mapkit.everyday(data)
+    data = graphboard.build(folder)
+    types, links, _ = graphboard.everyday(data)
     said = [e for e in entries if e["who"] in ("you", "claude")][-TURNS:]
     out = ["Types in this map: " + ("; ".join(f"{n} ({m[:60]})" if m else n for n, m in types.items()) or "none yet"),
            "Link names in this map: " + ", ".join(links),
@@ -122,14 +122,14 @@ def memory(folder, entries=(), message=""):
         out += [f"- {approval.describe(e['change'])[:160]}" for e in waiting[-20:]]
     if said:
         out.append("Latest conversation:")
-        out += [f"- {'them' if e['who'] == 'you' else 'you'}: {mapkit.squash(e['text'])[:300]}" for e in said]
+        out += [f"- {'them' if e['who'] == 'you' else 'you'}: {graphboard.squash(e['text'])[:300]}" for e in said]
     return "\n".join(out)
 
 
 def prompt(folder, message, note, entries=()):
     """The message as sent: their words, what is remembered, and an evidence line ready to copy for each line."""
     lines = (Path(folder) / note).read_text(errors="replace").splitlines()
-    ready = [f'stated | {note}:L{n} | "{mapkit.squash(line)}"' for n, line in enumerate(lines, 1) if n > 2 and line.strip()]
+    ready = [f'stated | {note}:L{n} | "{graphboard.squash(line)}"' for n, line in enumerate(lines, 1) if n > 2 and line.strip()]
     return (f"{message}\n\n[Memory, for reference:\n{memory(folder, entries, message)}]\n\n"
             "[Their words above are saved. Evidence lines you can copy exactly:\n" + "\n".join(ready[:12]) + "]")
 
@@ -138,8 +138,8 @@ def chat_command(folder, claude, message, cfg):
     """Like chat.command, for a local model: a short system prompt of our own, the map's server and nothing else."""
     return [claude, "-p", message, "--model", str(cfg["name"]), "--output-format", "stream-json", "--verbose",
             "--tools", "", "--strict-mcp-config", "--setting-sources", "project", "--disable-slash-commands",
-            "--mcp-config", json.dumps(mapkit.mcp_config(folder)), "--allowedTools", "mcp__mapkit",
-            "--disallowedTools", *[f"mcp__mapkit__{tool}" for tool in SPARE], "--system-prompt", SKILL.read_text(),
+            "--mcp-config", json.dumps(graphboard.mcp_config(folder)), "--allowedTools", "mcp__graphboard",
+            "--disallowedTools", *[f"mcp__graphboard__{tool}" for tool in SPARE], "--system-prompt", SKILL.read_text(),
             *([] if cfg.get("gateway") else ["--no-session-persistence"])]
 
 
@@ -151,7 +151,7 @@ def create(root, name, gateway=GATEWAY, upstream=UPSTREAM, token_env=None):
     root.mkdir(parents=True, exist_ok=True)
     model = {"gateway": gateway, "name": name, "upstream": upstream, **({"token_env": token_env} if token_env else {}), "max_output": 4096}
     (root / CONFIG).write_text(yaml.safe_dump({"model": model}, sort_keys=False))
-    folder = mapkit.new_client(root, "mind", pack=mapkit.GENERAL)
+    folder = graphboard.new_client(root, "mind", pack=graphboard.GENERAL)
     info = yaml.safe_load((folder / "client.yaml").read_text()) or {}
     info["web"] = False                          # web search is Anthropic's; a local model has none
     (folder / "client.yaml").write_text(yaml.safe_dump(info, sort_keys=False, allow_unicode=True))
@@ -171,7 +171,7 @@ def create(root, name, gateway=GATEWAY, upstream=UPSTREAM, token_env=None):
 
 
 def container(root):
-    return "mapkit-gateway-" + mapkit.slugify(Path(root).resolve().name)
+    return "graphboard-gateway-" + graphboard.slugify(Path(root).resolve().name)
 
 
 def gateway(root, down=False, run=subprocess.run, have=None):
@@ -179,7 +179,7 @@ def gateway(root, down=False, run=subprocess.run, have=None):
     root = Path(root).expanduser().resolve()
     cfg, docker = config(root), shutil.which("docker")
     if not cfg or not cfg.get("gateway") or not docker:
-        raise ValueError("needs an instance (mapkit.py instance) and docker")
+        raise ValueError("needs an instance (graphboard.py instance) and docker")
     if down:
         done = run([docker, "stop", container(root)], capture_output=True, text=True)
     else:
@@ -224,8 +224,8 @@ def check(root, send=None):
     except urllib.error.HTTPError as error:
         raise ValueError(f"the gateway refused ({error.code}): {error.read().decode(errors='replace')[:300]}")
     except (urllib.error.URLError, OSError, json.JSONDecodeError) as error:
-        raise ValueError(f"no answer from {cfg['gateway']}: {error}. Is the gateway up (mapkit.py gateway {root})?")
+        raise ValueError(f"no answer from {cfg['gateway']}: {error}. Is the gateway up (graphboard.py gateway {root})?")
     called = [b for b in answer.get("content", []) if b.get("type") == "tool_use"]
     if not called:
-        raise ValueError(f"{cfg['name']} answered but did not call the tool; mapkit needs a model that can")
+        raise ValueError(f"{cfg['name']} answered but did not call the tool; graphboard needs a model that can")
     return f"{cfg['name']} answers through {cfg['gateway']} and can call tools"

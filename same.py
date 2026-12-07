@@ -1,14 +1,14 @@
 """Is this a new thing, or one the map already holds? A module, off unless the instance asks for it.
 
-    same: {decider: http://127.0.0.1:8092}      # in ROOT/mapkit.yaml, which only the user writes
+    same: {decider: http://127.0.0.1:8092}      # in ROOT/graphboard.yaml, which only the user writes
 
 Before remember makes a new item, a decision model on this machine is asked about the likeliest existing ones. It
 never merges by itself. Surely the same: the model is told to add to that item. Unsure: the new item waits for the
-user. Surely different: nothing happens. Every question and answer goes to .mapkit/same.jsonl, and so does what the
+user. Surely different: nothing happens. Every question and answer goes to .graphboard/same.jsonl, and so does what the
 user then says about a held item: approving it as new says different, "it is X" says same, rejecting it says neither.
 
 The two shipped lines belong to this wording and Decider Flash v1.3 v4-noncausal: bench/resolve.py set them on half
-of bench/pairs.yaml, made-up pairs, and saw one wrong "same" on the other half. `mapkit.py calibrate ROOT` shows what
+of bench/pairs.yaml, made-up pairs, and saw one wrong "same" on the other half. `graphboard.py calibrate ROOT` shows what
 the user's answers support (calibrate.py) and, run by the user with --apply, writes ROOT/same-lines.yaml for the
 model that gave them. Change WORDING, change WORDING_ID."""
 
@@ -36,13 +36,13 @@ WORDING = ("Do the words in `words`, as used in `message`, refer to the stored t
 def decider(folder):
     """The decision model's address for the instance FOLDER is in, or None: the module is off."""
     try:
-        url = ((yaml.safe_load((Path(folder).resolve().parent / "mapkit.yaml").read_text()) or {}).get("same") or {}).get("decider")
+        url = ((yaml.safe_load((Path(folder).resolve().parent / "graphboard.yaml").read_text()) or {}).get("same") or {}).get("decider")
     except FileNotFoundError:
         return None
     except (OSError, yaml.YAMLError, AttributeError) as error:
-        raise ValueError(f"mapkit.yaml: {error}")
+        raise ValueError(f"graphboard.yaml: {error}")
     if url and urllib.parse.urlsplit(str(url)).hostname not in ("127.0.0.1", "localhost", "::1"):
-        raise ValueError("mapkit.yaml: same.decider must be on this computer; what the map holds is sent to it")
+        raise ValueError("graphboard.yaml: same.decider must be on this computer; what the map holds is sent to it")
     return str(url).rstrip("/") if url else None
 
 
@@ -83,7 +83,7 @@ def ask(url, state):
 
 
 def record(folder):
-    return Path(folder) / ".mapkit" / "same.jsonl"
+    return Path(folder) / ".graphboard" / "same.jsonl"
 
 
 def applied(root):
@@ -134,7 +134,7 @@ def retract(folder, save):
 def gathered(root):
     """{model: records} for the current wording, over every map under ROOT; and how many records are of other wordings."""
     found, other = {}, 0
-    for path in sorted(Path(root).glob("*/.mapkit/same.jsonl")):
+    for path in sorted(Path(root).glob("*/.graphboard/same.jsonl")):
         for r in calibrate.read(path):
             if r["kind"] == KIND and r["wording"] == WORDING_ID:
                 found.setdefault(r["model"], []).append(r)
@@ -180,7 +180,7 @@ def report(root, target):
 
 
 def command(root, apply=False, target=calibrate.TARGET, records=False):
-    """mapkit.py calibrate ROOT: show; --records: the records, one JSON line each; --apply: the user, at a terminal."""
+    """graphboard.py calibrate ROOT: show; --records: the records, one JSON line each; --apply: the user, at a terminal."""
     root = Path(root).expanduser().resolve()
     if not 0 < target < 1:
         raise ValueError("the target is a share between 0 and 1, such as 0.05")

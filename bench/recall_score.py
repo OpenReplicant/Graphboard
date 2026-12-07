@@ -31,7 +31,7 @@ import yaml
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import local    # noqa: E402
-import mapkit   # noqa: E402
+import graphboard   # noqa: E402
 import recall   # noqa: E402
 
 CASES = HERE / "recall.yaml"
@@ -50,14 +50,14 @@ def padding(spec, places, taken, count):
     for n in range(count):
         title = f"{rng.choice(spec['near'])} {n}" if n % 6 == 0 else f"{rng.choice(spec['words']).title()} {rng.choice(spec['things'])} {n}"
         under = rng.choice(places) if rng.random() < 0.4 else rng.choice(shelves)["set"]
-        out.append({"set": mapkit.slugify(title), "type": "thing", "title": title, "partOf": under})
+        out.append({"set": graphboard.slugify(title), "type": "thing", "title": title, "partOf": under})
     assert not {c["set"] for c in out} & taken
     return [{**c, "evidence": [SOURCE]} for c in out]
 
 
 def seed(root, name, bench, count):
     """The map NAME from the cases file in a new folder under ROOT, with COUNT padding items."""
-    folder = mapkit.new_client(root, name, pack=mapkit.GENERAL)
+    folder = graphboard.new_client(root, name, pack=graphboard.GENERAL)
     spec, changes = bench["maps"][name], []
     for n, row in enumerate(spec["items"]):
         item, type_, title, rest = row[:4]
@@ -73,10 +73,10 @@ def seed(root, name, bench, count):
     random.Random(3).shuffle(changes)       # the map's order says nothing about what matters
     types = sorted({c["type"] for c in changes})
     relations = sorted({k for c in changes for k in c if k[-2:] in ("By",) or k == "needs"} - {"needs"})
-    define = [{"define_type": t, "note": t} for t in types if t not in mapkit.build(folder)["style"]["types"]]
+    define = [{"define_type": t, "note": t} for t in types if t not in graphboard.build(folder)["style"]["types"]]
     define += [{"define_relation": r, "note": r} for r in relations]
     for step in [define + changes, *[[c] for c in spec.get("then", [])]]:
-        _, problems, _ = mapkit.edit_map(folder, step)
+        _, problems, _ = graphboard.edit_map(folder, step)
         if problems:
             raise ValueError(f"{name}: bad seed: {problems[:3]}")
     return folder
@@ -197,13 +197,13 @@ def main(argv=None):
             root = Path(tmp) / half
             root.mkdir()
             folder = seed(root, half, bench, count)
-            data = mapkit.build(folder)
+            data = graphboard.build(folder)
             folders = {half: (folder, data)}
             print(f"\n== {half}: {len(data['items'])} items")
             kept = {}
             for arm, out in arms:
                 config = {"embeddings": args.embed, **({"model": args.model} if args.model else {})} if "embed" in arm else {}
-                (root / "mapkit.yaml").write_text(yaml.safe_dump({"recall": config or True}))
+                (root / "graphboard.yaml").write_text(yaml.safe_dump({"recall": config or True}))
                 with contextlib.ExitStack() as stack:
                     for part in out or []:
                         stack.enter_context(without(part))
@@ -229,7 +229,7 @@ def main(argv=None):
                         elif "quiet" in r and r["quiet"]:
                             print(f"    noise {r['id']}: {r['order'][:6]}")
             if args.without:
-                (root / "mapkit.yaml").write_text("recall: true\n")
+                (root / "graphboard.yaml").write_text("recall: true\n")
                 for part in PARTS:
                     with without(part):
                         rows = run(folders, bench, "recall", half, blocks=False)

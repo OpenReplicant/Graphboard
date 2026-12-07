@@ -82,7 +82,7 @@ def cache():
 
 def post(url, body):
     request = urllib.request.Request(url, json.dumps(body).encode(),
-                                     {"content-type": "application/json", "user-agent": "mapkit-bench"})
+                                     {"content-type": "application/json", "user-agent": "graphboard-bench"})
     with urllib.request.urlopen(request, timeout=300) as reply:
         return json.load(reply)
 

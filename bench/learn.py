@@ -13,7 +13,7 @@ the same order go to every arm; only what the model may look back on differs:
 
     none    nothing carries over
     notes   a plain notes file: every lesson so far, in the prompt
-    recall  lessons kept as items in a mapkit map; the few that bear on the order come back (`recall.py`)
+    recall  lessons kept as items in a graphboard map; the few that bear on the order come back (`recall.py`)
 
 Per arm, in thirds of the run: right, confident mistakes (wrong at confidence 0.8 or more), needless or missed
 handoffs (`escalate`), seconds. One run each: small differences are noise. Made-up orders only (free providers)."""
@@ -31,7 +31,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-import mapkit   # noqa: E402
+import graphboard   # noqa: E402
 import recall   # noqa: E402
 
 ACTIONS = ("approve", "approve_surcharge", "hold", "reject", "escalate")
@@ -121,15 +121,15 @@ class Arm:
         self.name, self.notes, self.n = name, [], 0
         self.folder = None
         if name == "recall":
-            self.folder = mapkit.new_client(work, "desk", pack=mapkit.GENERAL)
-            mapkit.edit_map(self.folder, [{"define_type": "lesson", "note": "a rule of the order desk learned from a mistake"}])
+            self.folder = graphboard.new_client(work, "desk", pack=graphboard.GENERAL)
+            graphboard.edit_map(self.folder, [{"define_type": "lesson", "note": "a rule of the order desk learned from a mistake"}])
 
     def memory(self, r):
         if self.name == "notes" and self.notes:
             return "Your notes so far:\n" + "\n".join(f"- {n}" for n in self.notes)
         if self.name == "recall":
             found = recall.recall(self.folder, text(r), limit=5)["items"]
-            titles = {i["id"]: i["title"] for i in mapkit.build(self.folder)["items"]}
+            titles = {i["id"]: i["title"] for i in graphboard.build(self.folder)["items"]}
             lines = [titles[i["id"]] for i in found if i["id"] in titles]
             return "What you remember that may bear on this:\n" + "\n".join(f"- {l}" for l in lines) if lines else ""
         return ""
@@ -139,7 +139,7 @@ class Arm:
             self.notes.append(lesson)
         elif self.name == "recall":
             self.n += 1
-            _, problems, _ = mapkit.edit_map(self.folder, [{"set": f"lesson-{self.n}", "type": "lesson", "title": lesson,
+            _, problems, _ = graphboard.edit_map(self.folder, [{"set": f"lesson-{self.n}", "type": "lesson", "title": lesson,
                                                             "evidence": ["recalled | model | learned from an attempt"]}])
             if problems:
                 raise ValueError(problems)

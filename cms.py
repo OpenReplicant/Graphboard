@@ -9,7 +9,7 @@ import yaml
 import approval
 import graph
 import local
-import mapkit
+import graphboard
 import modules
 import reshape
 import storage
@@ -36,20 +36,20 @@ def files(folder):
 
 def data(folder):
     folder = Path(folder).resolve()
-    built, info, pack = mapkit.build(folder), card(folder), mapkit.pack_of(folder)
+    built, info, pack = graphboard.build(folder), card(folder), graphboard.pack_of(folder)
     recent = [{"at": r["at"], "action": r["action"],
                "what": approval.describe(r["change"]) if "change" in r else "; ".join(r.get("done", []))}
               for r in reversed(storage.of(folder).logged(30))]
     waiting = [{"id": w["id"], "why": w.get("why") or approval.WHY[w["kind"]], "what": approval.describe(w["change"]),
                 "same_as": (w.get("same") or {}).get("item"),
-                "evidence": mapkit.many(w["change"].get("evidence")) + mapkit.many(w["change"].get("add_evidence"))}
+                "evidence": graphboard.many(w["change"].get("evidence")) + graphboard.many(w["change"].get("add_evidence"))}
                for w in approval.queue(folder)]
     seen = {**built, "name": str(info.get("name") or folder.name), "pack_name": pack["name"],
             "types": built["style"]["types"], "relations": built["style"]["relations"], "files": files(folder), "waiting": waiting, "recent": recent,
             "model": (local.config(folder.parent) or {}).get("name"), "mode": approval.mode(folder), "web": {True: "on", False: "off"}.get(info.get("web"), "automatic"),
-            "web_now": mapkit.web_allowed(folder),
+            "web_now": graphboard.web_allowed(folder),
             "tools": [{"name": n, "role": role[:-1], "does": s.get("does", "")} for n, role, s in modules.tools(pack)]}
-    for run in mapkit.hooks(built["modules"], "screen"):
+    for run in graphboard.hooks(built["modules"], "screen"):
         seen.update(run(folder, built))
     return seen
 
@@ -78,7 +78,7 @@ def act(folder, body):
     elif do == "run":
         return modules.run(folder, str(body.get("tool")))
     else:
-        offered = {k: v for found in mapkit.hooks(mapkit.build(folder).get("modules", []), "ACTIONS") for k, v in found.items()}
+        offered = {k: v for found in graphboard.hooks(graphboard.build(folder).get("modules", []), "ACTIONS") for k, v in found.items()}
         if do not in offered:
             raise ValueError("not an action")
         offered[do](folder, body)

@@ -33,7 +33,7 @@ sys.path.insert(0, str(HERE))
 import approval  # noqa: E402
 import chat      # noqa: E402
 import local     # noqa: E402
-import mapkit    # noqa: E402
+import graphboard    # noqa: E402
 import neutral   # noqa: E402
 
 MACHINERY = ("slot", "port", "connection", "catalog", "parameter", "option")   # not types for ordinary memories
@@ -60,28 +60,28 @@ def padding(count):
 
 
 def prepare(root, case, model, pad=0, settings=None):
-    """A new map holding the case's seed, among PAD other items. SETTINGS: more for the instance's mapkit.yaml."""
+    """A new map holding the case's seed, among PAD other items. SETTINGS: more for the instance's graphboard.yaml."""
     (Path(root) / local.CONFIG).write_text(yaml.safe_dump({"model": model, **(settings or {})}))
-    folder = mapkit.new_client(root, "mind", pack=mapkit.GENERAL)
+    folder = graphboard.new_client(root, "mind", pack=graphboard.GENERAL)
     info = yaml.safe_load((folder / "client.yaml").read_text())
     (folder / "client.yaml").write_text(yaml.safe_dump({**info, "web": False, "approve": "auto"}, sort_keys=False))
     if STARTER:                                 # types defined with no items, to see what a listed vocabulary does alone
-        mapkit.edit_map(folder, [{"define_type": t, "note": t} for t in STARTER])
+        graphboard.edit_map(folder, [{"define_type": t, "note": t} for t in STARTER])
     seed = [*(case.get("seed") or []), *padding(pad)]
     if pad:
         random.Random(3).shuffle(seed)          # the map's order says nothing about what matters
     if seed:
-        known = set(mapkit.build(folder)["style"]["types"])
+        known = set(graphboard.build(folder)["style"]["types"])
         changes = [{"define_type": t, "note": t} for t in sorted({s[1] for s in seed} - known)]
         changes += [{"set": s[0], "type": s[1], "title": s[2], "evidence": ["recalled | model | seeded for a test"], **s[3]} for s in seed]
-        _, problems, _ = mapkit.edit_map(folder, changes)
+        _, problems, _ = graphboard.edit_map(folder, changes)
         if problems:
             raise ValueError(f"{case['id']}: bad seed: {problems}")
     return folder
 
 
 def snapshot(folder):
-    return {i["id"]: i for i in mapkit.build(folder)["items"] if not i["id"].startswith(PAD)}
+    return {i["id"]: i for i in graphboard.build(folder)["items"] if not i["id"].startswith(PAD)}
 
 
 def state(items):
@@ -165,7 +165,7 @@ def grade(case, before, after, reply):
 def asked(folder):
     """same-or-new's answers in this case: [new name, existing item, probability, verdict]."""
     try:
-        lines = [json.loads(l) for l in (Path(folder) / ".mapkit" / "same.jsonl").read_text().splitlines()]
+        lines = [json.loads(l) for l in (Path(folder) / ".graphboard" / "same.jsonl").read_text().splitlines()]
     except FileNotFoundError:
         return []
     return [[r["new"], r["item"], round(r["p"], 3), r["verdict"]] for r in lines if "verdict" in r]
@@ -238,7 +238,7 @@ def main(argv=None):
     chosen = [c for c in cases() if not args.only or {c["kind"], c["id"]} & set(args.only)]
     results = HERE / "results"
     results.mkdir(exist_ok=True)
-    out = results / f"{mapkit.slugify(args.label or args.model)}-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
+    out = results / f"{graphboard.slugify(args.label or args.model)}-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
     rows = []
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         for row in pool.map(lambda c: run_case(c, model, args.patience, args.pad, settings), chosen):

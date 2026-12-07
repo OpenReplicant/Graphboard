@@ -23,8 +23,8 @@ def tools(pack):
 
 
 def listing(folder):
-    import mapkit
-    pack = mapkit.pack_of(folder)
+    import graphboard
+    pack = graphboard.pack_of(folder)
     found = tools(pack)
     return "\n".join(f"  {n} ({role[:-1]}): {s.get('does', '')}" for n, role, s in found) or f"the {pack['name']} pack lists no tools"
 
@@ -32,8 +32,8 @@ def listing(folder):
 def run(folder, name, dry_run=False):
     """Run one of the pack's tools on FOLDER. Returns text; changes it prints are submitted to the map."""
     import approval
-    import mapkit
-    pack = mapkit.pack_of(folder)
+    import graphboard
+    pack = graphboard.pack_of(folder)
     hit = [(role, s) for n, role, s in tools(pack) if n == name]
     if not hit:
         raise ValueError(f"no tool called {name!r}:\n{listing(folder)}")

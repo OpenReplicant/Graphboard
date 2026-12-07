@@ -1,6 +1,6 @@
 """Where a map and its approval state are kept. Files unless the instance says otherwise.
 
-    store: files        # in ROOT/mapkit.yaml, which only the user writes
+    store: files        # in ROOT/graphboard.yaml, which only the user writes
 
 A store keeps five things for one map folder: the map itself (as YAML text), what waits for approval, the log, what is
 needed to undo a save, and a mark that changes when it does. Sources and notes stay files in the folder: quotes are
@@ -14,11 +14,11 @@ import yaml
 
 
 class Files:
-    """The map in map.yaml, the rest under .mapkit/."""
+    """The map in map.yaml, the rest under .graphboard/."""
 
     def __init__(self, folder):
         self.folder = Path(folder)
-        self.kept = self.folder / ".mapkit"
+        self.kept = self.folder / ".graphboard"
 
     def read(self):
         """The map as text, or None if there is none yet."""
@@ -79,11 +79,11 @@ KINDS = {"files": Files}
 def of(folder):
     """The store for the map in FOLDER."""
     try:
-        found = (yaml.safe_load((Path(folder).resolve().parent / "mapkit.yaml").read_text()) or {}).get("store")
+        found = (yaml.safe_load((Path(folder).resolve().parent / "graphboard.yaml").read_text()) or {}).get("store")
     except FileNotFoundError:
         found = None
     except (OSError, yaml.YAMLError, AttributeError) as error:
-        raise ValueError(f"mapkit.yaml: {error}")
+        raise ValueError(f"graphboard.yaml: {error}")
     if (found or "files") not in KINDS:
-        raise ValueError(f"mapkit.yaml: there is no store called {found!r}; there is {', '.join(KINDS)}")
+        raise ValueError(f"graphboard.yaml: there is no store called {found!r}; there is {', '.join(KINDS)}")
     return KINDS[found or "files"](folder)

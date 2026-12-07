@@ -36,7 +36,7 @@ def main():
     (out / "bound.json").write_text(json.dumps({
         "binding": "systemone:yes_no_per_type", "model": rows[0]["model"].rsplit("/", 1)[-1], "config_version": 1,
         "config_sha256": hashlib.sha256(wording.encode()).hexdigest(), "observer_sha256": None,
-        "skill_md_sha256": hashlib.sha256(b"mapkit-pet-types-1").hexdigest()}, indent=1))
+        "skill_md_sha256": hashlib.sha256(b"graphboard-pet-types-1").hexdigest()}, indent=1))
     print(sum(1 for _ in (out / "decisions.jsonl").open()), "decisions", file=sys.stderr)
 
 

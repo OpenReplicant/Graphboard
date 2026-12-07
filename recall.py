@@ -9,7 +9,7 @@
     recall.py FOLDER MESSAGE            the same, as JSON
     recall.py FOLDER < request.json     {message, said, limit}
 
-Words and links need no model. Embeddings are optional, from a server on this computer only. In ROOT/mapkit.yaml,
+Words and links need no model. Embeddings are optional, from a server on this computer only. In ROOT/graphboard.yaml,
 which only the user writes:
 
     recall: false                                   # off: the memory lists the first items, as before
@@ -28,7 +28,7 @@ from pathlib import Path
 
 import yaml
 
-import mapkit
+import graphboard
 
 LIMIT = 20
 PARTIAL = 0.7                # what a word that only begins another is worth, against 1 for the word itself
@@ -76,19 +76,19 @@ def joined(words):
 def settings(folder):
     """The instance's recall settings, or None if it is turned off."""
     try:
-        found = (yaml.safe_load((Path(folder).resolve().parent / "mapkit.yaml").read_text()) or {}).get("recall", {})
+        found = (yaml.safe_load((Path(folder).resolve().parent / "graphboard.yaml").read_text()) or {}).get("recall", {})
     except FileNotFoundError:
         return {}
     except (OSError, yaml.YAMLError, AttributeError) as error:
-        raise ValueError(f"mapkit.yaml: {error}")
+        raise ValueError(f"graphboard.yaml: {error}")
     if found is False:
         return None
     if found not in (None, True) and not isinstance(found, dict):
-        raise ValueError("mapkit.yaml: recall is false, or a mapping")
+        raise ValueError("graphboard.yaml: recall is false, or a mapping")
     found = found if isinstance(found, dict) else {}
     url = found.get("embeddings")
     if url and urllib.parse.urlsplit(str(url)).hostname not in ("127.0.0.1", "localhost", "::1"):
-        raise ValueError("mapkit.yaml: recall.embeddings must be on this computer; what the map holds is sent to it")
+        raise ValueError("graphboard.yaml: recall.embeddings must be on this computer; what the map holds is sent to it")
     return found
 
 
@@ -101,7 +101,7 @@ def beside(folder, item, files):
     """The lines next to those ITEM cites, from files in the map's own folder."""
     out = []
     for e in item["evidence"]:
-        at = mapkit.CITED.match(e["source"])
+        at = graphboard.CITED.match(e["source"])
         if not at:
             continue
         if at[1] not in files:
@@ -252,12 +252,12 @@ def embed(url, model, lines):
 
 
 def nearest(folder, message, items, config):
-    """Item ids, nearest in meaning first, with likeness. Vectors are kept in .mapkit/ until an item's words change."""
+    """Item ids, nearest in meaning first, with likeness. Vectors are kept in .graphboard/ until an item's words change."""
     url = str(config["embeddings"]).rstrip("/")
     model = config.get("model") or next((m["id"] for m in send(url + "/v1/models")["data"] if m["id"].startswith(EMBEDDER)), None)
     if not model:
         raise ValueError(f"no {EMBEDDER}* model there; set recall.model")
-    store = Path(folder) / ".mapkit" / "recall-vectors.json"
+    store = Path(folder) / ".graphboard" / "recall-vectors.json"
     try:
         kept = json.loads(store.read_text())
     except (OSError, ValueError):
@@ -297,7 +297,7 @@ def recall(folder, message, said=(), limit=LIMIT, data=None):
     if config is None:
         return None
     folder, message = Path(folder), str(message)
-    items = (data or mapkit.build(folder))["items"]
+    items = (data or graphboard.build(folder))["items"]
     held, words = index(folder, items), asked(message)
     words += sorted(joined(split(message)) - set(words))
     scores = by_words(words, held)
@@ -314,7 +314,7 @@ def recall(folder, message, said=(), limit=LIMIT, data=None):
             near = nearest(folder, message, items, config)
             out["method"] = "words+embeddings"
         except (OSError, ValueError, KeyError, TypeError) as error:
-            out["note"] = f"embeddings not used, words only: {mapkit.squash(error)[:150]}"
+            out["note"] = f"embeddings not used, words only: {graphboard.squash(error)[:150]}"
     out["items"] = merge(ranked, near, max(0, int(limit)))
     files, by = {}, {i["id"]: i for i in items}
     for entry in out["items"]:
@@ -322,7 +322,7 @@ def recall(folder, message, said=(), limit=LIMIT, data=None):
             item, wanted = by[entry["id"]], set(words)
             lines = [l for l in quotes(item) + beside(folder, item, files) if wanted & {stem(w) for w in split(l)}]
             if lines:
-                entry["lines"] = [mapkit.squash(l)[:200] for l in dict.fromkeys(lines)][:2]
+                entry["lines"] = [graphboard.squash(l)[:200] for l in dict.fromkeys(lines)][:2]
     return out
 
 
@@ -335,7 +335,7 @@ def main(argv):
             raise ValueError(f"{argv[0]} is not a map folder (no client.yaml)")
         found = recall(argv[0], request["message"], request.get("said") or [], request.get("limit", LIMIT))
     except (ValueError, KeyError, TypeError, OSError) as error:
-        print(json.dumps({"error": mapkit.squash(error)}))
+        print(json.dumps({"error": graphboard.squash(error)}))
         return 1
     print(json.dumps(found if found is not None else {"off": True}, ensure_ascii=False))
     return 0

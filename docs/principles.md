@@ -81,7 +81,7 @@ types, one wording written before the data, so this does not yet say anything ab
 ## Tiers in extract.py, and the business-text gap (2026-12-06)
 `extract.py --proposer gliner --decider URL`: GLiNER large types each span from the map's type names, every span kept
 goes to the decision model for the gate and one check of that type (one request), and anything it disagrees with or
-GLiNER is unsure of gets the full type questions. Settings can sit in ROOT/mapkit.yaml under `extract:` (candidates,
+GLiNER is unsure of gets the full type questions. Settings can sit in ROOT/graphboard.yaml under `extract:` (candidates,
 proposer, gliner_model, decider). On the made-up Fernhill overview this ran in about 70 s against 200 s for the
 decision model alone, with `Office`, `Workshop` and `Surveyor` (which GLiNER typed wrongly from names alone) moving to
 the unsure list; `Team`, a table header, is still kept as an organisation. GLiNER's keep line (0.95) came from

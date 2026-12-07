@@ -24,7 +24,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 import approval
 import graph
-import mapkit
+import graphboard
 import modules
 import recall as recalling
 
@@ -35,7 +35,7 @@ def refusing():
     try:
         yield
     except (ValueError, OSError) as e:
-        raise ToolError(mapkit.squash(e)) from e
+        raise ToolError(graphboard.squash(e)) from e
 
 
 def told(run):
@@ -54,8 +54,8 @@ def server(folder):
     folder = Path(folder).resolve()
     if not (folder / "client.yaml").is_file():
         raise SystemExit(f"{folder} is not a map folder (no client.yaml)")
-    mcp = MCPServer("mapkit")
-    catalog = lambda: mapkit.shared_catalog(folder.parent)
+    mcp = MCPServer("graphboard")
+    catalog = lambda: graphboard.shared_catalog(folder.parent)
 
     def inside(path):
         target = (folder / path).resolve()
@@ -67,9 +67,9 @@ def server(folder):
 
     def offer():
         """Register the tools of modules the map has taken on and that are not offered yet. Returns those modules."""
-        new = [m for m in mapkit.build(folder).get("modules", []) if m not in offered]
+        new = [m for m in graphboard.build(folder).get("modules", []) if m not in offered]
         offered.extend(new)
-        for found in mapkit.hooks(new, "mcp_tools"):
+        for found in graphboard.hooks(new, "mcp_tools"):
             for run in found(folder):
                 mcp.add_tool(told(run))
         return new
@@ -83,17 +83,17 @@ def server(folder):
             with contextlib.suppress(Exception):      # one that cannot be told sees the tools when it next connects
                 await tell()
         return (f"\n\nThis map now uses the {', '.join(new)} module. Its tools may appear only from the next message.\n\n"
-                + mapkit.guides(new))
+                + graphboard.guides(new))
 
     @mcp.tool()
     @told
     async def overview(ctx: Context) -> str:
         """The map at a glance: its ontology, items, open questions, problems and files. Start here."""
-        data = mapkit.build(folder)
+        data = graphboard.build(folder)
         style = data.get("style", {})
         files = [str(p.relative_to(folder)) for sub in ("material", "notes", "analysis")
                  for p in sorted((folder / sub).rglob("*")) if p.is_file()]
-        out = [f"{data['title']} (pack {data.get('pack')}); web research {'on' if mapkit.web_allowed(folder) else 'off'}",
+        out = [f"{data['title']} (pack {data.get('pack')}); web research {'on' if graphboard.web_allowed(folder) else 'off'}",
                "types: " + (", ".join(f"{n} = {s['term']}" for n, s in style.get("types", {}).items()) or "none"),
                "relations: " + (", ".join(f"{n} [{l[0]} / {l[1]}]" + (f" affects {data['affects'][n]}" if n in data.get("affects", {}) else "")
                                           for n, l in style.get("relations", {}).items()) or "none"),
@@ -107,7 +107,7 @@ def server(folder):
     @told
     def search(words: str, linked_to: str = "") -> str:
         """Items in this map holding all the words (empty: all), optionally only those linked to one item."""
-        return "\n".join(graph.line(i) for i in mapkit.find(folder, words, linked_to or None)) or "nothing"
+        return "\n".join(graph.line(i) for i in graphboard.find(folder, words, linked_to or None)) or "nothing"
 
     @mcp.tool()
     @told
@@ -167,15 +167,15 @@ def server(folder):
     @told
     def note(words: str, source: str = "the user") -> str:
         """Save what was said or pasted, as given, so the map can cite it. The words start on line 3."""
-        return f"{mapkit.save_note(folder, words, source).relative_to(folder)} (the words start on line 3)"
+        return f"{graphboard.save_note(folder, words, source).relative_to(folder)} (the words start on line 3)"
 
     @mcp.tool()
     @told
     def fetch(url: str) -> str:
         """Save a public web page as text so it can be cited. Only where web research is on."""
-        if not mapkit.web_allowed(folder):
+        if not graphboard.web_allowed(folder):
             raise ValueError("web research is off for this map")
-        return f"{mapkit.fetch(folder, url).relative_to(folder)} (the text starts on line 5)"
+        return f"{graphboard.fetch(folder, url).relative_to(folder)} (the text starts on line 5)"
 
     async def edit(changes: list[dict], ctx: Context, dry_run: bool = False) -> str:
         """Change the map. All changes are checked first: if any adds a problem, nothing happens. Then the user's
@@ -191,7 +191,7 @@ def server(folder):
         return "\n".join(approval.submit(folder, changes, dry_run)) + await taken_on(ctx)
 
     offer()
-    for more in mapkit.hooks(offered, "EDIT"):
+    for more in graphboard.hooks(offered, "EDIT"):
         edit.__doc__ += "\n" + more
     mcp.add_tool(told(edit))
 
@@ -212,7 +212,7 @@ def server(folder):
     def catalog_find(words: str = "", linked_to: str = "") -> str:
         """Search the shared catalog: ontologies, places to search, options that exist. linked_to: only entries
         linked to that one."""
-        found = mapkit.find(catalog(), words, linked_to or None)
+        found = graphboard.find(catalog(), words, linked_to or None)
         return "\n".join(graph.line(i) + "".join(f"\n    {k}: {v}" for k, v in i["fields"].items()) for i in found) or "nothing"
 
     @mcp.tool()
@@ -221,11 +221,11 @@ def server(folder):
         """Add to the shared catalog, which every map can read: only general, public facts about what options exist,
         never anything about the user or their material. Same changes as edit. note_words saves a source there first;
         cite it as notes/<the name returned>. Refused in a map that holds private material."""
-        if not mapkit.web_allowed(folder):
+        if not graphboard.web_allowed(folder):
             raise ValueError("this map holds private material (web research is off), so nothing goes from it to the shared catalog")
         target = catalog()
         if note_words and not changes:
-            return f"{mapkit.save_note(target, note_words, note_source or 'research').relative_to(target)} (the words start on line 3)"
+            return f"{graphboard.save_note(target, note_words, note_source or 'research').relative_to(target)} (the words start on line 3)"
         return "\n".join(approval.submit(target, changes, dry_run, to_catalog=True, setting=approval.mode(folder)))
 
     return mcp

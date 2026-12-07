@@ -235,8 +235,8 @@ def connections(items):
 
 def candidates(folder, slot):
     """The options for SLOT, judged, fits first. Options are what fills the slot, and anything of the same kind."""
-    import mapkit
-    items = {i["id"]: i for i in mapkit.build(folder)["items"]}
+    import graphboard
+    items = {i["id"]: i for i in graphboard.build(folder)["items"]}
     if slot not in items:
         raise ValueError(f"no item called {slot!r}")
     asked = items[slot]

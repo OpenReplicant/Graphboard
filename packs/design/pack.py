@@ -10,7 +10,7 @@ import compat
 
 def item(folder, item, fields, problems):
     """Keep an item's properties as written, what it requires of others, and where each property came from."""
-    import mapkit
+    import graphboard
     item["values"] = {k: v for k, v in fields.items() if k in item["fields"]}
     item["written"] = list(item["values"])
     item["requires"], item["derive"], item["proof"] = fields.get("requires") or {}, fields.get("derive") or {}, {}
@@ -22,11 +22,11 @@ def item(folder, item, fields, problems):
     for prop, line in (proof.items() if isinstance(proof, dict) else []):
         if str(prop).partition(":")[0] in item["rel"]:
             continue   # a relation's proof, read by the core
-        m = mapkit.EVIDENCE.match(str(line))
+        m = graphboard.EVIDENCE.match(str(line))
         if not m or prop not in item["values"]:
             problems.append(f"{item['id']}: proof of {prop} needs the property and an evidence line")
             continue
-        status = mapkit.verify(folder, m[2], m[3])
+        status = graphboard.verify(folder, m[2], m[3])
         if status == "missing":
             problems.append(f"{item['id']}: quote not found at {m[2]} (proof of {prop})")
         item["proof"][prop] = {"trust": m[1], "source": m[2], "quote": m[3], "status": status}
@@ -80,9 +80,9 @@ def tune(folder, body):
     """Set a parameter's value, or clear it back to its default when the value is empty. The choice is noted so the map
     can cite it. It records the value; nothing outside the map is reconfigured."""
     import approval
-    import mapkit
+    import graphboard
     folder, name, text = Path(folder).resolve(), str(body.get("item")), body.get("value", "")
-    found = {i["id"]: i for i in mapkit.build(folder)["items"]}.get(name)
+    found = {i["id"]: i for i in graphboard.build(folder)["items"]}.get(name)
     if not found or found["type"] != "parameter":
         raise ValueError(f"{name} is not a parameter")
     doc = approval.document(folder)
@@ -100,7 +100,7 @@ def tune(folder, body):
         if judged["verdict"] == "fails":
             raise ValueError("; ".join(judged["failures"]))
         said = f"The user set {name} to {text} in the dashboard."
-        note = mapkit.save_note(folder, said, "the user, in the dashboard").relative_to(folder).as_posix()
+        note = graphboard.save_note(folder, said, "the user, in the dashboard").relative_to(folder).as_posix()
         changes = [{"set": name, "value": value, "proof": {"value": f'stated | {note}:L3 | "{said}"'}}]
     done, problems = approval.save(folder, changes)
     if problems:
@@ -124,18 +124,18 @@ def commands(sub):
         return handle
 
     def candidates(args):
-        import mapkit
+        import graphboard
         found = compat.candidates(args.folder, args.slot)
         print(compat.text(args.slot, found))
-        known = {q for _, q in mapkit.build(args.folder)["questions"]}
+        known = {q for _, q in graphboard.build(args.folder)["questions"]}
         new = [c for c in compat.questions(args.slot, found) if c["ask"] not in known]
         if args.ask and new:
-            mapkit.edit_map(args.folder, new)
+            graphboard.edit_map(args.folder, new)
             print(f"{len(new)} questions added")
 
     def connections(args):
-        import mapkit
-        by_id = {i["id"]: i for i in mapkit.build(args.folder)["items"]}
+        import graphboard
+        by_id = {i["id"]: i for i in graphboard.build(args.folder)["items"]}
         print(compat.connections_text(compat.connections(by_id)))
 
     s = sub.add_parser("candidates")
@@ -161,8 +161,8 @@ def mcp_tools(folder):
 
     def connections() -> str:
         """Every connection in the map judged: do the two ports it joins meet each other's requirements?"""
-        import mapkit
-        by_id = {i["id"]: i for i in mapkit.build(folder)["items"]}
+        import graphboard
+        by_id = {i["id"]: i for i in graphboard.build(folder)["items"]}
         return compat.connections_text(compat.connections(by_id))
 
     return [candidates, connections]

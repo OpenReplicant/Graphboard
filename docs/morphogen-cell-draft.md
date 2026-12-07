@@ -33,7 +33,7 @@ setting; the metric key (`f1` here, a placeholder; use the scorer's real key, pr
 trunk: main
 sandbox: podman
 sandbox_image: <image@sha256:... with spaCy; Morphogen does not pin by digest yet>
-evidence_file: /path/mapkit/can/read/evidence.jsonl
+evidence_file: /path/graphboard/can/read/evidence.jsonl
 cells:
   pet-replay-policy:
     private: /outside/pet/test      # 17 documents
@@ -50,4 +50,4 @@ Judge user: `morphogen/intake.py`, README "A judge the author cannot reach". Not
 
 ## Release checklist to mirror (from Morphogen)
 LICENSE (owner's choice; Morphogen uses Apache-2.0), CHANGELOG.md with dated entries, exact pins, license check on dependencies,
-README opening and state current, stale branches tagged or deleted. mapkit has none of LICENSE, CHANGELOG, or pins yet.
+README opening and state current, stale branches tagged or deleted. graphboard has none of LICENSE, CHANGELOG, or pins yet.

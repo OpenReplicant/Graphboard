@@ -103,7 +103,7 @@ def main():
     (dec / "bound.json").write_text(json.dumps({
         "binding": "systemone:yes_no_per_type", "model": recs[0]["model"].rsplit("/", 1)[-1], "config_version": 1,
         "config_sha256": hashlib.sha256(wording.encode()).hexdigest(), "observer_sha256": None,
-        "skill_md_sha256": hashlib.sha256(b"mapkit-pet-types-1").hexdigest()}, indent=1))
+        "skill_md_sha256": hashlib.sha256(b"graphboard-pet-types-1").hexdigest()}, indent=1))
     print(f"{len(recs)} records, {mismatches} without recomputed features", file=sys.stderr)
 
 

@@ -1,4 +1,4 @@
-# What mapkit needs and the recovered vocabulary (vocabulary.yaml) has no term for. Kept few and marked biz:.
+# What graphboard needs and the recovered vocabulary (vocabulary.yaml) has no term for. Kept few and marked biz:.
 terms:
 - {iri: "biz:evidence", field: evidence, comment: "On any item: trust (stated or inferred) | source file:Lnn or URL | the quote."}
 - {iri: "biz:status", field: status, comment: "candidate marks an option that is not in use."}

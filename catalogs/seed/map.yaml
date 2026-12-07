@@ -27,7 +27,7 @@ items:
         summary; only its reference list was seen)
       listedIn: catalogs
     adopted-vocabularies:
-      title: Vocabularies mapkit already uses
+      title: Vocabularies graphboard already uses
       description: Terms the packs adopt.
       evidence:
       - recalled | model | known to the model when this seed was written; not checked online

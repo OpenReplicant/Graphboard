@@ -4,7 +4,7 @@
     add      sourced additions save; the rest waits (the default)
     auto     everything that passes the checks saves
 
-What waits sits in .mapkit/queue.json until approved or rejected; every decision is appended to .mapkit/log.jsonl,
+What waits sits in .graphboard/queue.json until approved or rejected; every decision is appended to .graphboard/log.jsonl,
 and each save keeps the map as it was, so it can be undone. No setting saves a change the checks refuse."""
 
 import datetime
@@ -16,7 +16,7 @@ from pathlib import Path
 
 import yaml
 
-import mapkit
+import graphboard
 import reshape
 import same
 import storage
@@ -55,10 +55,10 @@ def kind(folder, change, items):
         return "change"
     old = items.get(str(change["set"]))
     proof = change.get("proof") if isinstance(change.get("proof"), dict) else {}
-    quotes = mapkit.many(change.get("evidence")) + mapkit.many(change.get("add_evidence")) + mapkit.many(list(proof.values()) or None)
+    quotes = graphboard.many(change.get("evidence")) + graphboard.many(change.get("add_evidence")) + graphboard.many(list(proof.values()) or None)
     for line in quotes:
-        m = mapkit.EVIDENCE.match(line)
-        if not m or m[1] != "stated" or mapkit.verify(Path(folder).resolve(), m[2], m[3]) != "found":
+        m = graphboard.EVIDENCE.match(line)
+        if not m or m[1] != "stated" or graphboard.verify(Path(folder).resolve(), m[2], m[3]) != "found":
             return "inferred"
     if old is None:
         return "add" if quotes else "inferred"
@@ -70,7 +70,7 @@ def kind(folder, change, items):
                 return "change"
             continue
         before = old.get(key)
-        grows = before is None or (isinstance(value, list) and set(mapkit.many(before)) <= set(mapkit.many(value)))
+        grows = before is None or (isinstance(value, list) and set(graphboard.many(before)) <= set(graphboard.many(value)))
         if key == "evidence" or value is None or not (grows or before == value) or not (change.get("add_evidence") or key in proof):
             return "change"
     return "add"
@@ -105,7 +105,7 @@ def digest(text):
 def save(folder, changes):
     """Apply CHANGES, keeping the map as it was. Returns (done, problems)."""
     before = storage.of(folder).read() or ""
-    done, new, after = mapkit.edit_map(folder, changes)
+    done, new, after = graphboard.edit_map(folder, changes)
     if not new:
         waiting, moved = reshape.follow_queue(queue(folder), changes, linking(after, queue(folder)))
         if moved:
@@ -135,13 +135,13 @@ def complete(folder, changes):
             return line
         lines = path.read_text(errors="replace").splitlines()
         n = int(m[3])
-        text = mapkit.squash(lines[n - 1]) if 0 < n <= len(lines) else ""
+        text = graphboard.squash(lines[n - 1]) if 0 < n <= len(lines) else ""
         return f'inferred | {m[2]}:L{n} | "{text}"' if text else line
 
     out = []
     for change in changes:
         if isinstance(change, dict):
-            change = {k: [one(x) for x in mapkit.many(v)] if k in ("evidence", "add_evidence") else v for k, v in change.items()}
+            change = {k: [one(x) for x in graphboard.many(v)] if k in ("evidence", "add_evidence") else v for k, v in change.items()}
         out.append(change)
     return out
 
@@ -169,19 +169,19 @@ def described(name, fields, data):
 
 def remember(folder, name, type_, evidence, title="", part_of="", needs="", prop="", value="", link="", to="", instead=""):
     """One thing worth keeping, said flatly: for models that get a list of changes wrong. Returns lines."""
-    name, type_ = mapkit.slugify(str(name)), mapkit.slugify(str(type_))
+    name, type_ = graphboard.slugify(str(name)), graphboard.slugify(str(type_))
     if not name or not type_:
         return ["nothing written: give a name and a type"]
     items = items_of(folder)
     waiting = [e["change"] for e in queue(folder)]
     items.update({str(c["set"]): c for c in waiting if "set" in c and str(c["set"]) not in items})
-    part_of, needs, to, instead = (reshape.current(items, x, mapkit.slugify) for x in (part_of, needs, to, instead))
-    earlier = reshape.now_called(items, name, mapkit.slugify)
+    part_of, needs, to, instead = (reshape.current(items, x, graphboard.slugify) for x in (part_of, needs, to, instead))
+    earlier = reshape.now_called(items, name, graphboard.slugify)
     if earlier:
         return [f"nothing written: {name} is an earlier name of {', '.join(earlier)}. Send name={earlier[0]} to add to it. "
                 "If this is another thing, give it a name of its own"]
-    data = mapkit.build(folder)
-    types, links, machinery = mapkit.everyday(data)
+    data = graphboard.build(folder)
+    types, links, machinery = graphboard.everyday(data)
     known = set(types) | {c["define_type"] for c in waiting if "define_type" in c}
     links = set(links) | {c["define_relation"] for c in waiting if "define_relation" in c}
     if type_ in machinery:
@@ -196,7 +196,7 @@ def remember(folder, name, type_, evidence, title="", part_of="", needs="", prop
     item = {"set": name, "type": type_, **({"title": title} if title else {})}
     item["add_evidence" if name in items else "evidence"] = [evidence]
     link, new_link = str(link).strip(), []
-    instead = mapkit.slugify(str(instead)) if instead else ""
+    instead = graphboard.slugify(str(instead)) if instead else ""
     if (to and not link) or (link and not (to or instead)):
         return ["nothing written: a link needs both its name (link) and the item it goes to (to)"]
     if link:
@@ -204,20 +204,20 @@ def remember(folder, name, type_, evidence, title="", part_of="", needs="", prop
         if found and found != link:
             return [f"nothing written: there is no link {link}, but there is {found}. Use that, or a clearly different word"]
         if not found:
-            link = link if mapkit.NAME.match(link) else mapkit.slugify(link)      # keeps ownedBy as written
+            link = link if graphboard.NAME.match(link) else graphboard.slugify(link)      # keeps ownedBy as written
             new_link = [{"define_relation": link, "note": f"added from conversation: {title or name}"}]
     held = dict(items.get(name) or {})          # the item as it will be once what waits is approved
     for c in waiting:
         if str(c.get("set")) == name:
             held.update(c)
     for rel, target in (("partOf", part_of), ("needs", needs), (link, to)):
-        target = mapkit.slugify(str(target)) if target else ""
+        target = graphboard.slugify(str(target)) if target else ""
         if target and target not in items:
             return [f"nothing written: there is no item {target} yet; remember it first"]
         drop = instead if rel and rel == (link or ("partOf" if part_of else "needs" if needs else "")) else ""
         if not rel or not (target or drop):
             continue
-        before = mapkit.many(held.get(rel))
+        before = graphboard.many(held.get(rel))
         if drop and drop not in before:
             return [f"nothing written: {name} has no {rel} link to {drop}"]
         if rel == "partOf":                     # a thing is part of one thing: a new whole replaces the old
@@ -229,7 +229,7 @@ def remember(folder, name, type_, evidence, title="", part_of="", needs="", prop
         item[str(prop)] = value
     note, hold = [], None
     if name not in items:                       # about to make a new item: is it one we already have?
-        match = mapkit.EVIDENCE.match(str(evidence))
+        match = graphboard.EVIDENCE.match(str(evidence))
         found = same.check(folder, {"name": name, "type": type_, "title": title or name.replace("-", " ")},
                            [described(n, f, data) for n, f in items.items() if n not in (part_of, needs, to)],
                            match[3].strip('"') if match else str(evidence))
@@ -259,12 +259,12 @@ def submit(folder, changes, dry_run=False, to_catalog=False, setting=None, hold=
         return already
     leans = False                 # on something that is itself waiting, such as a type not yet approved
     try:
-        done, new, _ = mapkit.edit_map(folder, [dict(c) for c in changes], dry_run=True)
+        done, new, _ = graphboard.edit_map(folder, [dict(c) for c in changes], dry_run=True)
     except ValueError as error:
         done, new = [], [str(error)]
     if new and pending:
         try:
-            both, left, _ = mapkit.edit_map(folder, [dict(c) for c in [*pending, *changes]], dry_run=True)
+            both, left, _ = graphboard.edit_map(folder, [dict(c) for c in [*pending, *changes]], dry_run=True)
         except ValueError:
             both, left = [], new
         if not left:
@@ -282,7 +282,7 @@ def submit(folder, changes, dry_run=False, to_catalog=False, setting=None, hold=
         now, later = [], list(zip(changes, kinds))
     if now and later:
         try:
-            alone = mapkit.edit_map(folder, [dict(c) for c in now], dry_run=True)[1]
+            alone = graphboard.edit_map(folder, [dict(c) for c in now], dry_run=True)[1]
         except ValueError:
             alone = True
         if alone:  # what may save leans on what must wait: it all waits
@@ -330,7 +330,7 @@ def decide(folder, which, yes, who=None):
     save_id = None
     if yes:
         try:
-            links = linking(mapkit.build(folder), entries)
+            links = linking(graphboard.build(folder), entries)
             _, new = save(folder, reshape.in_order([dict(e["change"]) for e in chosen], links))
         except ValueError as e:
             new = [str(e)]
@@ -357,7 +357,7 @@ def same_as(folder, which, who=None):
     change, other = entry["change"], entry["same"]["item"]
     if other not in items_of(folder):
         raise ValueError(f"{other} is not saved yet: approve it first")
-    quotes = mapkit.many(change.get("evidence")) + mapkit.many(change.get("add_evidence"))
+    quotes = graphboard.many(change.get("evidence")) + graphboard.many(change.get("add_evidence"))
     save_id = None
     if quotes:
         _, new = save(folder, [{"set": other, "add_evidence": quotes}])

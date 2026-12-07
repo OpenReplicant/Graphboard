@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (2026-12-07)
+- Renamed mapkit to graphboard: `graphboard.py`, `ROOT/graphboard.yaml`, `.graphboard/` state, MCP server `graphboard`, `GRAPHBOARD_NO_WEB`.
 - Agent: optional `agent-servers.json` adds MCP servers, allowed tools and plugin folders to the launch.
 - Docs: draft Morphogen cell for the PET replay policy; short HANDOFF; old diary moved to `docs/diary-2026-12.md`.
 - Bench: PET (spaCy candidates, replay policies, score per document), Re-DocRED same-or-new, results in `docs/principles.md`.

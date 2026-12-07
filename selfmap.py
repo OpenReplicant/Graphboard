@@ -1,4 +1,4 @@
-"""mapkit's map of itself: a software map built from its own code, and refreshed when the code changes. What was added
+"""graphboard's map of itself: a software map built from its own code, and refreshed when the code changes. What was added
 by hand or by the agent (slots, options, notes, other links) is kept."""
 
 import ast
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-import mapkit
+import graphboard
 import storage
 
 SUFFIXES = {".py", ".html", ".js", ".yaml", ".md", ".sh"}   # selfruntime.yaml among them
@@ -18,7 +18,7 @@ FROM_CODE = ("imports", "reads")
 
 
 def extractor():
-    spec = importlib.util.spec_from_file_location("python_map", mapkit.PACKS / "software" / "scripts" / "python_map.py")
+    spec = importlib.util.spec_from_file_location("python_map", graphboard.PACKS / "software" / "scripts" / "python_map.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -53,15 +53,15 @@ def purpose(path):
 
 def moved(folder, line):
     """An evidence line, pointed at where its quote now is; None if the code no longer says it."""
-    m = mapkit.EVIDENCE.match(line)
-    if not m or not m[2].startswith("material/code/") or mapkit.verify(folder, m[2], m[3]) == "found":
+    m = graphboard.EVIDENCE.match(line)
+    if not m or not m[2].startswith("material/code/") or graphboard.verify(folder, m[2], m[3]) == "found":
         return line
-    cited = mapkit.CITED.match(m[2])
+    cited = graphboard.CITED.match(m[2])
     path = folder / cited[1]
-    wanted = mapkit.squash(m[3].removeprefix('"').removesuffix('"'))
+    wanted = graphboard.squash(m[3].removeprefix('"').removesuffix('"'))
     if path.is_file() and wanted:
         for n, text in enumerate(path.read_text(errors="replace").splitlines(), 1):
-            if wanted in mapkit.squash(text):
+            if wanted in graphboard.squash(text):
                 return f"{m[1]} | {cited[1]}:L{n} | {m[3]}"
     return None
 
@@ -110,11 +110,11 @@ def runtime(folder, help_text):
     return out
 
 
-def refresh(folder, source=mapkit.HERE, help_text=None):
+def refresh(folder, source=graphboard.HERE, help_text=None):
     """Build or update the self map in FOLDER from the code in SOURCE. Returns a line saying what it holds."""
     folder, source = Path(folder), Path(source)
     if not folder.exists():
-        mapkit.new_client(folder.parent, folder.name, pack="software")
+        graphboard.new_client(folder.parent, folder.name, pack="software")
     folder = folder.resolve()
     copy_code(folder, source)
     found = extractor().changes(folder)
@@ -135,12 +135,12 @@ def refresh(folder, source=mapkit.HERE, help_text=None):
         if says:
             kept["description"] = says[0]
             evidence.append(f'stated | material/code/{g["title"]}:L{says[1]} | "{says[0]}"')
-        evidence += [e for e in (moved(folder, e) for e in mapkit.many(kept.get("evidence"))) if e]
+        evidence += [e for e in (moved(folder, e) for e in graphboard.many(kept.get("evidence"))) if e]
         kept["evidence"] = list(dict.fromkeys(evidence))
         new[name] = (g["type"], kept)
     for name, (type_, fields) in old.items():
         if name not in new and fields.get("from") not in ("code", "runtime"):
-            evidence = [e for e in (moved(folder, e) for e in mapkit.many(fields.get("evidence"))) if e]
+            evidence = [e for e in (moved(folder, e) for e in graphboard.many(fields.get("evidence"))) if e]
             new[name] = (type_, {**fields, "evidence": evidence or ["recalled | model | its quote is no longer in the code"]})
     running = runtime(folder, claude_help() if help_text is None else help_text)
     present = set(new) | {c["set"] for c in running} | {n for n, (_, f) in old.items() if f.get("from") not in ("code", "runtime")}
@@ -150,7 +150,7 @@ def refresh(folder, source=mapkit.HERE, help_text=None):
         fields = {k: v for k, v in change.items() if k not in ("set", "type", "evidence", "proof")}
         for key in ("needs", "partOf", "fills", "paramOf"):   # only what is actually there
             if key in fields:
-                there = [t for t in mapkit.many(fields[key]) if t in present]
+                there = [t for t in graphboard.many(fields[key]) if t in present]
                 fields[key] = there if len(there) > 1 else there[0] if there else None
         mine = {k: v for k, v in (kept.get("proof") or {}).items() if k == "value"}   # a value the user set stays
         kept.update({k: v for k, v in fields.items() if v is not None})
@@ -163,8 +163,8 @@ def refresh(folder, source=mapkit.HERE, help_text=None):
     gone = set(old) - set(new)
     for _, fields in new.values():
         for key, value in list(fields.items()):
-            if key not in ("title", "description", "evidence") and set(mapkit.many(value)) & gone:
-                rest = [v for v in mapkit.many(value) if v not in gone]
+            if key not in ("title", "description", "evidence") and set(graphboard.many(value)) & gone:
+                rest = [v for v in graphboard.many(value) if v not in gone]
                 if rest:
                     fields[key] = rest
                 else:
@@ -176,7 +176,7 @@ def refresh(folder, source=mapkit.HERE, help_text=None):
     mine = [q for q in doc.get("questions") or [] if not (q.get("ask", "").startswith("Which ") and " line " in q.get("ask", ""))
             and q.get("about", "") not in gone]
     doc["items"], doc["questions"] = grouped, mine + asks
-    problems = mapkit.build(folder, doc)["problems"]
+    problems = graphboard.build(folder, doc)["problems"]
     if problems:
         raise ValueError("the self map was not updated: " + "; ".join(problems[:5]))
     kept_in.write(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=120))

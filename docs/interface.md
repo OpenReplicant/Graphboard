@@ -1,4 +1,4 @@
-# Interface between mapkit and the Dual-Process Harness (proposal, 2026-12-06)
+# Interface between graphboard and the Dual-Process Harness (proposal, 2026-12-06)
 
 Status: a proposal, written after the owner saw that the two projects' work now lines up. Not built. The projects stay
 separate and meet only through the contracts below (files and one HTTP wire), never by importing each other. Read from
@@ -7,28 +7,28 @@ Not read: `contracts.md`, `s1pair/` code, the calibration module. Check those be
 
 ## The idea
 
-mapkit is a blueprint made of **slots** (a place a part fits) and **catalogs** (what can fill each slot, with fit
+graphboard is a blueprint made of **slots** (a place a part fits) and **catalogs** (what can fill each slot, with fit
 judged by `compat.py`). The harness is a set of parts that fill them: a fast decision model, a calibrated gate, a
-slower System 2, a sealed evaluator, a trace. Extraction is the first thing in mapkit that needs all of them, and it
+slower System 2, a sealed evaluator, a trace. Extraction is the first thing in graphboard that needs all of them, and it
 is also an environment in the harness's sense (it is observed, acted on, and graded from outside).
 
 ## Slots
 
-| Slot (mapkit) | Contract | mapkit today | Harness part | State |
+| Slot (graphboard) | Contract | graphboard today | Harness part | State |
 |---|---|---|---|---|
 | **proposer** | `propose(text, labels) -> [(span, label, score)]`, pure | spaCy, regex, GLiNER in `extract.py` | Observer (`observe(raw, goal, prev)`; candidates are the environment's obligation) | both have it, differently shaped [check] |
 | **decider** | the wire: `POST /v1/systemone {model, state, questions} -> {answers, model}`, question types `noul`, `choice`, `score` | `same.py`, `extract.py` already speak it | Decider (`decide(state, questions)`; same wire, byte-compatible) | **already the same** |
 | **lines** (gate + calibration) | a record per (kind, wording id, model): `yes_above`, `no_below`, the data it was fitted on and its error bound | `calibrate.py`, `ROOT/*-lines.yaml` | `s1pair/calibration/`, `calibration.json` bound to model, config and observer hashes, thresholds per risk | **duplicated** [check] |
-| **escalation** (System 2) | a packet `{state, question, options, reason}` in, a choice out; `reason` typed: `gate`, `tie`, `low`, `disagree`, `novel` | the unsure queue (`approval.py`), no reason kept | System 2 (`respond(packet, skill_md)`), handoff reasons | mapkit lacks typed reasons |
+| **escalation** (System 2) | a packet `{state, question, options, reason}` in, a choice out; `reason` typed: `gate`, `tie`, `low`, `disagree`, `novel` | the unsure queue (`approval.py`), no reason kept | System 2 (`respond(packet, skill_md)`), handoff reasons | graphboard lacks typed reasons |
 | **actuator** | `execute(action, params)`, each action with a risk: `read`, `write`, `destructive` | `edit_map` and the approval kinds (add, change, inferred, ontology) | Actuator and action space (params must be enumerated, no free text) | maps cleanly: item titles come from the candidate list, types and relations from the ontology |
 | **evaluator** | sealed: the agent cannot read gold, labels or held-out items; writes outcomes and labels | `bench/redocred*.py`, `bench/pet_gliner.py` | `s1pair/evaluator/`, `label` | harness is stricter |
-| **trace** | one record per decision, with enough to label and refit it later | `calibrate.decided` lines in `.mapkit/*.jsonl` | `Step`/`Run` (c0) | different fields [check] |
-| **knowledge** | query / assert / retract, with provenance | the map itself, over MCP (`find`, `recall`, `edit`) | the harness's missing Knowledge module | mapkit fills it |
+| **trace** | one record per decision, with enough to label and refit it later | `calibrate.decided` lines in `.graphboard/*.jsonl` | `Step`/`Run` (c0) | different fields [check] |
+| **knowledge** | query / assert / retract, with provenance | the map itself, over MCP (`find`, `recall`, `edit`) | the harness's missing Knowledge module | graphboard fills it |
 
-So: the harness supplies decider, lines, escalation, evaluator and trace; mapkit supplies knowledge, actuator, and the
+So: the harness supplies decider, lines, escalation, evaluator and trace; graphboard supplies knowledge, actuator, and the
 documents as an environment. The proposer lives wherever it is cheapest.
 
-## mapkit as an environment (for the harness)
+## graphboard as an environment (for the harness)
 
 `observe()`: the current line or chunk, its candidates, the ontology's types and relations, the map items that might be
 the same thing. `execute(action, params)`: `add_item(span, type)`, `set_type`, `link(a, relation, b)`, `hold(reason)`,
@@ -36,7 +36,7 @@ the same thing. `execute(action, params)`: `add_item(span, type)`, `set_type`, `
 harness's action compiler needs. Risk: adds are `write`, merge and drop are `destructive`. The grader is a published
 gold set (Re-DocRED, PET) that neither side can read at run time.
 
-## What this changes in mapkit
+## What this changes in graphboard
 
 1. **One calibration.** Whichever side owns it, the other reads its records. Until [check] says which is better, no new
    calibration code in either project.
@@ -53,15 +53,15 @@ gold set (Re-DocRED, PET) that neither side can read at run time.
 ## Decisions for the owner [D]
 
 1. Wire and files only, no imports either way. (Assumed.)
-2. Who owns calibration: the harness (more complete: risk levels, binding, dev/test discipline) with mapkit reading
-   its records, or mapkit keeping a small one. Needs the check below.
+2. Who owns calibration: the harness (more complete: risk levels, binding, dev/test discipline) with graphboard reading
+   its records, or graphboard keeping a small one. Needs the check below.
 3. Where the shared record formats live: a small neutral folder both projects copy from, or one project's `docs/`.
-4. First slot to prove: lines (feed mapkit's decision log through the harness's calibration and compare with
+4. First slot to prove: lines (feed graphboard's decision log through the harness's calibration and compare with
    `calibrate.py`), or decider `choice` questions (cheapest, immediate).
 
 ## The first check
 
-Read `contracts.md` and `s1pair/calibration/`, then run mapkit's `.mapkit/extract.jsonl` plus Re-DocRED gold labels
+Read `contracts.md` and `s1pair/calibration/`, then run graphboard's `.graphboard/extract.jsonl` plus Re-DocRED gold labels
 through the harness's fit, and see whether it finds the same lines as `calibrate.widest`. If it does, delete the
 duplicate. If it does not, find out why before choosing.
 
@@ -76,7 +76,7 @@ touches no policy. The runner returns calls and the harness executes them; no ma
 model. The draft says what the harness adds: confidence is not calibrated, no typed reason is given, `risk` is only a
 note, nothing is sandboxed, nothing is sealed.
 
-**mapkit already writes the markdown half.** `skills/map/SKILL.md` is an Agent Skill, and a pack's `guide.md` (a table of
+**graphboard already writes the markdown half.** `skills/map/SKILL.md` is an Agent Skill, and a pack's `guide.md` (a table of
 type, what it means, its relations) is the instruction set an extractor needs. Distillation here means turning that
 markdown plus the ontology into a System 1:
 
@@ -86,12 +86,12 @@ markdown plus the ontology into a System 1:
 | observer `question` (`choice` over types, `yesno` for the gate) | **generated from the pack**: `extract.type_question` already builds them from the ontology's own definitions |
 | adapter per backend | `rules` (regex, spaCy ruler), `nearest cases` (past decided spans), a **classifier trained on cases (online learning)**, `gliner`, `decider` (the wire). `extract.py`'s two tiers are one arrangement of these |
 | policy `add-item` with `contract.effects: [{tool: add_item, risk: write}]` | the actuator row above; merge and drop are `destructive` |
-| `cases/` | `.mapkit/extract.jsonl` plus the label each unsure item gets from a person or System 2: the data every cheaper backend and the calibration learn from |
+| `cases/` | `.graphboard/extract.jsonl` plus the label each unsure item gets from a person or System 2: the data every cheaper backend and the calibration learn from |
 | promotion (section 9, never self-promoted) | lines and backends promoted only on cases they were not fitted on: what the Re-DocRED halves were a small version of |
 
-So the interface is partly a **packaging format**: a mapkit pack compiles to a skill folder, the harness runs and gates
+So the interface is partly a **packaging format**: a graphboard pack compiles to a skill folder, the harness runs and gates
 it, and what comes back (cases, labels, calibration records) lands in the folder and, as provenance, in the map.
-mapkit's `extract.py` would then be one runner for such a skill, not a bespoke pipeline.
+graphboard's `extract.py` would then be one runner for such a skill, not a bespoke pipeline.
 
 **Online learning** fits as backends that update from `cases/`: nearest cases get better with every confirmed span for
 free (no training), and a small classifier head can be refit when enough labels arrive. Both are the cheap tiers the
@@ -107,7 +107,7 @@ catalog-and-slot idea with an evidence grade. Not read beyond its README. Before
 `basis`. The owner said earlier (2026-12-06) that dozens of better options were already catalogued there.
 
 ### Decision added
-5. Does mapkit consume MetaSoar's catalog (files, read-only), or keep its own and map between them?
+5. Does graphboard consume MetaSoar's catalog (files, read-only), or keep its own and map between them?
 
 ## The evaluator row is two slots: measure and judge (Morphogen)
 
@@ -117,12 +117,12 @@ Not read: Morphogen's code, `PLAN.md`, or its entity resolver.
 
 | Slot | Does | Who fills it |
 |---|---|---|
-| **measure** | runs the work on cases the generator has not seen and returns scores and labels | the harness's evaluator; mapkit's `bench/` adapters for Re-DocRED and PET |
+| **measure** | runs the work on cases the generator has not seen and returns scores and labels | the harness's evaluator; graphboard's `bench/` adapters for Re-DocRED and PET |
 | **judge** | decides whether a change is really better and safe to keep, and writes an evidence log nobody can quietly edit | **Morphogen**: rules from the base commit, measurements outside the candidate, paired rounds and a sign test, a "still works" gate, a guard on the system around it |
 | generate | proposes changes (a backend, a line, a wording, a pack edit) | the harness's distillation loop, GEPA, a coding agent; never the judge |
 | objective | what "better" means | a person |
 
-A change in mapkit is a Morphogen **cell**: `change` = the files it may touch (pack wording, `extract-lines.yaml`,
+A change in graphboard is a Morphogen **cell**: `change` = the files it may touch (pack wording, `extract-lines.yaml`,
 an adapter); `run` = extraction over held-out documents; `better` = decision-model calls per document lower, with
 accuracy no worse than `max_regression`; `tests` = `./test.sh` and the skill's vectors; `in` = the skill. Morphogen
 supplies a fresh random seed each round, and the measure supplies the score from a command it holds.
@@ -131,7 +131,7 @@ Limits, to settle before relying on it:
 - Morphogen does not generate or choose targets. It completes the judge, not the loop.
 - Held-out data wears out (plan §5): fine for generated environments, but Re-DocRED has a fixed dev set and PET has
   45 documents and no train split. Needs a verdict budget per held-out set, or fresh data.
-- It takes rules from a **base commit**, so the work being judged must be committed; mapkit's current work is not.
+- It takes rules from a **base commit**, so the work being judged must be committed; graphboard's current work is not.
 - Never tried end to end. Its entity resolver overlaps `same.py`, and the prior resolution work noted in the project
   memory: not read, so check before touching either.
 
@@ -146,7 +146,7 @@ rest of the standard (sections 6-8, 10), `contracts.md` section 5 in full.
 level, `bound_to` the model, config, observer and SKILL.md hashes, k-fold ECE, a choice between two raw scores by
 held-out ECE, no threshold below a minimum of labels, and a `CalibratedGate` that applies it. It reads labelled runs
 (traces plus `evaluator/labels.jsonl`). `calibrate.py` should become an adapter that writes those, not a second fit.
-Still to do: map one `.mapkit/extract.jsonl` decision to a one-step trace and a label.
+Still to do: map one `.graphboard/extract.jsonl` decision to a one-step trace and a label.
 
 **A correction to our own numbers.** The standard's section 9 says: fix the plan before the evidence comes in, judge
 once, and never check until a bound happens to pass. `calibrate.widest` scans cut-offs and reports the first that passes,
@@ -157,7 +157,7 @@ is the valid evidence; the `0.957 / 2.7%` figure is not. `principles.md` now say
 is about 96% (about 4% wrong), so nothing extracted can write to the map unreviewed, which is what the approval queue
 already does for `inferred` evidence. The bar is for a person to set per skill; it is not ours to loosen.
 
-**Cases.** The standard records each decision with no outcome ("whoever knows them must add them"). `.mapkit/*.jsonl` plus
+**Cases.** The standard records each decision with no outcome ("whoever knows them must add them"). `.graphboard/*.jsonl` plus
 the labels from the approval queue (`calibrate.labelled`) are that, so no new store is needed.
 
 ### Morphogen as the whole external role
@@ -233,10 +233,10 @@ Its three disagreements, which I accept: "whole role" overstates what exists; se
 changes stay human-reviewed (code enforces it for candidates, not for merges); and the missing verdict budget matters more
 than the selector.
 
-**What follows for mapkit**
+**What follows for graphboard**
 - Keep `autonomy: review` for any cell whose `change` could reach rules, lines or the pack.
 - Judge **policies over recorded answers**, not live models. The harness has a `RecordedDecider`; `extract.py` can replay
-  `.mapkit/extract.jsonl`. A cell then needs no GPU and no network: it asks "do these lines, this margin rule, this
+  `.graphboard/extract.jsonl`. A cell then needs no GPU and no network: it asks "do these lines, this margin rule, this
   routing do better on held-out recorded cases", which is the promotion decision that matters. Changing the model or the
   wording needs fresh model calls and stays a practice probe outside the judge until a GPU path exists.
 - A verdict budget is the first piece to build, in Morphogen, before any whole-role work.
@@ -250,7 +250,7 @@ than the selector.
   the trunk. An agent with shell and write access can commit straight to main without asking the judge, so who can write
   to the trunk is the real boundary, and it sits outside Morphogen. Pinning the base closes one path only (an agent naming
   its own rules commit as the base), which matters for CI, intake and a Morphogen that merges on a pass.
-- **Q5, no remote.** Works mechanically but nothing in code protects the trunk. For mapkit: run the judge under a separate
+- **Q5, no remote.** Works mechanically but nothing in code protects the trunk. For graphboard: run the judge under a separate
   user account, send candidates in as git bundles (intake), only the owner moves the base, fast-forward only; or a
   `pre-receive` hook on a local trunk repository that runs the judge. Standard git, not provided by Morphogen.
 - **Q3, the verdict budget is not a small fix.** The scorer contract returns totals only (one JSON object of numbers and a
@@ -267,15 +267,15 @@ than the selector.
 - **New: the planned test cannot measure the first claim.** The entity-resolution cells in its plan change only bounded
   numbers, so a parameter search has nothing to cheat with; arm A against arm B there shows only overfitting to the
   optimizer's own evaluator. Measuring the cheat rate needs a cell where the improver edits code or text, with a coding
-  agent as arm A. **A mapkit extraction skill scored on recorded decisions would be such a cell**, and may serve better than
+  agent as arm A. **A graphboard extraction skill scored on recorded decisions would be such a cell**, and may serve better than
   Abt-Buy.
 - Not verified: whether the gateway container can reach a model server on the host under rootless Podman
   (`host.containers.internal`). Test before relying on the gateway route.
 
-**What this asks of mapkit**
+**What this asks of graphboard**
 1. Scorers print a result **per case** (per entity or document, with its gold label withheld from the judged code), not
    only totals. The Re-DocRED scripts already keep per-entity rows; make that the contract.
-2. A replay mode in `extract.py`: run the lines, margin rule and routing over recorded decisions (`.mapkit/extract.jsonl`)
+2. A replay mode in `extract.py`: run the lines, margin rule and routing over recorded decisions (`.graphboard/extract.jsonl`)
    with no model, so a cell needs no GPU or network. Changing the model or wording stays a practice probe.
 3. Keep the trunk as the only place a change lands, and keep committing only when asked. Anything that lets an agent land a
    change without the owner is the real exposure, whichever judge is used.
@@ -319,7 +319,7 @@ than the selector.
 
 Its order for Morphogen: per-case test, then budget, then the overlap warning.
 
-**What this means for mapkit's data.**
+**What this means for graphboard's data.**
 - `redocred-40.json` already holds, for every gold entity, GLiNER's span, label and score *and* the decision model's answers
   for all three types. That is the "model answer for every case" replay needs, so routing and lines can be judged in both
   directions on it. It also carries `gold`, which must move to a private file; case ids and groups (document) are there.
@@ -328,12 +328,12 @@ Its order for Morphogen: per-case test, then budget, then the overlap warning.
 - **Owner's decisions:** setting up the separate judge user and the sudoers rule is OS-level and yours; so is who holds the
   `intake advance` password. I will not do either.
 
-### Answers from the Dual-Process Harness session (2026-12-06; full text in `../Dual-Process Harness/s1-specs/mapkit-answers.md`, its file references, not checked here)
+### Answers from the Dual-Process Harness session (2026-12-06; full text in `../Dual-Process Harness/s1-specs/graphboard-answers.md`, its file references, not checked here)
 
 1. **Calibration input.** `s1pair calibrate` needs run directories today. `record.build(rows, bound_to)` reads only `risk`,
    `wrong` and `scores{confidence, p_choice}` per row; below 200 labels per risk level it gives the identity curve and no
    threshold. Proposed, awaiting its owner's go-ahead: `s1pair calibrate --decisions FILE.jsonl --bound-to BOUND.json`,
-   lines `{risk, label, label_source, scores, split?, situation?}`. Then mapkit's adapter writes that file and
+   lines `{risk, label, label_source, scores, split?, situation?}`. Then graphboard's adapter writes that file and
    `calibrate.py`'s fit can go. **Its own `choose_threshold` has the same in-sample flaw** (scans cut-offs on the rows the
    curve was fitted on, so `error_upper95` is optimistic); fix planned. Its arm results use separate test seeds, so they
    are unaffected. Our finding that escalated cases are harder is its plan 2a (per-situation fit), hence `situation`.
@@ -389,7 +389,7 @@ Points (a) to (g) in the design answers above still stand.
    (constraints are still tested across rounds until its 8d, and a deterministic replay needs about 7 rounds to fail a real
    regression at p <= 0.01). The gold the scorer reads is the **resolved** gold per candidate id (overlap rule applied in
    advance), limited to the headline set so the policy cannot change which cases count. Local settings: `inputs`
-   (`records.jsonl` only), `search` (dev answers), `private` (test answers), all **outside the mapkit tree** (the judge refuses
+   (`records.jsonl` only), `search` (dev answers), `private` (test answers), all **outside the graphboard tree** (the judge refuses
    `inputs` inside the repository even when ignored; `bench/data/pet` does not qualify, and also holds the dataset with labels).
 2. **Host minimum with no GPU or network:** git, Python 3.12, uv, Morphogen from GitHub, rootless Podman with the sandbox
    image pulled first, disk for two worktrees per verdict; runs get no network, 1 GB, 1 CPU. Against an agent running as the
@@ -412,13 +412,13 @@ evidence records (hash-chained, counts only, JSON Lines export planned, plan 8o)
 judge's rules and reaches the trunk only through review; never write `morphogen.local.yaml`; no held-out data in the
 catalog; a cell's `change` never covers its tests, workload or scorer.
 
-mapkit's answers (sent to Morphogen): the Backstage files are an **export** from mapkit's own store, a small function that
+graphboard's answers (sent to Morphogen): the Backstage files are an **export** from graphboard's own store, a small function that
 does not exist yet; people mark which items are cells and own their rules; evidence is read from a JSON Lines file after
-verifying its chain, and recorded on the cell's item with a new proof kind for judge records (not mapkit's weaker
+verifying its chain, and recorded on the cell's item with a new proof kind for judge records (not graphboard's weaker
 `inferred`); option shape (`fills`, `parameters`, `licence`) is plausible but untested until the judge reads it. Nothing
-moves between projects before mapkit writes the same entity files. Verdict budget defaults: 5 per held-out set, alpha 0.05.
+moves between projects before graphboard writes the same entity files. Verdict budget defaults: 5 per held-out set, alpha 0.05.
 
-### Morphogen changes that touch mapkit (2026-12-06; PR #125 merged, #126 awaiting the owner's merge)
+### Morphogen changes that touch graphboard (2026-12-06; PR #125 merged, #126 awaiting the owner's merge)
 
 - A deterministic scorer on a fixed held-out set must print `per_case` (`{id: {"group": document, metric: value}}`) beside its
   totals; the judge now refuses to pass a totals-only one, since its rounds are only reruns. `bench/score_pet.py` already does
@@ -426,6 +426,6 @@ moves between projects before mapkit writes the same entity files. Verdict budge
   PET's test directory has 14 documents with proposed spans (17 documents in all), so there is little room, and the 8r status
   warning will say so.
 - The evidence file (#126): one line of canonical JSON per record in `seq` order at `<git common dir>/morphogen/evidence.jsonl`
-  or the operator's `evidence_file`; `morphogen evidence --export FILE` writes the same lines. **When mapkit reads it, keep
+  or the operator's `evidence_file`; `morphogen evidence --export FILE` writes the same lines. **When graphboard reads it, keep
   the raw lines, not only what is derived**: that copy is an anchor, and `morphogen evidence --verify --against COPY.jsonl`
   names the first record a rewritten log no longer holds as we saw it, which the chain alone cannot detect.

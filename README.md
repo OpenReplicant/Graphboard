@@ -1,17 +1,17 @@
-# mapkit (working name)
+# graphboard
 
 Map anything (systems, organisations, environments, data, ideas) as a typed graph whose items cite their sources:
 see it, compute over it, and hand a slice of it to a model. One folder per map. Business mapping is one pack.
 
-    ./mapkit.py serve                   # dashboard over ~/Clients at http://127.0.0.1:8750: "Start a new map"
-    ./mapkit.py serve examples          # the made-up business demo
-    ./mapkit.py new "Name" --pack general|software|business
-    ./mapkit.py check  ~/Clients/<name> # quotes where they say? references resolve? open questions
-    ./mapkit.py note   ~/Clients/<name> # keep what was said or pasted (stdin), so the map can cite it
-    ./mapkit.py fetch  ~/Clients/<name> URL  # save a public page as text in material/public/, to cite it
-    ./mapkit.py edit   ~/Clients/<name> # apply changes (YAML on stdin): all, or none if any adds a problem
-    ./mapkit.py find|context|impact|query|export ~/Clients/<name> ...   # search, a slice, what a change reaches, SPARQL
-    ./mapkit.py render ~/Clients/<name> # the map as one file you can send (it includes the quotes)
+    ./graphboard.py serve                   # dashboard over ~/Clients at http://127.0.0.1:8750: "Start a new map"
+    ./graphboard.py serve examples          # the made-up business demo
+    ./graphboard.py new "Name" --pack general|software|business
+    ./graphboard.py check  ~/Clients/<name> # quotes where they say? references resolve? open questions
+    ./graphboard.py note   ~/Clients/<name> # keep what was said or pasted (stdin), so the map can cite it
+    ./graphboard.py fetch  ~/Clients/<name> URL  # save a public page as text in material/public/, to cite it
+    ./graphboard.py edit   ~/Clients/<name> # apply changes (YAML on stdin): all, or none if any adds a problem
+    ./graphboard.py find|context|impact|query|export ~/Clients/<name> ...   # search, a slice, what a change reaches, SPARQL
+    ./graphboard.py render ~/Clients/<name> # the map as one file you can send (it includes the quotes)
     ./test.sh                           # offline, from the local package cache
 
 **General maps:** "Start a new map" opens a blank graph beside a chat (`skills/graph/SKILL.md`). The ontology starts
@@ -23,7 +23,7 @@ private files are added to `material/`; `web: true|false` in `client.yaml` overr
 **Screen:** each map opens as a content view (`cms.html`): items, graph with type filters, types, sources with cited
 lines, review, questions, pack tools, settings, and the chat beside it. A map's modules add their own sections.
 
-**Core:** every map has parts (`partOf`) and needs (`needs`); `./mapkit.py rollup FOLDER ITEM` sums up a branch.
+**Core:** every map has parts (`partOf`) and needs (`needs`); `./graphboard.py rollup FOLDER ITEM` sums up a branch.
 
 **Design module** (`packs/design`): slots, options, catalogs, parameters, ports and connections. A map has it when its
 pack (`software` does) or `client.yaml` says `modules: [design]`, or as soon as it uses one of those types, their
@@ -31,31 +31,31 @@ relations (`fills`, `listedIn`, `paramOf`, `portOf`, `joins`) or the fields `req
 pack defines itself, such as `fills` in `business`, does not count. Other maps and their agents see none of it.
 
 A slot may say `requires: {property: {equals|one_of|has|min|max: value}}` (`"@item.property"` follows another item);
-options carry the properties, with `proof: {property: evidence line}`. `./mapkit.py candidates FOLDER SLOT [--ask]`
-says fits, fails or unknown. Try `./mapkit.py candidates examples/gears driven-gear`. A `parameter` item (`paramOf` a
+options carry the properties, with `proof: {property: evidence line}`. `./graphboard.py candidates FOLDER SLOT [--ask]`
+says fits, fails or unknown. Try `./graphboard.py candidates examples/gears driven-gear`. A `parameter` item (`paramOf` a
 part) is a knob with `default`, `value`, `min`, `max`, `choices`, `unit`: a slot is filled by alternatives, a
-parameter is tuned. A `connection` `joins` two ports (`portOf` parts), and `./mapkit.py connections FOLDER` judges
+parameter is tuned. A `connection` `joins` two ports (`portOf` parts), and `./graphboard.py connections FOLDER` judges
 them. `derive:` values follow from others and `requires:` may state rules between properties (`expr.py`: arithmetic
-and comparisons only; the judging is `compat.py`). The self map (`./mapkit.py self ~/Clients`) lists mapkit's
+and comparisons only; the judging is `compat.py`). The self map (`./graphboard.py self ~/Clients`) lists graphboard's
 processes and Claude Code's slots and parameters (`selfruntime.yaml`), each citing a line. The ideas behind this are
 in `docs/theory.md`.
 
 **Pack tools:** a pack card may list `encoders`, `processors` and `decoders`, scripts in its folder;
-`./mapkit.py tools FOLDER` lists them and `run FOLDER TOOL` runs one, with changes going through checks and approval.
+`./graphboard.py tools FOLDER` lists them and `run FOLDER TOOL` runs one, with changes going through checks and approval.
 Pack code runs with your permissions.
 
 **Experience:** the `experience` pack takes what an agent saw, did and got back. Put harness traces in
-`material/traces`, then `./mapkit.py run FOLDER traces`, `learn`, `score`. Rules (what each action changes, and when)
+`material/traces`, then `./graphboard.py run FOLDER traces`, `learn`, `score`. Rules (what each action changes, and when)
 are learned by counting, with no model, and scored on held-back episodes. In the default approval setting, learned
 rules wait for you in Review.
 
-**Agent:** `./mapkit.py agent` starts Claude Code with a long-term memory map (`~/Clients/memory`), a map of
-mapkit's own code (`~/Clients/self`, rebuilt each start) and a git worktree (`~/Clients/agent-workspace`, branch
+**Agent:** `./graphboard.py agent` starts Claude Code with a long-term memory map (`~/Clients/memory`), a map of
+graphboard's own code (`~/Clients/self`, rebuilt each start) and a git worktree (`~/Clients/agent-workspace`, branch
 `self/workspace`) where it may change itself; a person merges. Your words in that session are saved to memory unless
 they start "off the record" or look like they hold a secret. Hooks and rules apply to that launch only.
 
 **Approval:** each map has `approve: review|add|auto` (default add). Through MCP, changes the setting does not allow
-wait on the map's Review page, or `./mapkit.py review FOLDER --approve ID|all`; `undo` reverts the last save.
+wait on the map's Review page, or `./graphboard.py review FOLDER --approve ID|all`; `undo` reverts the last save.
 
 **MCP:** `mcp_server.py FOLDER` serves one map and the catalog beside it (overview, search, recall, context, impact, rollup,
 query, read, note, fetch, edit, remember, pack_tools, run_tool, catalog_find, catalog_add; with the design module,
@@ -65,16 +65,16 @@ candidates and connections). New map folders have a `.mcp.json`, so Claude Code 
 original. Traversal is NetworkX, SPARQL is rdflib. `impact` follows only relations that declare `affects:`.
 
 **Software maps:** copy source into `FOLDER/material/code`, then
-`packs/software/scripts/python_map.py FOLDER | ./mapkit.py edit FOLDER` (Python imports and quoted file names).
+`packs/software/scripts/python_map.py FOLDER | ./graphboard.py edit FOLDER` (Python imports and quoted file names).
 
 ## A blank mind on a local model
 
 Needs Docker with the `maximhq/bifrost` image already present, and a local OpenAI-compatible server (here LM Studio).
 
-    ./mapkit.py instance ~/mind --model lmstudio/k2-horizon-3.7b
-    ./mapkit.py gateway ~/mind            # Bifrost, this machine only; --down stops it
-    ./mapkit.py instance ~/mind --check   # does the model answer and call tools?
-    ./mapkit.py serve ~/mind
+    ./graphboard.py instance ~/mind --model lmstudio/k2-horizon-3.7b
+    ./graphboard.py gateway ~/mind            # Bifrost, this machine only; --down stops it
+    ./graphboard.py instance ~/mind --check   # does the model answer and call tools?
+    ./graphboard.py serve ~/mind
 
 Claude Code runs with its own config folder and a placeholder key, so your login is not sent. Anthropic does not
 support Claude Code with other models. With a 3.7B model on a GTX 1070, replies took 6 to 50 s; on CPU, minutes.
@@ -90,7 +90,7 @@ A wrong name, a duplicate or a wrong type is put right with `rename`, `merge` an
 history follow, and the old name stays as an alias. In a merge the kept item's values stay; what the other said
 differently goes under `was:` and becomes a question. An agent's reshape waits for you unless the setting is `auto`.
 
-To have a decision model on this computer check each new item against the map, put in the instance's `mapkit.yaml`:
+To have a decision model on this computer check each new item against the map, put in the instance's `graphboard.yaml`:
 
     same: {decider: http://127.0.0.1:8092}
 
@@ -98,7 +98,7 @@ It never merges: it points the model to the existing item, or leaves the new one
 
 For a held item Review offers Approve (it is new, which answers "different"), It is X (its evidence goes to X, which
 answers "same"; anything else proposed is dropped and listed) and Reject (no answer). Approve all is not counted.
-`./mapkit.py calibrate ~/Clients` shows the answers, what they support and the lines they would set, per question
+`./graphboard.py calibrate ~/Clients` shows the answers, what they support and the lines they would set, per question
 wording and model; `--apply`, which you run yourself at a terminal, writes `~/Clients/same-lines.yaml`. A side keeps
 its shipped line until the answers set one (that takes 73 without an error to claim under 5%). `--records` prints each
 question with its answer as one JSON line (the shape is at the top of `calibrate.py`).
@@ -109,7 +109,7 @@ A local mind sends a map of up to 60 items whole, and of a larger one only what 
 
     ./recall.py ~/mind/mind "who had the bike before?"      # JSON; or {message, said, limit} on stdin; or MCP `recall`
 
-Words alone do not find a synonym. Embeddings from a server on this computer can, in the instance's `mapkit.yaml`
+Words alone do not find a synonym. Embeddings from a server on this computer can, in the instance's `graphboard.yaml`
 (`recall: false` turns the module off):
 
     recall: {embeddings: http://127.0.0.1:1234}             # uses text-embedding-embeddinggemma*, or set model:
@@ -118,7 +118,7 @@ Words alone do not find a synonym. Embeddings from a server on this computer can
 
 ## Where it is kept
 
-A map is `map.yaml` and the approval state is under `.mapkit/`, behind one small interface (`storage.py`), so another
+A map is `map.yaml` and the approval state is under `.graphboard/`, behind one small interface (`storage.py`), so another
 store can be added without changing checks, approval or history.
 
 ## Other models for testing
@@ -147,7 +147,7 @@ client's permission first.
 `pack.yaml`, naming at least its types (a bare list will do); it may add relations, `pack.py` (questions, headline
 numbers), `views.js`, and guidance. There are three for business, software and anything else (`general`), beside
 `memory` and `experience`. A pack whose card says `module:` (`design`) adds to other packs' maps, through the hooks
-listed at `mapkit.hooks`.
+listed at `graphboard.hooks`.
 
 **Terms** (`packs/business/ontology/`): W3C ORG, FOAF, BPMN 2.0, OCEL, DMN, Valueflows, schema.org, BMM; recovered from
 Substrate commit `9484495`, with four additions in `extensions.yaml`. The SSSOM mappings are carried, not used.

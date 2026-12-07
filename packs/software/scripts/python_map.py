@@ -2,7 +2,7 @@
 """Changes for a software map, from the source files saved under FOLDER/material/code: modules, the data files they
 name, imports and reads, each with the line it was read from. Prints the changes as JSON (which is YAML).
 
-    python_map.py FOLDER | mapkit.py edit FOLDER
+    python_map.py FOLDER | graphboard.py edit FOLDER
 
 It sees only what the text says: `import x` and `from x import`, and a file's name in quotes. Names built at run time
 are missed. Where a quoted name fits several files and the line does not say which, it asks."""

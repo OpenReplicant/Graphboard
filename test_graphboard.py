@@ -4,7 +4,7 @@ from pathlib import Path
 import yaml
 
 import dashboard
-import mapkit
+import graphboard
 
 HERE = Path(__file__).parent
 EXAMPLE = HERE / "examples/fernhill"
@@ -12,22 +12,22 @@ EXAMPLE = HERE / "examples/fernhill"
 
 class MapTest(unittest.TestCase):
     def test_example_is_clean(self):
-        data = mapkit.build(EXAMPLE)
+        data = graphboard.build(EXAMPLE)
         self.assertEqual(data["problems"], [])
         self.assertTrue(any(e["status"] == "found" for i in data["items"] for e in i["evidence"]))
 
     def test_types_use_the_vocabulary(self):
-        pack = mapkit.load_pack("business")
+        pack = graphboard.load_pack("business")
         terms = {t["iri"] for t in yaml.safe_load((pack["folder"] / "ontology/vocabulary.yaml").read_text())["terms"]}
         own = yaml.safe_load((pack["folder"] / "pack.yaml").read_text())["types"]
         self.assertEqual({t["term"] for t in own.values()} - terms, set())
 
     def test_edits_are_all_or_nothing(self):
         with tempfile.TemporaryDirectory() as d:
-            folder = mapkit.new_client(d, "Acme")
+            folder = graphboard.new_client(d, "Acme")
             (folder / "material/a.md").write_text("Dee does the invoices.\nSam fits.\n")
             q = lambda n, text: f'stated | material/a.md:L{n} | "{text}"'
-            done, new, _ = mapkit.edit_map(folder, [
+            done, new, _ = graphboard.edit_map(folder, [
                 {"set": "invoice", "type": "activity", "title": "Invoice", "evidence": [q(1, "Dee does the invoices")]},
                 {"set": "fit", "type": "activity", "title": "Fit", "flowsTo": "invoice", "evidence": [q(2, "Sam fits")]},
                 {"ask": "Who chases payment?", "about": "invoice"}])
@@ -36,34 +36,34 @@ class MapTest(unittest.TestCase):
             saved = (folder / "map.yaml").read_text()
             # A bad quote, or dropping an item something points to, writes nothing.
             for bad in ([{"set": "fit", "add_evidence": [q(2, "Sam paints")]}], [{"drop": "invoice"}]):
-                self.assertNotEqual(mapkit.edit_map(folder, bad)[1], [])
+                self.assertNotEqual(graphboard.edit_map(folder, bad)[1], [])
                 self.assertEqual((folder / "map.yaml").read_text(), saved)
-            self.assertEqual(mapkit.edit_map(folder, [{"set": "fit", "title": "Fit the kitchen"}], dry_run=True)[1], [])
+            self.assertEqual(graphboard.edit_map(folder, [{"set": "fit", "title": "Fit the kitchen"}], dry_run=True)[1], [])
             self.assertEqual((folder / "map.yaml").read_text(), saved)
             with self.assertRaises(ValueError):
-                mapkit.edit_map(folder, [{"set": "new-thing", "title": "no type"}])
+                graphboard.edit_map(folder, [{"set": "new-thing", "title": "no type"}])
             # From a file, as the dashboard's chat must (it cannot approve heredocs).
-            (folder / ".mapkit").mkdir()
-            (folder / ".mapkit/changes.yaml").write_text("- {set: fit, description: Sam fits.}\n")
+            (folder / ".graphboard").mkdir()
+            (folder / ".graphboard/changes.yaml").write_text("- {set: fit, description: Sam fits.}\n")
             with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(mapkit.main(["edit", str(folder), "--dry-run", ".mapkit/changes.yaml"]), 0)
+                self.assertEqual(graphboard.main(["edit", str(folder), "--dry-run", ".graphboard/changes.yaml"]), 0)
                 self.assertNotIn("Sam fits.", (folder / "map.yaml").read_text())
-                self.assertEqual(mapkit.main(["edit", str(folder), ".mapkit/changes.yaml"]), 0)
+                self.assertEqual(graphboard.main(["edit", str(folder), ".graphboard/changes.yaml"]), 0)
             self.assertIn("Sam fits.", (folder / "map.yaml").read_text())
-            mapkit.edit_map(folder, [{"answered": "Who chases"}, {"set": "fit", "flowsTo": None}, {"drop": "invoice"}])
-            data = mapkit.build(folder)
+            graphboard.edit_map(folder, [{"answered": "Who chases"}, {"set": "fit", "flowsTo": None}, {"drop": "invoice"}])
+            data = graphboard.build(folder)
             self.assertEqual((data["questions"], [i["id"] for i in data["items"]], data["problems"]), ([], ["fit"], []))
 
     def test_what_if_pages_are_listed(self):
-        ifs = mapkit.what_ifs(EXAMPLE)
+        ifs = graphboard.what_ifs(EXAMPLE)
         self.assertEqual(ifs[0]["path"], "analysis/what-if-labour.md")
         self.assertTrue(ifs[0]["question"].startswith("What if") and ifs[0]["answer"].startswith("£"))
 
     def test_fetch_saves_a_page_and_refuses_this_network(self):
         with self.assertRaises(ValueError):
-            mapkit.fetch(tempfile.gettempdir(), "http://127.0.0.1:9/")
+            graphboard.fetch(tempfile.gettempdir(), "http://127.0.0.1:9/")
         with self.assertRaises(ValueError):
-            mapkit.fetch(tempfile.gettempdir(), "file:///etc/passwd")
+            graphboard.fetch(tempfile.gettempdir(), "file:///etc/passwd")
         page = ("<html><head><title>Acme Remodeling</title><script>var x=1</script></head><body><nav>Home</nav>"
                 "<h1>Kitchens since 1998</h1><p>Free estimates within 48 hours.</p>" + "".join(f"<p>We built kitchen number {n}.</p>" for n in range(20)))
         handler = type("H", (http.server.BaseHTTPRequestHandler,), {"log_message": lambda *a: None, "do_GET": lambda self: (
@@ -72,71 +72,71 @@ class MapTest(unittest.TestCase):
         httpd = http.server.HTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         self.addCleanup(httpd.shutdown)
-        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(mapkit, "public", lambda host: None):
-            path = mapkit.fetch(d, f"http://127.0.0.1:{httpd.server_address[1]}/about?x=1")
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(graphboard, "public", lambda host: None):
+            path = graphboard.fetch(d, f"http://127.0.0.1:{httpd.server_address[1]}/about?x=1")
             lines = path.read_text().splitlines()
             self.assertEqual(lines[0], "# Acme Remodeling")
             self.assertEqual(lines[4:7], ["Home", "Kitchens since 1998", "Free estimates within 48 hours."])
             self.assertNotIn("var x", path.read_text())
-            self.assertEqual(mapkit.verify(Path(d).resolve(), f"{path.relative_to(d)}:L7", '"Free estimates within 48 hours."'), "found")
+            self.assertEqual(graphboard.verify(Path(d).resolve(), f"{path.relative_to(d)}:L7", '"Free estimates within 48 hours."'), "found")
 
     def test_web_only_while_prospecting_with_public_material(self):
         with tempfile.TemporaryDirectory() as d:
-            folder = mapkit.new_client(d, "Acme", website="acme.example")
+            folder = graphboard.new_client(d, "Acme", website="acme.example")
             self.assertEqual(yaml.safe_load((folder / "client.yaml").read_text())["website"], "https://acme.example")
             (folder / "material/public").mkdir()
             (folder / "material/public/page.md").write_text("x")
-            self.assertTrue(mapkit.web_allowed(folder))
+            self.assertTrue(graphboard.web_allowed(folder))
             (folder / "material/jobs.csv").write_text("theirs")
-            self.assertFalse(mapkit.web_allowed(folder))
+            self.assertFalse(graphboard.web_allowed(folder))
 
     def test_numbers_show_their_units(self):
-        figure = mapkit.load_pack("business")["module"].figure
+        figure = graphboard.load_pack("business")["module"].figure
         self.assertEqual([figure("400000", "GBP"), figure("16", "% on cost"), figure("1.330", "times"), figure("about 30")],
                          ["£400,000", "16% on cost", "1.33 times", "about 30"])
 
     def test_core_names_no_pack_terms(self):
         # The core must work for any pack: business types and relations live only in packs/business.
-        pack = mapkit.load_pack("business")
+        pack = graphboard.load_pack("business")
         core = yaml.safe_load((HERE / "core.yaml").read_text())   # what every map has is the core's to name
         words = (set(pack["types"]) | set(pack["relations"])) - set(core["types"]) - set(core["relations"])
-        for name in ("mapkit.py", "dashboard.py", "page.html"):
+        for name in ("graphboard.py", "dashboard.py", "page.html"):
             text = (HERE / name).read_text()
             self.assertEqual([w for w in sorted(words) if re.search(rf"['\"]{w}['\"]", text)], [], name)
 
     def test_unknown_pack_is_a_problem(self):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "client.yaml").write_text("pack: ../../etc\n")
-            self.assertTrue(any("pack" in p for p in mapkit.build(d)["problems"]))
+            self.assertTrue(any("pack" in p for p in graphboard.build(d)["problems"]))
 
     def test_changed_source_is_caught(self):
         with tempfile.TemporaryDirectory() as d:
             copy = Path(d) / "p"
             shutil.copytree(EXAMPLE, copy)
             (copy / "material/interview.md").write_text("nothing here\n")
-            self.assertTrue(any("quote not found" in p for p in mapkit.build(copy)["problems"]))
+            self.assertTrue(any("quote not found" in p for p in graphboard.build(copy)["problems"]))
 
     def test_cannot_cite_outside_the_folder(self):
-        self.assertEqual(mapkit.verify(EXAMPLE.resolve(), "../../mapkit.py:L1", '"#!"'), "missing")
+        self.assertEqual(graphboard.verify(EXAMPLE.resolve(), "../../graphboard.py:L1", '"#!"'), "missing")
 
     def test_client_text_cannot_close_the_script(self):
-        page = mapkit.render({"title": "<x>", "problems": [], "items": [{"title": "</script><script>alert(1)</script>"}]})
+        page = graphboard.render({"title": "<x>", "problems": [], "items": [{"title": "</script><script>alert(1)</script>"}]})
         self.assertNotIn("<script>alert(1)", page)
 
     def test_a_saved_note_can_be_cited_and_questions_are_listed(self):
         with tempfile.TemporaryDirectory() as d:
-            folder = mapkit.new_client(d, "Acme")
+            folder = graphboard.new_client(d, "Acme")
             self.assertIn("SKILL.md", (folder / "CLAUDE.md").read_text())
-            note = mapkit.save_note(folder, "Dee does the invoicing now,\nnot Sian.", "the operator")
-            self.assertEqual(mapkit.verify(folder.resolve(), f"notes/{note.name}:L3", '"Dee does the invoicing"'), "found")
-            self.assertNotEqual(mapkit.save_note(folder, "again"), note)
+            note = graphboard.save_note(folder, "Dee does the invoicing now,\nnot Sian.", "the operator")
+            self.assertEqual(graphboard.verify(folder.resolve(), f"notes/{note.name}:L3", '"Dee does the invoicing"'), "found")
+            self.assertNotEqual(graphboard.save_note(folder, "again"), note)
             with contextlib.redirect_stdout(io.StringIO()):
-                mapkit.main(["note", str(folder), "--from", "a call", "Sam fits on Fridays."])
+                graphboard.main(["note", str(folder), "--from", "a call", "Sam fits on Fridays."])
             self.assertIn("Sam fits on Fridays.", "".join(p.read_text() for p in (folder / "notes").glob("2*.md")))
             (folder / "map.yaml").write_text(yaml.safe_dump({"items": {"role": {"office": {
                 "title": "Office", "evidence": [f'stated | notes/{note.name}:L3-4 | "Dee does the invoicing now, not Sian."']}}},
                 "questions": [{"about": "office", "ask": "Who approves a quote?"}, {"about": "nobody", "ask": "x"}, {"about": "office"}]}))
-            data = mapkit.build(folder)
+            data = graphboard.build(folder)
             self.assertEqual(data["questions"][0], ["office", "Who approves a quote?"])
             self.assertEqual(len([p for p in data["problems"] if "question" in p]), 2, data["problems"])
             self.assertFalse(any("quote not found" in p for p in data["problems"]))
@@ -146,36 +146,36 @@ class GeneralMapTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.folder = mapkit.new_client(self.tmp.name, "A system", pack="general")
-        note = mapkit.save_note(self.folder, "The shop needs the till. The till needs power.\nPower costs 40 a week.")
+        self.folder = graphboard.new_client(self.tmp.name, "A system", pack="general")
+        note = graphboard.save_note(self.folder, "The shop needs the till. The till needs power.\nPower costs 40 a week.")
         self.q = lambda n, words: f'stated | notes/{note.name}:L{n} | "{words}"'
 
     def grow(self):
         item = lambda name, **more: {"set": name, "type": "part", "evidence": [self.q(3, "The shop needs the till")], **more}
-        return mapkit.edit_map(self.folder, [
+        return graphboard.edit_map(self.folder, [
             {"define_type": "part", "term": "schema:Thing"},
             {"define_relation": "feeds", "labels": ["Feeds", "Fed by"], "affects": "target"},
             item("power", feeds="till", cost="40"), item("till"), item("shop", needs="till")])
 
     def test_a_map_grows_its_own_ontology(self):
-        self.assertEqual(mapkit.build(self.folder)["problems"], [])
+        self.assertEqual(graphboard.build(self.folder)["problems"], [])
         self.assertEqual(self.grow()[1], [])
-        data = mapkit.build(self.folder)
+        data = graphboard.build(self.folder)
         self.assertEqual((data["problems"], len(data["items"])), ([], 3))
         for bad in ([{"drop_type": "part"}], [{"drop_relation": "feeds"}], [{"define_type": "slot"}], [{"set": "x", "type": "unheard"}]):
             try:
-                self.assertNotEqual(mapkit.edit_map(self.folder, bad)[1], [], bad)
+                self.assertNotEqual(graphboard.edit_map(self.folder, bad)[1], [], bad)
             except ValueError:
                 pass
-        self.assertEqual(len(mapkit.build(self.folder)["items"]), 3)
+        self.assertEqual(len(graphboard.build(self.folder)["items"]), 3)
 
     def test_a_pack_may_be_only_a_list_of_types(self):
-        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(mapkit, "PACKS", Path(d).resolve()):
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(graphboard, "PACKS", Path(d).resolve()):
             (Path(d) / "tiny").mkdir()
             (Path(d) / "tiny/pack.yaml").write_text("types: [cat, dog]\n")
-            mapkit.load_pack.cache_clear()
-            self.addCleanup(mapkit.load_pack.cache_clear)
-            pack = mapkit.load_pack("tiny")
+            graphboard.load_pack.cache_clear()
+            self.addCleanup(graphboard.load_pack.cache_clear)
+            pack = graphboard.load_pack("tiny")
             core = yaml.safe_load((HERE / "core.yaml").read_text())["types"]
             self.assertEqual((sorted(set(pack["types"]) - set(core)), pack["gaps"]([])), (["cat", "dog"], []))
             self.assertIn("partOf", pack["relations"])
@@ -200,11 +200,11 @@ class GeneralMapTest(unittest.TestCase):
                 graph.query(self.folder, outward)
 
     def test_web_goes_off_with_private_files_unless_switched_on(self):
-        self.assertTrue(mapkit.web_allowed(self.folder))
+        self.assertTrue(graphboard.web_allowed(self.folder))
         (self.folder / "material/theirs.txt").write_text("x")
-        self.assertFalse(mapkit.web_allowed(self.folder))
+        self.assertFalse(graphboard.web_allowed(self.folder))
         (self.folder / "client.yaml").write_text("pack: general\nweb: true\n")
-        self.assertTrue(mapkit.web_allowed(self.folder))
+        self.assertTrue(graphboard.web_allowed(self.folder))
 
     def test_a_general_chat_has_no_shell_or_file_tools(self):
         import chat
@@ -233,25 +233,25 @@ class GeneralMapTest(unittest.TestCase):
         self.assertIn("quote not found", bad[1])
         self.assertIn("saved: added slot a", good[1])
         self.assertIn("waiting for the user", good[1])
-        self.assertEqual([i["id"] for i in mapkit.build(self.folder)["items"]], ["a"])
+        self.assertEqual([i["id"] for i in graphboard.build(self.folder)["items"]], ["a"])
         self.assertTrue(outside[0] and "no file" in outside[1], outside)
         self.assertIn("ontology-sources", found[1])
         self.assertTrue(private[0] and "private" in private[1], private)
 
     def test_a_relation_can_carry_its_own_proof(self):
         with tempfile.TemporaryDirectory() as d:
-            folder = mapkit.new_client(d, "Acme")
+            folder = graphboard.new_client(d, "Acme")
             (folder / "material/a.md").write_text("Dee does the invoices.\nSam fits after invoicing.\n")
             q = lambda n, text: f'stated | material/a.md:L{n} | "{text}"'
-            done, new, _ = mapkit.edit_map(folder, [
+            done, new, _ = graphboard.edit_map(folder, [
                 {"set": "invoice", "type": "activity", "title": "Invoice", "evidence": [q(1, "Dee does the invoices")]},
                 {"set": "fit", "type": "activity", "title": "Fit", "flowsTo": "invoice", "evidence": [q(2, "Sam fits")],
                  "proof": {"flowsTo": q(2, "Sam fits after invoicing")}}])
             self.assertEqual(new, [])
-            items = {i["id"]: i for i in mapkit.build(folder)["items"]}
+            items = {i["id"]: i for i in graphboard.build(folder)["items"]}
             self.assertEqual(items["fit"]["edge_proof"]["flowsTo:invoice"]["status"], "found")
             self.assertEqual(items["invoice"]["edge_proof"], {})
-            bad = mapkit.edit_map(folder, [{"set": "fit", "proof": {"flowsTo": q(2, "Sam paints")}}])[1]
+            bad = graphboard.edit_map(folder, [{"set": "fit", "proof": {"flowsTo": q(2, "Sam paints")}}])[1]
             self.assertNotEqual(bad, [])
 
     def test_extraction_stages_without_a_model(self):
@@ -265,7 +265,7 @@ class GeneralMapTest(unittest.TestCase):
         self.assertIn("person", said["person"].lower())
         self.assertEqual(said["thing"], "a thing")
         with tempfile.TemporaryDirectory() as d:
-            folder = mapkit.new_client(d, "Acme")
+            folder = graphboard.new_client(d, "Acme")
             (folder / "material/a.md").write_text("Dee Grant does the invoices.\n")
             asked = []
             def ask(state, questions):
@@ -274,12 +274,12 @@ class GeneralMapTest(unittest.TestCase):
             out = extract.run(folder, folder / "material/a.md", ask)
             self.assertEqual([c["title"] for c in out["changes"]], ["Dee Grant"])
             self.assertEqual(out["changes"][0]["type"], "person")
-            self.assertEqual(mapkit.edit_map(folder, [{k: v for k, v in c.items() if not k.startswith("_")} for c in out["changes"]])[1], [])
+            self.assertEqual(graphboard.edit_map(folder, [{k: v for k, v in c.items() if not k.startswith("_")} for c in out["changes"]])[1], [])
 
     def test_extraction_first_tier_and_escalation(self):
         import extract
         with tempfile.TemporaryDirectory() as d:
-            folder = mapkit.new_client(d, "Acme")
+            folder = graphboard.new_client(d, "Acme")
             (folder / "material/a.md").write_text("Dee Grant does the invoices for Stonecraft.\n")
             proposed = lambda texts, labels: [[("Dee Grant", "person", 0.99), ("Stonecraft", "organisation", 0.60)] for _ in texts]
             asked = []
@@ -296,7 +296,7 @@ class GeneralMapTest(unittest.TestCase):
             self.assertEqual([c["title"] for c in held["held"]], ["Stonecraft"])
 
     def test_the_seed_catalog_is_clean(self):
-        self.assertEqual(mapkit.build(HERE / "catalogs/seed")["problems"], [])
+        self.assertEqual(graphboard.build(HERE / "catalogs/seed")["problems"], [])
 
 
 class SlotTest(unittest.TestCase):
@@ -307,12 +307,12 @@ class SlotTest(unittest.TestCase):
     def test_the_gear_example_is_judged_from_its_requirements(self):
         import compat
         folder = HERE / "examples/gears"
-        self.assertEqual(mapkit.build(folder)["problems"], [])
+        self.assertEqual(graphboard.build(folder)["problems"], [])
         self.assertEqual(self.verdicts(folder, "driven-gear"), {"gear-a": "fits", "gear-b": "fails", "gear-c": "fails", "gear-d": "unknown"})
         found = {c["id"]: c for c in compat.candidates(folder, "driven-gear")}
         self.assertIn("module", found["gear-b"]["failures"][0])
         self.assertTrue(any("does not hold" in f for f in found["gear-c"]["failures"]))
-        data = mapkit.build(folder)
+        data = graphboard.build(folder)
         items = {i["id"]: i for i in data["items"]}
         self.assertEqual((items["mesh"]["values"]["centre_distance"], compat.connections(items)[0]["verdict"]), (54, "fits"))
         self.assertEqual(found["gear-d"]["unknowns"], ["pressure_angle"])
@@ -320,30 +320,30 @@ class SlotTest(unittest.TestCase):
     def test_requirements_follow_the_connected_part_and_need_sources(self):
         import compat
         with tempfile.TemporaryDirectory() as d:
-            folder = mapkit.new_client(d, "x", pack="general")
+            folder = graphboard.new_client(d, "x", pack="general")
             item = lambda name, **more: {"set": name, "type": "option", "evidence": ["recalled | model | test"], **more}
-            self.assertEqual(mapkit.edit_map(folder, [
+            self.assertEqual(graphboard.edit_map(folder, [
                 item("shaft"), {**item("hole", requires={"bore": {"equals": "@shaft.size"}, "tags": {"has": ["a", "b"]}}), "type": "slot"},
                 item("part", fills="hole", bore=8, tags=["a", "b", "c"])])[1], [])
             self.assertEqual(compat.candidates(folder, "hole")[0]["unknowns"], ["shaft's size"])
-            mapkit.edit_map(folder, [{"set": "shaft", "size": 8}])
+            graphboard.edit_map(folder, [{"set": "shaft", "size": 8}])
             found = compat.candidates(folder, "hole")[0]
             self.assertEqual((found["verdict"], found["unsourced"]), ("fits", ["bore", "tags"]))
-            self.assertNotEqual(mapkit.edit_map(folder, [{"set": "hole", "requires": {"bore": {"near": 8}}}])[1], [])
-            self.assertNotEqual(mapkit.edit_map(folder, [{"set": "part", "proof": {"bore": 'stated | notes/none.md:L1 | "8"'}}])[1], [])
+            self.assertNotEqual(graphboard.edit_map(folder, [{"set": "hole", "requires": {"bore": {"near": 8}}}])[1], [])
+            self.assertNotEqual(graphboard.edit_map(folder, [{"set": "part", "proof": {"bore": 'stated | notes/none.md:L1 | "8"'}}])[1], [])
 
 
 class CoreTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.folder = mapkit.new_client(self.tmp.name, "x", pack="general")
+        self.folder = graphboard.new_client(self.tmp.name, "x", pack="general")
 
     def item(self, name, type_="option", **more):
         return {"set": name, "type": type_, "evidence": ["recalled | model | test"], **more}
 
     def items(self):
-        return {i["id"]: i for i in mapkit.build(self.folder)["items"]}
+        return {i["id"]: i for i in graphboard.build(self.folder)["items"]}
 
     def test_expressions_do_arithmetic_and_nothing_else(self):
         import expr
@@ -354,31 +354,31 @@ class CoreTest(unittest.TestCase):
 
     def test_values_derive_roll_up_and_say_what_is_missing(self):
         part = lambda name, **more: self.item(name, partOf="box", **more)
-        self.assertEqual(mapkit.edit_map(self.folder, [
+        self.assertEqual(graphboard.edit_map(self.folder, [
             self.item("box", derive={"mass": "sum(@<partOf.mass)", "double": "mass * 2"}), part("a", mass=2), part("b")])[1], [])
         self.assertNotIn("mass", self.items()["box"]["values"])
-        self.assertTrue(any("b's mass" in text for _, text in mapkit.build(self.folder)["gaps"]))
-        mapkit.edit_map(self.folder, [{"set": "b", "mass": 3.5}])
+        self.assertTrue(any("b's mass" in text for _, text in graphboard.build(self.folder)["gaps"]))
+        graphboard.edit_map(self.folder, [{"set": "b", "mass": 3.5}])
         self.assertEqual((self.items()["box"]["values"]["mass"], self.items()["box"]["fields"]["double"]), (5.5, "11"))
         for bad in ([{"set": "box", "mass": 1}], [{"set": "a", "derive": {"x": "y"}, "y": None}, {"set": "b", "derive": {"p": "q", "q": "p"}}],
                     [{"set": "b", "derive": {"z": "import os"}}]):
-            self.assertNotEqual(mapkit.edit_map(self.folder, bad)[1], [], bad)
+            self.assertNotEqual(graphboard.edit_map(self.folder, bad)[1], [], bad)
 
     def test_connections_are_judged_and_carry_change_both_ways(self):
         import compat, graph
         port = lambda name, of, volts: self.item(name, "port", portOf=of, volts=volts, requires={"volts": "@self.volts"})
-        mapkit.edit_map(self.folder, [self.item("psu"), self.item("lamp"), port("out", "psu", 12), port("in", "lamp", 5),
+        graphboard.edit_map(self.folder, [self.item("psu"), self.item("lamp"), port("out", "psu", 12), port("in", "lamp", 5),
                                       self.item("wire", "connection", joins=["out", "in"])])
         judged = compat.connections(self.items())[0]
         self.assertEqual(judged["verdict"], "fails")
-        self.assertTrue(any("Wire".lower() in text.lower() and "fails" in text for _, text in mapkit.build(self.folder)["gaps"]))
+        self.assertTrue(any("Wire".lower() in text.lower() and "fails" in text for _, text in graphboard.build(self.folder)["gaps"]))
         self.assertIn("lamp", [i["id"] for i, _, _ in graph.impact(self.folder, "psu")[0]])
-        mapkit.edit_map(self.folder, [{"set": "in", "volts": 12}])
+        graphboard.edit_map(self.folder, [{"set": "in", "volts": 12}])
         self.assertEqual(compat.connections(self.items())[0]["verdict"], "fits")
 
     def test_rollup_sums_a_branch(self):
         import graph
-        mapkit.edit_map(self.folder, [self.item("shop"), self.item("grid"), self.item("till", partOf="shop", needs="grid"),
+        graphboard.edit_map(self.folder, [self.item("shop"), self.item("grid"), self.item("till", partOf="shop", needs="grid"),
                                       self.item("drawer", partOf="till")])
         text = graph.rollup(self.folder, "shop")
         self.assertIn("holds: 2 option", text)
@@ -388,7 +388,7 @@ class CoreTest(unittest.TestCase):
 
     def test_a_pack_tool_runs_through_the_checks(self):
         import modules
-        folder = mapkit.new_client(self.tmp.name, "code", pack="software")
+        folder = graphboard.new_client(self.tmp.name, "code", pack="software")
         (folder / "material/code").mkdir()
         (folder / "material/code/a.py").write_text("x = 1\n")
         self.assertIn("python (encoder)", modules.listing(folder))
@@ -404,7 +404,7 @@ class ExperienceTest(unittest.TestCase):
         import json
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.folder = mapkit.new_client(self.tmp.name, "w", pack="experience")
+        self.folder = graphboard.new_client(self.tmp.name, "w", pack="experience")
         traces = self.folder / "material/traces"
         traces.mkdir(parents=True)
         for e in range(10):
@@ -423,12 +423,12 @@ class ExperienceTest(unittest.TestCase):
     def test_rules_are_learned_from_episodes_and_scored_on_held_back_ones(self):
         import approval, modules
         modules.run(self.folder, "traces")
-        self.assertIn("act-turn", {i["id"] for i in mapkit.build(self.folder)["items"]})
+        self.assertIn("act-turn", {i["id"] for i in graphboard.build(self.folder)["items"]})
         modules.run(self.folder, "learn")
-        self.assertEqual([i for i in mapkit.build(self.folder)["items"] if i["type"] == "rule"], [])
-        self.assertTrue((self.folder / ".mapkit/queue.json").is_file())
+        self.assertEqual([i for i in graphboard.build(self.folder)["items"] if i["type"] == "rule"], [])
+        self.assertTrue((self.folder / ".graphboard/queue.json").is_file())
         approval.decide(self.folder, "all", True)
-        data = mapkit.build(self.folder)
+        data = graphboard.build(self.folder)
         titles = [i["title"] for i in data["items"] if i["type"] == "rule"]
         self.assertEqual(data["problems"], [])
         for wanted in ("turn: objects.forward takes minus right", "turn: objects.right takes forward", "take: bag gains its item"):
@@ -466,19 +466,19 @@ class ParameterTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.folder = mapkit.new_client(self.tmp.name, "x", pack="general")
+        self.folder = graphboard.new_client(self.tmp.name, "x", pack="general")
         item = lambda name, type_, **more: {"set": name, "type": type_, "evidence": ["recalled | model | test"], **more}
-        self.assertEqual(mapkit.edit_map(self.folder, [
+        self.assertEqual(graphboard.edit_map(self.folder, [
             item("motor", "option"), item("speed", "parameter", paramOf="motor", default=100, min=10, max=200),
             item("load", "option", derive={"power": "@speed.value * 2"})])[1], [])
 
     def items(self):
-        return {i["id"]: i for i in mapkit.build(self.folder)["items"]}
+        return {i["id"]: i for i in graphboard.build(self.folder)["items"]}
 
     def test_a_knob_has_a_default_a_range_and_feeds_what_derives_from_it(self):
         self.assertEqual((self.items()["speed"]["knob"]["verdict"], self.items()["load"]["values"]["power"]), ("fits", 200))
-        mapkit.edit_map(self.folder, [{"set": "speed", "value": 500}])
-        self.assertTrue(any("over the max" in text for _, text in mapkit.build(self.folder)["gaps"]))
+        graphboard.edit_map(self.folder, [{"set": "speed", "value": 500}])
+        self.assertTrue(any("over the max" in text for _, text in graphboard.build(self.folder)["gaps"]))
 
     def test_the_screen_tunes_a_knob_within_its_range_and_cites_the_choice(self):
         import cms
@@ -489,7 +489,7 @@ class ParameterTest(unittest.TestCase):
         self.assertEqual((speed["values"]["value"], speed["proof"]["value"]["status"], self.items()["load"]["values"]["power"]), (150, "found", 300))
         cms.act(self.folder, {"do": "tune", "item": "speed", "value": ""})
         self.assertNotIn("value", self.items()["speed"]["values"])
-        self.assertEqual(mapkit.build(self.folder)["problems"], [])
+        self.assertEqual(graphboard.build(self.folder)["problems"], [])
 
     def test_every_runtime_entry_still_points_at_a_line_in_the_code(self):
         for entry in yaml.safe_load((HERE / "selfruntime.yaml").read_text()):
@@ -509,7 +509,7 @@ class ParameterTest(unittest.TestCase):
         self.assertEqual({o["id"] for o in data["slots"]["claude-model"]}, {"model-haiku", "model-sonnet", "model-opus"})
         cms.act(own, {"do": "tune", "item": "claude-effort", "value": "low"})
         selfmap.refresh(own, help_text=help_text)
-        effort = {i["id"]: i for i in mapkit.build(own)["items"]}["claude-effort"]
+        effort = {i["id"]: i for i in graphboard.build(own)["items"]}["claude-effort"]
         self.assertEqual((effort["values"]["value"], effort["proof"]["value"]["status"]), ("low", "found"))
 
 
@@ -520,9 +520,9 @@ class DesignModuleTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.folder = mapkit.new_client(self.tmp.name, "plain", pack="general")
+        self.folder = graphboard.new_client(self.tmp.name, "plain", pack="general")
         self.line = "recalled | model | test"
-        mapkit.edit_map(self.folder, [{"define_type": "thing"}, {"set": "box", "type": "thing", "colour": "red", "evidence": [self.line]}])
+        graphboard.edit_map(self.folder, [{"define_type": "thing"}, {"set": "box", "type": "thing", "colour": "red", "evidence": [self.line]}])
 
     def assert_plain(self, data):
         self.assertEqual(data["modules"], [])
@@ -547,7 +547,7 @@ class DesignModuleTest(unittest.TestCase):
 
     def test_a_plain_map_has_none_of_the_machinery(self):
         import chat, cms
-        data = mapkit.build(self.folder)
+        data = graphboard.build(self.folder)
         self.assert_plain(data)
         self.assertFalse({"values", "requires", "derive", "proof", "written"} & set(data["items"][0]))
         screen = cms.data(self.folder)
@@ -564,15 +564,15 @@ class DesignModuleTest(unittest.TestCase):
         about = chat.command(self.folder, "claude", "hi", "haiku")[0][-1]
         self.assertNotIn("# The design module", about)
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(mapkit.main(["connections", str(self.folder)]), 0)
+            self.assertEqual(graphboard.main(["connections", str(self.folder)]), 0)
         self.assertIn("nothing in this map joins ports", out.getvalue())
         with contextlib.redirect_stderr(io.StringIO()) as err:
-            self.assertEqual(mapkit.main(["candidates", str(self.folder), "box"]), 1)
+            self.assertEqual(graphboard.main(["candidates", str(self.folder), "box"]), 1)
         self.assertIn("requires nothing yet", err.getvalue())
 
     def test_a_map_takes_the_module_on_by_speaking_its_words(self):
         import chat
-        note = mapkit.save_note(self.folder, "The box needs a lid.").relative_to(self.folder).as_posix()
+        note = graphboard.save_note(self.folder, "The box needs a lid.").relative_to(self.folder).as_posix()
         slot = {"set": "lid", "type": "slot", "evidence": [f'stated | {note}:L3 | "needs a lid"']}
         waits = {**slot, "evidence": [self.line]}              # what waits for the user takes nothing on yet
         tools, _, (queued, reply), after = self.offered(self.folder, ("edit", {"changes": [waits]}),
@@ -583,32 +583,32 @@ class DesignModuleTest(unittest.TestCase):
         self.assertIn("saved: added slot rim", reply)
         self.assertIn("# The design module", reply)
         self.assertTrue({"candidates", "connections"} <= after)
-        self.assertEqual(mapkit.build(self.folder)["modules"], ["design"])
+        self.assertEqual(graphboard.build(self.folder)["modules"], ["design"])
         tools, edit, _, _ = self.offered(self.folder)           # a server started afterwards offers it from the first
         self.assertIn("candidates", tools)
         self.assertIn("requires", edit.description)
         self.assertIn("# The design module", chat.command(self.folder, "claude", "hi", "haiku")[0][-1])
-        self.assertEqual(mapkit.edit_map(self.folder, [{"drop": "rim"}])[1], [])
-        self.assert_plain(mapkit.build(self.folder))
+        self.assertEqual(graphboard.edit_map(self.folder, [{"drop": "rim"}])[1], [])
+        self.assert_plain(graphboard.build(self.folder))
         # A relation or a field alone is enough; the module's names stay taken, as they were.
         for change in ({"set": "box", "joins": "box"}, {"set": "box", "derive": {"two": "1 + 1"}}):
-            self.assertEqual(mapkit.edit_map(self.folder, [change], dry_run=True)[2]["modules"], ["design"], change)
+            self.assertEqual(graphboard.edit_map(self.folder, [change], dry_run=True)[2]["modules"], ["design"], change)
         for taken in ({"define_type": "port"}, {"define_relation": "joins"}):
-            self.assertTrue(any("already defines" in p for p in mapkit.edit_map(self.folder, [taken])[1]), taken)
+            self.assertTrue(any("already defines" in p for p in graphboard.edit_map(self.folder, [taken])[1]), taken)
 
     def test_a_pack_or_a_map_opts_in_and_a_packs_own_word_does_not(self):
         info = self.folder / "client.yaml"
         info.write_text("pack: general\nmodules: [design]\n")
-        self.assertIn("slot", mapkit.build(self.folder)["style"]["types"])
+        self.assertIn("slot", graphboard.build(self.folder)["style"]["types"])
         info.write_text("pack: general\nmodules: [nothing]\n")
-        self.assertTrue(any("no module" in p for p in mapkit.build(self.folder)["problems"]))
-        self.assertIn("fills", mapkit.load_pack("software")["relations"])
-        self.assertEqual(mapkit.load_pack("software")["modules"], ("design",))
-        business = mapkit.build(EXAMPLE)                        # it has a fills relation of its own
+        self.assertTrue(any("no module" in p for p in graphboard.build(self.folder)["problems"]))
+        self.assertIn("fills", graphboard.load_pack("software")["relations"])
+        self.assertEqual(graphboard.load_pack("software")["modules"], ("design",))
+        business = graphboard.build(EXAMPLE)                        # it has a fills relation of its own
         self.assertEqual((business["modules"], business["problems"]), ([], []))
         self.assertTrue(any("fills" in i["rel"] for i in business["items"]))
         for folder in (HERE / "examples/gears", HERE / "catalogs/seed"):
-            self.assertEqual(mapkit.build(folder)["modules"], ["design"], folder)
+            self.assertEqual(graphboard.build(folder)["modules"], ["design"], folder)
 
     def test_the_screen_serves_the_modules_part(self):
         import cms
@@ -642,7 +642,7 @@ class LocalInstanceTest(unittest.TestCase):
         self.cfg = local.config(self.root)
 
     def test_a_new_instance_is_blank(self):
-        self.assertEqual((mapkit.build(self.folder)["items"], mapkit.build(self.folder)["problems"]), ([], []))
+        self.assertEqual((graphboard.build(self.folder)["items"], graphboard.build(self.folder)["problems"]), ([], []))
         self.assertIsNone(__import__("local").config(Path(self.tmp.name)))
 
     def test_no_login_or_foreign_setting_reaches_a_local_model(self):
@@ -650,7 +650,7 @@ class LocalInstanceTest(unittest.TestCase):
         env = local.environment(self.root, self.cfg, {"PATH": "p", "ANTHROPIC_API_KEY": "real", "CLAUDE_CODE_OAUTH_TOKEN": "real",
                                                        "CLAUDECODE": "1", "AWS_BEARER_TOKEN_BEDROCK": "real"})
         self.assertNotIn("real", env.values())
-        self.assertEqual((env["ANTHROPIC_AUTH_TOKEN"], env["ANTHROPIC_DEFAULT_HAIKU_MODEL"], env["PATH"]), ("mapkit-local", "lmstudio/tiny", "p"))
+        self.assertEqual((env["ANTHROPIC_AUTH_TOKEN"], env["ANTHROPIC_DEFAULT_HAIKU_MODEL"], env["PATH"]), ("graphboard-local", "lmstudio/tiny", "p"))
         self.assertTrue(env["CLAUDE_CONFIG_DIR"].startswith(str(self.root.resolve())))
         args = local.chat_command(self.folder, "claude", "hello", self.cfg)
         self.assertEqual(args[args.index("--tools") + 1], "")
@@ -658,7 +658,7 @@ class LocalInstanceTest(unittest.TestCase):
 
     def test_small_models_get_ready_evidence_and_a_bare_line_reference_waits(self):
         import approval, local
-        note = mapkit.save_note(self.folder, "My workshop has a laser.", "the user").relative_to(self.folder).as_posix()
+        note = graphboard.save_note(self.folder, "My workshop has a laser.", "the user").relative_to(self.folder).as_posix()
         sent = local.prompt(self.folder, "My workshop has a laser.", note)
         self.assertIn(f'stated | {note}:L3 | "My workshop has a laser."', sent)
         out = approval.submit(self.folder, [{"set": "laser", "type": "option", "evidence": [f"stated | {note}:L3"]}])
@@ -666,11 +666,11 @@ class LocalInstanceTest(unittest.TestCase):
         self.assertIn("My workshop has a laser.", approval.queue(self.folder)[0]["change"]["evidence"][0])
         refused = approval.submit(self.folder, [{"set": "saw", "type": "option"}])
         self.assertIn("evidence is written", " ".join(refused))
-        self.assertFalse(mapkit.web_allowed(self.folder))
+        self.assertFalse(graphboard.web_allowed(self.folder))
 
     def test_items_may_wait_on_a_waiting_type_and_nothing_queues_twice(self):
         import approval
-        note = mapkit.save_note(self.folder, "My workshop has a laser.", "the user").relative_to(self.folder).as_posix()
+        note = graphboard.save_note(self.folder, "My workshop has a laser.", "the user").relative_to(self.folder).as_posix()
         define = {"define_type": "machine", "note": "does work"}
         item = {"set": "laser", "type": "machine", "evidence": [f'stated | {note}:L3 | "has a laser"']}
         approval.submit(self.folder, [dict(define)])
@@ -678,15 +678,15 @@ class LocalInstanceTest(unittest.TestCase):
         self.assertIn("already waiting", approval.submit(self.folder, [dict(define)])[0])
         self.assertEqual(len(approval.queue(self.folder)), 2)
         self.assertEqual(approval.decide(self.folder, "all", True), 2)
-        self.assertEqual([i["id"] for i in mapkit.build(self.folder)["items"]], ["laser"])
+        self.assertEqual([i["id"] for i in graphboard.build(self.folder)["items"]], ["laser"])
 
     def test_memory_comes_with_each_message_and_circles_are_cut(self):
         import chat, local
-        note = mapkit.save_note(self.folder, "hi", "the user").relative_to(self.folder).as_posix()
+        note = graphboard.save_note(self.folder, "hi", "the user").relative_to(self.folder).as_posix()
         sent = local.prompt(self.folder, "hi", note, [{"who": "you", "text": "my name is Sam"}])
         self.assertIn("them: my name is Sam", sent)
         self.assertIn("Items in the map (0)", sent)
-        self.assertIn("mcp__mapkit__overview", local.chat_command(self.folder, "claude", sent, self.cfg))
+        self.assertIn("mcp__graphboard__overview", local.chat_command(self.folder, "claude", sent, self.cfg))
         talk = chat.Chat(self.folder)
         stopped = []
 
@@ -700,12 +700,12 @@ class LocalInstanceTest(unittest.TestCase):
     def test_history_stays_on_the_item_and_adds_nothing(self):
         import graph
         line = ["recalled | model | a test"]
-        mapkit.edit_map(self.folder, [{"define_type": "tool"}, {"set": "shop", "type": "tool", "evidence": line},
+        graphboard.edit_map(self.folder, [{"define_type": "tool"}, {"set": "shop", "type": "tool", "evidence": line},
                                       {"set": "shed", "type": "tool", "evidence": line},
                                       {"set": "saw", "type": "tool", "partOf": "shop", "colour": "red", "status": "ok", "evidence": line}])
         def change(**k):
-            self.assertEqual(mapkit.edit_map(self.folder, [{"set": "saw", **k}])[1], [])
-            return {i["id"]: i for i in mapkit.build(self.folder)["items"]}
+            self.assertEqual(graphboard.edit_map(self.folder, [{"set": "saw", **k}])[1], [])
+            return {i["id"]: i for i in graphboard.build(self.folder)["items"]}
         change(status="broken")
         items = change(status="ok")                              # the same fact in two separate periods stays two
         self.assertEqual(len(items), 3)                          # history never adds items
@@ -717,11 +717,11 @@ class LocalInstanceTest(unittest.TestCase):
         saw = change(partOf="shed", as_of="2026-01-02")["saw"]
         self.assertEqual((saw["was"][-1]["property"], saw["was"][-1]["value"], saw["was"][-1]["until"]), ("partOf", "shop", "2026-01-02"))
         before = (self.folder / "map.yaml").read_text()
-        _, problems, _ = mapkit.edit_map(self.folder, [{"set": "saw", "status": "gone"}, {"set": "x", "type": "tool", "partOf": "nowhere"}])
+        _, problems, _ = graphboard.edit_map(self.folder, [{"set": "saw", "status": "gone"}, {"set": "x", "type": "tool", "partOf": "nowhere"}])
         self.assertTrue(problems)                                # many changes at once pass the same checks
         self.assertEqual((self.folder / "map.yaml").read_text(), before)
         with self.assertRaises(ValueError):
-            mapkit.edit_map(self.folder, [{"set": "saw", "was": []}])
+            graphboard.edit_map(self.folder, [{"set": "saw", "was": []}])
         self.assertIn("was (status", graph.context(self.folder, "saw"))
         change(status="x", colour="blue", add_evidence=line)
         self.assertNotIn("&id", (self.folder / "map.yaml").read_text())      # a file people can read
@@ -729,13 +729,13 @@ class LocalInstanceTest(unittest.TestCase):
     def test_links_add_up_and_instead_ends_one(self):
         import approval
         line = ["recalled | model | a test"]
-        mapkit.edit_map(self.folder, [{"define_type": "thing"}, {"define_relation": "ownedBy"},
+        graphboard.edit_map(self.folder, [{"define_type": "thing"}, {"define_relation": "ownedBy"},
                                       *[{"set": n, "type": "thing", "evidence": line} for n in ("a", "b", "bike", "priya", "marta")]])
         say = lambda **k: approval.remember(self.folder, "bike", "thing", line[0], **k)
         with unittest.mock.patch.object(approval, "mode", lambda folder: "auto"):
             say(needs="a"); say(needs="b"); say(link="ownedBy", to="priya")
             say(link="ownedBy", to="marta", instead="priya")
-        bike = next(i for i in mapkit.build(self.folder)["items"] if i["id"] == "bike")
+        bike = next(i for i in graphboard.build(self.folder)["items"] if i["id"] == "bike")
         self.assertEqual((bike["rel"]["needs"], bike["rel"]["ownedBy"]), (["a", "b"], ["marta"]))
         self.assertEqual([(w["property"], w["value"]) for w in bike["was"]], [("ownedBy", "priya")])
         self.assertIn("no ownedBy link", approval.remember(self.folder, "bike", "thing", line[0], link="ownedBy", to="a", instead="b")[0])
@@ -758,50 +758,50 @@ class LocalInstanceTest(unittest.TestCase):
             def last_undo(self): return (len(self.it["undo"]) - 1, self.it["undo"][-1]) if self.it["undo"] else None
             def drop_undo(self, key): del self.it["undo"][key]
 
-        config = self.folder.parent / "mapkit.yaml"
+        config = self.folder.parent / "graphboard.yaml"
         with unittest.mock.patch.dict(storage.KINDS, {"memory": Memory}):
             config.write_text(config.read_text() + "store: memory\n")
             line = "recalled | model | a test"
-            before = mapkit.stamp(self.folder)
+            before = graphboard.stamp(self.folder)
             approval.submit(self.folder, [{"define_type": "tool"}, {"set": "saw", "type": "tool", "evidence": [line]}], setting="review")
-            self.assertEqual((len(approval.queue(self.folder)), mapkit.build(self.folder)["items"]), (2, []))
+            self.assertEqual((len(approval.queue(self.folder)), graphboard.build(self.folder)["items"]), (2, []))
             approval.decide(self.folder, "all", True)
             approval.submit(self.folder, [{"set": "saw", "colour": "red"}], setting="auto")
             approval.submit(self.folder, [{"rename": "saw", "to": "bandsaw"}], setting="auto")
-            self.assertEqual([i["id"] for i in mapkit.build(self.folder)["items"]], ["bandsaw"])
+            self.assertEqual([i["id"] for i in graphboard.build(self.folder)["items"]], ["bandsaw"])
             approval.undo(self.folder)
-            self.assertEqual([i["id"] for i in mapkit.build(self.folder)["items"]], ["saw"])
-            self.assertNotEqual(mapkit.stamp(self.folder), before)
+            self.assertEqual([i["id"] for i in graphboard.build(self.folder)["items"]], ["saw"])
+            self.assertNotEqual(graphboard.stamp(self.folder), before)
             self.assertIn("saw", graph_context(self.folder, "saw"))
             self.assertFalse((self.folder / "map.yaml").exists())               # nothing went round the store
-            self.assertFalse((self.folder / ".mapkit" / "queue.json").exists())
+            self.assertFalse((self.folder / ".graphboard" / "queue.json").exists())
         with self.assertRaises(ValueError):
-            mapkit.build(self.folder)               # a store that is not there is said, not quietly replaced
+            graphboard.build(self.folder)               # a store that is not there is said, not quietly replaced
 
     def test_a_question_cannot_carry_a_change_past_approval(self):
         import approval
         line = ["recalled | model | a test"]
-        mapkit.edit_map(self.folder, [{"define_type": "thing"}, {"set": "a", "type": "thing", "evidence": line}])
+        graphboard.edit_map(self.folder, [{"define_type": "thing"}, {"set": "a", "type": "thing", "evidence": line}])
         for change in ({"ask": "why?", "drop": "a"}, {"ask": "why?", "set": "a", "colour": "red"}):
             out = " ".join(approval.submit(self.folder, [change], setting="add"))
             self.assertIn("one thing a change", out)
-        self.assertEqual([i["id"] for i in mapkit.build(self.folder)["items"]], ["a"])
-        self.assertNotIn("colour", mapkit.build(self.folder)["items"][0]["fields"])
+        self.assertEqual([i["id"] for i in graphboard.build(self.folder)["items"]], ["a"])
+        self.assertNotIn("colour", graphboard.build(self.folder)["items"][0]["fields"])
 
     def test_a_held_item_stays_held_when_sent_again(self):
         import approval, same
-        note = mapkit.save_note(self.folder, "I have a cutter.", "the user").relative_to(self.folder).as_posix()
+        note = graphboard.save_note(self.folder, "I have a cutter.", "the user").relative_to(self.folder).as_posix()
         quoted = f'stated | {note}:L3 | "I have a cutter."'
         with unittest.mock.patch.object(approval, "mode", lambda folder: "auto"):
             approval.remember(self.folder, "laser-cutter", "machine", "recalled | model | x")
-            config = self.folder.parent / "mapkit.yaml"
+            config = self.folder.parent / "graphboard.yaml"
             config.write_text(config.read_text() + "same: {decider: 'http://127.0.0.1:9'}\n")
             with unittest.mock.patch.object(same, "ask", lambda url, state: (0.5, "stub")):
                 self.assertIn("may be the same", " ".join(approval.remember(self.folder, "cutter", "machine", "recalled | model | y")))
             out = " ".join(approval.remember(self.folder, "cutter", "machine", quoted))
             self.assertIn("may be the same", out)
             approval.submit(self.folder, [{"set": "cutter", "type": "machine", "evidence": [quoted], "colour": "red"}], setting="auto")
-        self.assertEqual([i["id"] for i in mapkit.build(self.folder)["items"]], ["laser-cutter"])
+        self.assertEqual([i["id"] for i in graphboard.build(self.folder)["items"]], ["laser-cutter"])
 
     def test_same_or_new_ignores_a_proxy(self):
         import same, urllib.request
@@ -829,7 +829,7 @@ class LocalInstanceTest(unittest.TestCase):
             say("laser-cutter", 0.99)
             out, asked = say("drill", 0.99)
             self.assertEqual(asked, [])                                  # off: nothing is asked
-            config = self.folder.parent / "mapkit.yaml"
+            config = self.folder.parent / "graphboard.yaml"
             config.write_text(config.read_text() + "same: {decider: 'http://127.0.0.1:9'}\n")
             self.assertIn("saved", say("lathe", 0.01)[0])                # surely new
             out = say("the-laser", 0.97)[0]
@@ -860,23 +860,23 @@ class LocalInstanceTest(unittest.TestCase):
         self.assertNotIn("nothing written", out)
         waiting = [e["change"] for e in approval.queue(self.folder)]
         self.assertTrue(any(c.get("define_relation") == "ownedBy" for c in waiting) or
-                        "ownedBy" in mapkit.build(self.folder)["style"]["relations"])
+                        "ownedBy" in graphboard.build(self.folder)["style"]["relations"])
         self.assertIn("there is ownedBy", say("box", "thing", line, link="owned-by", to="priya"))
-        types, links, _ = mapkit.everyday(mapkit.build(self.folder))
+        types, links, _ = graphboard.everyday(graphboard.build(self.folder))
         self.assertNotIn("parameter", types)
         self.assertNotIn("joins", links)
         self.assertNotIn("parameter", local.memory(self.folder).split("Items in")[0])
 
     def test_remember_is_one_flat_call_per_thing(self):
         import approval
-        note = mapkit.save_note(self.folder, "My workshop has a laser.", "the user").relative_to(self.folder).as_posix()
+        note = graphboard.save_note(self.folder, "My workshop has a laser.", "the user").relative_to(self.folder).as_posix()
         line = f'stated | {note}:L3 | "My workshop has a laser."'
         self.assertIn("waiting", " ".join(approval.remember(self.folder, "Workshop", "place", line)))
         self.assertIn("waiting", " ".join(approval.remember(self.folder, "laser", "machine", line, part_of="workshop")))
         self.assertIn("remember it first", approval.remember(self.folder, "x", "machine", line, part_of="nowhere")[0])
         approval.decide(self.folder, "all", True)
         self.assertIn("saved", approval.remember(self.folder, "laser", "machine", line, prop="watts", value="40")[0])
-        laser = next(i for i in mapkit.build(self.folder)["items"] if i["id"] == "laser")
+        laser = next(i for i in graphboard.build(self.folder)["items"] if i["id"] == "laser")
         self.assertEqual((laser["rel"]["partOf"], laser["fields"]["watts"]), (["workshop"], "40"))
 
     def test_the_check_wants_a_tool_call_and_the_gateway_stays_on_this_machine(self):
@@ -918,7 +918,7 @@ class CalibrationTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = (Path(self.tmp.name) / "mind-root").resolve()
         self.folder = local.create(self.root, "lmstudio/tiny")
-        config = self.root / "mapkit.yaml"
+        config = self.root / "graphboard.yaml"
         config.write_text(config.read_text() + "same: {decider: 'http://127.0.0.1:9'}\n")
 
     def say(self, name, p, model="stub", **k):
@@ -938,7 +938,7 @@ class CalibrationTest(unittest.TestCase):
                 for r in calibrate.read(same.record(self.folder))}
 
     def items(self):
-        return {i["id"]: i for i in mapkit.build(self.folder)["items"]}
+        return {i["id"]: i for i in graphboard.build(self.folder)["items"]}
 
     def test_only_what_the_user_does_with_a_held_item_is_an_answer(self):
         import approval
@@ -972,7 +972,7 @@ class CalibrationTest(unittest.TestCase):
 
     def test_an_item_held_against_a_waiting_one_cannot_be_merged_yet(self):
         import approval
-        note = mapkit.save_note(self.folder, "A laser.", "the user").relative_to(self.folder).as_posix()
+        note = graphboard.save_note(self.folder, "A laser.", "the user").relative_to(self.folder).as_posix()
         approval.remember(self.folder, "laser-cutter", "machine", f'stated | {note}:L3 | "A laser."')
         number = self.held("cutter")
         with self.assertRaisesRegex(ValueError, "approve it first"):
@@ -995,8 +995,8 @@ class CalibrationTest(unittest.TestCase):
         number = self.held("saw")
         out = io.StringIO()
         with contextlib.redirect_stdout(out), unittest.mock.patch.object(sys, "stdin", io.StringIO()):
-            self.assertEqual(mapkit.main(["review", str(self.folder)]), 0)
-            self.assertEqual(mapkit.main(["review", str(self.folder), "--approve", str(number)]), 0)
+            self.assertEqual(graphboard.main(["review", str(self.folder)]), 0)
+            self.assertEqual(graphboard.main(["review", str(self.folder), "--approve", str(number)]), 0)
         self.assertIn("may be the same", out.getvalue())
         self.assertIsNone(self.labels()["saw"])                             # no terminal: nothing learned
 
@@ -1050,8 +1050,8 @@ class CalibrationTest(unittest.TestCase):
         err, out = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
              unittest.mock.patch.object(sys, "stdin", io.StringIO("apply\n")):
-            self.assertEqual(mapkit.main(["calibrate", str(self.root)]), 0)
-            self.assertEqual(mapkit.main(["calibrate", str(self.root), "--apply"]), 1)
+            self.assertEqual(graphboard.main(["calibrate", str(self.root)]), 0)
+            self.assertEqual(graphboard.main(["calibrate", str(self.root), "--apply"]), 1)
         self.assertIn("80 the same, 80 different", out.getvalue())
         self.assertIn("run this yourself", err.getvalue())
         self.assertFalse(same.applied(self.root).exists())
@@ -1059,7 +1059,7 @@ class CalibrationTest(unittest.TestCase):
         screen = type("T", (io.StringIO,), {"isatty": lambda s: True})
         for typed, there in (("no\n", False), ("apply\n", True)):
             with terminal(typed), contextlib.redirect_stdout(screen()):
-                self.assertEqual(mapkit.main(["calibrate", str(self.root), "--apply"]), 0)
+                self.assertEqual(graphboard.main(["calibrate", str(self.root), "--apply"]), 0)
             self.assertEqual(same.applied(self.root).exists(), there)
         self.say("laser-cutter", 0.0)
         self.assertIn("send name=", self.say("a", 0.7).lower())             # this model: its own lines
@@ -1073,8 +1073,8 @@ class CalibrationTest(unittest.TestCase):
         self.assertEqual(used["format"], "decision/1")
         shown = io.StringIO()
         with contextlib.redirect_stdout(shown):
-            mapkit.main(["calibrate", str(self.root)])
-            mapkit.main(["calibrate", str(self.root), "--records"])
+            graphboard.main(["calibrate", str(self.root)])
+            graphboard.main(["calibrate", str(self.root), "--records"])
         self.assertIn("(applied)", shown.getvalue())
         self.assertIn('"label": {"value": true', shown.getvalue())
 
@@ -1103,7 +1103,7 @@ class BenchTest(unittest.TestCase):
         case = next(c for c in self.run_.cases() if c["kind"] == "identity" and c.get("seed"))
         with tempfile.TemporaryDirectory() as root:
             folder = self.run_.prepare(root, case, {"name": "claude-test"}, pad=80, settings={"recall": False})
-            self.assertEqual(len(mapkit.build(folder)["items"]), 81 + len(case["seed"]))
+            self.assertEqual(len(graphboard.build(folder)["items"]), 81 + len(case["seed"]))
             self.assertEqual(sorted(self.run_.snapshot(folder)), sorted(s[0] for s in case["seed"]))
             self.assertNotIn("recall", local.memory(folder, message=case["say"]).lower().split("items in the map")[1][:80])
             (Path(root) / local.CONFIG).write_text("model: {name: claude-test}\n")
@@ -1142,7 +1142,7 @@ class RecallTest(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.bench = recall_score.load()
         cls.folder = recall_score.seed(cls.tmp.name, "tune", cls.bench, cls.bench["filler"]["count"])
-        cls.data = mapkit.build(cls.folder)
+        cls.data = graphboard.build(cls.folder)
         cls.rows = recall_score.run({"tune": (cls.folder, cls.data)}, cls.bench, "recall", "tune", blocks=False)
 
     @classmethod
@@ -1150,7 +1150,7 @@ class RecallTest(unittest.TestCase):
         cls.tmp.cleanup()
 
     def setUp(self):
-        self.config = self.folder.parent / "mapkit.yaml"
+        self.config = self.folder.parent / "graphboard.yaml"
         self.addCleanup(self.config.unlink, missing_ok=True)
 
     def test_what_words_and_links_can_find_comes_back(self):
@@ -1175,7 +1175,7 @@ class RecallTest(unittest.TestCase):
         self.assertIn("(none stood out)", local.memory(self.folder, [], "hi there"))
         turns = [{"who": "you", "text": "tell me about the kayak"}, {"who": "cost", "text": "x"}]
         self.assertIn("- kayak (boat)", local.memory(self.folder, turns, "how old is it?"))
-        note = mapkit.save_note(self.folder, "the couch is torn, my sofa", "the user").relative_to(self.folder).as_posix()
+        note = graphboard.save_note(self.folder, "the couch is torn, my sofa", "the user").relative_to(self.folder).as_posix()
         self.assertIn("- sofa (furniture)", local.prompt(self.folder, "the sofa is torn", note))
         with unittest.mock.patch.object(local, "SMALL", len(self.data["items"])):
             whole = local.memory(self.folder, [], "the sofa")
@@ -1185,7 +1185,7 @@ class RecallTest(unittest.TestCase):
         off = local.memory(self.folder, [], "the sofa")
         self.assertIn("... more: use `search`", off)
         self.assertEqual(off.count("\n- "), local.SMALL + 1)
-        self.assertIn("mcp__mapkit__recall", local.chat_command(self.folder, "claude", "hi", {"name": "x", "gateway": "g"}))
+        self.assertIn("mcp__graphboard__recall", local.chat_command(self.folder, "claude", "hi", {"name": "x", "gateway": "g"}))
 
     def test_embeddings_are_optional_local_and_fall_back(self):
         import recall
@@ -1283,11 +1283,11 @@ class AgentTest(unittest.TestCase):
         self.root = Path(self.tmp.name).resolve()
         import agent
         self.memory = agent.memory(self.root)
-        self.note = mapkit.save_note(self.memory, "I prefer short replies. Dana runs billing.").name
+        self.note = graphboard.save_note(self.memory, "I prefer short replies. Dana runs billing.").name
         self.q = lambda words: f'stated | notes/{self.note}:L3 | "{words}"'
 
     def ids(self):
-        return sorted(i["id"] for i in mapkit.build(self.memory)["items"])
+        return sorted(i["id"] for i in graphboard.build(self.memory)["items"])
 
     def test_the_setting_decides_what_saves(self):
         import approval
@@ -1304,7 +1304,7 @@ class AgentTest(unittest.TestCase):
         self.assertEqual((self.ids(), len(approval.queue(self.memory))), (["billing", "dana"], 1))
         approval.undo(self.memory)
         self.assertEqual(self.ids(), ["dana"])
-        actions = [json.loads(l)["action"] for l in (self.memory / ".mapkit/log.jsonl").read_text().splitlines()]
+        actions = [json.loads(l)["action"] for l in (self.memory / ".graphboard/log.jsonl").read_text().splitlines()]
         self.assertTrue({"saved", "queued", "approved", "rejected", "undone"} <= set(actions))
 
     def test_what_leans_on_a_waiting_change_waits_too(self):
@@ -1333,17 +1333,17 @@ class AgentTest(unittest.TestCase):
         (code / "b.py").write_text("x = 1\n")
         folder = self.root / "self"
         selfmap.refresh(folder, code)
-        mapkit.edit_map(folder, [{"set": "store", "type": "slot", "evidence": ["recalled | model | needed"]},
+        graphboard.edit_map(folder, [{"set": "store", "type": "slot", "evidence": ["recalled | model | needed"]},
                                  {"set": "b-py", "needs": "store", "add_evidence": ['stated | material/code/b.py:L1 | "x = 1"']}])
         (code / "b.py").write_text("# moved\nx = 1\n")
         selfmap.refresh(folder, code)
-        data = mapkit.build(folder)
+        data = graphboard.build(folder)
         items = {i["id"]: i for i in data["items"]}
         self.assertEqual((data["problems"], items["a-py"]["fields"]["description"], items["b-py"]["rel"]["needs"]),
                          ([], "Does the thing.", ["store"]))
         (code / "a.py").unlink()
         selfmap.refresh(folder, code)
-        self.assertEqual(sorted(i["id"] for i in mapkit.build(folder)["items"]), ["b-py", "store"])
+        self.assertEqual(sorted(i["id"] for i in graphboard.build(folder)["items"]), ["b-py", "store"])
 
     def test_the_workspace_holds_the_running_code(self):
         import agent, subprocess
@@ -1370,7 +1370,7 @@ class AgentTest(unittest.TestCase):
         self.assertTrue(any("memory" in rule for rule in settings["permissions"]["deny"]))
         self.assertEqual(args[args.index("--permission-mode") + 1], "manual")
         self.assertEqual(sorted(json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]), ["memory", "self"])
-        self.assertEqual(mapkit.build(self.root / "self")["problems"], [])
+        self.assertEqual(graphboard.build(self.root / "self")["problems"], [])
 
     def test_the_agent_takes_extra_servers_from_a_file_and_allows_only_what_is_listed(self):
         import agent
@@ -1429,7 +1429,7 @@ class DashboardTest(unittest.TestCase):
         self.assertIn("set x", self.call("/c/demo/review")[1])
         self.assertEqual(self.call("/c/demo/review", {"do": "approve", "id": "1"}, {"Origin": "http://evil.example"})[0], 403)
         self.call("/c/demo/review", {"do": "approve", "id": "1"})
-        self.assertEqual(len(mapkit.build(folder)["items"]), 1)
+        self.assertEqual(len(graphboard.build(folder)["items"]), 1)
         self.call("/c/demo/review", {"do": "mode", "id": "review"})
         self.assertEqual(approval.mode(folder), "review")
 
@@ -1442,7 +1442,7 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(self.call(f"/c/{folder.name}/map")[0], 200)
         self.assertIn("Web research", self.call(f"/c/{folder.name}")[1])
         self.assertEqual(json.loads(self.call(f"/c/{folder.name}/cms.json")[1])["items"], [])
-        self.assertEqual(self.call(f"/c/{folder.name}/act", {"do": "mode", "to": "auto"})[0], 403)   # no X-Mapkit header
+        self.assertEqual(self.call(f"/c/{folder.name}/act", {"do": "mode", "to": "auto"})[0], 403)   # no X-Graphboard header
 
     def test_stays_inside_the_client_folder(self):
         self.call("/new", {"name": "Acme"})
@@ -1458,7 +1458,7 @@ class DashboardTest(unittest.TestCase):
 import json, os, sys
 open("ran.txt", "w").write(os.getcwd() + "\\n" + " ".join(sys.argv[1:]))
 for e in ({"type": "assistant", "message": {"content": [{"type": "text", "text": "Here is what I'd add."},
-          {"type": "tool_use", "name": "Bash", "input": {"command": "mapkit.py edit . --dry-run <<EOF"}}]}},
+          {"type": "tool_use", "name": "Bash", "input": {"command": "graphboard.py edit . --dry-run <<EOF"}}]}},
           {"type": "result", "session_id": "s-1", "total_cost_usd": 0.01, "duration_ms": 1200}):
     print(json.dumps(e), flush=True)
 """)
@@ -1469,7 +1469,7 @@ for e in ({"type": "assistant", "message": {"content": [{"type": "text", "text":
                                                      {"Content-Type": "application/json", **headers})
         with self.assertRaises(urllib.error.HTTPError):
             urllib.request.urlopen(send({}))
-        urllib.request.urlopen(send({"X-Mapkit": "1"}))
+        urllib.request.urlopen(send({"X-Graphboard": "1"}))
         for _ in range(50):
             log = json.loads(self.call("/c/acme/chat/log?after=0")[1])
             if not log["busy"] and any(e["who"] == "cost" for e in log["entries"]):
@@ -1477,7 +1477,7 @@ for e in ({"type": "assistant", "message": {"content": [{"type": "text", "text":
             time.sleep(0.1)
         self.assertEqual([e["who"] for e in log["entries"]], ["you", "claude", "tool", "cost"])
         self.assertEqual(log["entries"][2]["text"], "checked changes (dry run)")
-        self.assertEqual((self.root / "acme/.mapkit/session").read_text(), "s-1")
+        self.assertEqual((self.root / "acme/.graphboard/session").read_text(), "s-1")
         ran = (self.root / "acme/ran.txt").read_text()
         self.assertTrue(ran.startswith(str(self.root / "acme")) and "WebFetch" in ran)
         self.assertEqual(self.call("/c/acme/chat")[0], 200)
@@ -1493,8 +1493,8 @@ class ReshapeTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.folder = mapkit.new_client(self.tmp.name, "Shop", pack="general")
-        note = mapkit.save_note(self.folder, "The laser is in the shed.\nThe cutter is in the garage.\nPriya uses both.")
+        self.folder = graphboard.new_client(self.tmp.name, "Shop", pack="general")
+        note = graphboard.save_note(self.folder, "The laser is in the shed.\nThe cutter is in the garage.\nPriya uses both.")
         self.note = self.folder / "notes" / note.name
         q = lambda n, words: f'stated | notes/{note.name}:L{n} | "{words}"'
         self.laser, self.cutter, self.priya = (q(3, "The laser is in the shed"), q(4, "The cutter is in the garage"),
@@ -1515,17 +1515,17 @@ class ReshapeTest(unittest.TestCase):
         self.edit({"set": "priya", "uses": ["laser", "cutter"]})
 
     def edit(self, *changes):
-        done, new, _ = mapkit.edit_map(self.folder, list(changes))
+        done, new, _ = graphboard.edit_map(self.folder, list(changes))
         self.assertEqual(new, [])
         return done
 
     def items(self):
-        data = mapkit.build(self.folder)
+        data = graphboard.build(self.folder)
         self.assertEqual(data["problems"], [])
         return {i["id"]: i for i in data["items"]}
 
     def asked(self, about):
-        return [q for a, q in mapkit.build(self.folder)["questions"] if a == about]
+        return [q for a, q in graphboard.build(self.folder)["questions"] if a == about]
 
     def written(self, name):
         doc = yaml.safe_load((self.folder / "map.yaml").read_text())
@@ -1544,7 +1544,7 @@ class ReshapeTest(unittest.TestCase):
                                                       "that": ["sum(@<uses.watts) < @co2-laser.watts + 100"]})
         self.assertEqual((items["co2-laser"]["title"], items["co2-laser"]["values"]["aliases"]),
                          ("CO2 laser", ["laser", "The laser"]))
-        self.assertIn("co2-laser", [i["id"] for i in mapkit.find(self.folder, "the laser")])
+        self.assertIn("co2-laser", [i["id"] for i in graphboard.find(self.folder, "the laser")])
         self.assertEqual(self.note.read_bytes(), note)
         self.edit({"rename": "co2-laser", "to": "laser"})                     # back: a name in use is not an old one
         self.assertEqual(self.items()["laser"]["values"]["aliases"], ["The laser", "co2-laser"])
@@ -1599,10 +1599,10 @@ class ReshapeTest(unittest.TestCase):
         self.assertEqual((bench["type"], bench["was"][-1]["property"], bench["was"][-1]["value"]), ("machine", "type", "place"))
         self.edit({"rename_type": "machine", "to": "equipment"})
         self.assertEqual({i["type"] for i in self.items().values()}, {"equipment", "place", "person"})
-        self.assertNotIn("machine", mapkit.build(self.folder)["style"]["types"])
+        self.assertNotIn("machine", graphboard.build(self.folder)["style"]["types"])
         self.assertEqual(self.items()["bench"]["was"][-1]["value"], "place")
         self.edit({"rename_relation": "uses", "to": "operates"})
-        items, data = self.items(), mapkit.build(self.folder)
+        items, data = self.items(), graphboard.build(self.folder)
         self.assertEqual((items["priya"]["rel"], data["affects"]["operates"], data["style"]["relations"]["operates"]),
                          ({"operates": ["laser", "cutter"]}, "source", ["Uses", "Used by"]))
         self.assertEqual(items["priya"]["was"][0]["property"], "operates")
@@ -1622,14 +1622,14 @@ class ReshapeTest(unittest.TestCase):
                     {"rename_type": "machine", "to": "place"}, {"rename_relation": "needs", "to": "wants"},
                     {"rename_relation": "uses", "to": "status"}, {"rename_relation": "uses", "to": "needs"}):
             try:
-                self.assertNotEqual(mapkit.edit_map(self.folder, [{"set": "shed", "size": 1}, dict(bad)])[1], [], bad)
+                self.assertNotEqual(graphboard.edit_map(self.folder, [{"set": "shed", "size": 1}, dict(bad)])[1], [], bad)
             except ValueError as error:
                 self.assertNotIn("not a change I know", str(error))
             self.assertEqual((self.folder / "map.yaml").read_text(), saved, bad)
 
     def test_a_source_that_changed_since_does_not_block_a_rename(self):
         self.note.write_text(self.note.read_text().replace("The laser is in the shed", "gone"))
-        done, new, after = mapkit.edit_map(self.folder, [{"rename": "laser", "to": "co2-laser"}])
+        done, new, after = graphboard.edit_map(self.folder, [{"rename": "laser", "to": "co2-laser"}])
         self.assertEqual(new, [])
         self.assertTrue(any(p.startswith("co2-laser: quote not found") for p in after["problems"]))
 
@@ -1692,7 +1692,7 @@ class ReshapeTest(unittest.TestCase):
             self.assertEqual(sorted(self.items()), ["bench", "co2-thing", "cutter", "garage", "priya", "shed"])
             self.assertIn("saved", say("dust-bag", "equipment", line, part_of="laser"))
         self.assertEqual(self.items()["dust-bag"]["rel"]["partOf"], ["co2-thing"])
-        data = mapkit.build(self.folder)
+        data = graphboard.build(self.folder)
         described = [approval.described(i["id"], {}, data) for i in data["items"]]
         asked = same.likeliest({"title": "the laser", "type": "other"}, described)
         self.assertEqual(asked[0]["name"], "co2-thing")

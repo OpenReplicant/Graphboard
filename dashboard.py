@@ -12,7 +12,7 @@ import yaml
 import approval
 import chat
 import cms
-import mapkit
+import graphboard
 import storage
 
 STAGES = ["prospect", "consultation booked", "consulted", "proposal sent", "client", "not now"]
@@ -52,7 +52,7 @@ def home(root):
         cards.append(f"<a class=card href='/c/{quote(folder.name)}'><h2>{e(str(i.get('name') or folder.name))}</h2>"
                      f"<span class=pill>{e(str(i.get('stage') or i.get('pack') or ''))}</span>"
                      f"<div class=dim>{e(str(i.get('next_step') or ('no next step' if 'stage' in i else '')))}</div></a>")
-    return page("mapkit", f"<h1>Maps</h1><div class=card><form method=post action=/new><input type=hidden name=pack value=general>"
+    return page("graphboard", f"<h1>Maps</h1><div class=card><form method=post action=/new><input type=hidden name=pack value=general>"
                 f"<input name=name placeholder='A name (optional)' size=30> <button>Start a new map</button> "
                 f"<span class=dim>a blank graph and an empty chat</span></form></div><div class=card><form method=post action=/new>"
                 f"<input name=name placeholder='Business name' required size=30> "
@@ -71,7 +71,7 @@ def review(folder, message=""):
                     for m, label in zip(approval.MODES, ("Review all", "Auto-add", "Auto")))
     waiting = "".join(
         f"<div class=card><div class=dim>{e(w.get('why') or approval.WHY[w['kind']])}</div><b>{e(approval.describe(w['change']))}</b>"
-        f"<pre>{e(chr(10).join(mapkit.many(w['change'].get('evidence')) + mapkit.many(w['change'].get('add_evidence'))))}</pre>"
+        f"<pre>{e(chr(10).join(graphboard.many(w['change'].get('evidence')) + graphboard.many(w['change'].get('add_evidence'))))}</pre>"
         f"{button('approve', w['id'], 'Approve')}{button('reject', w['id'], 'Reject')}"
         f"{button('same', w['id'], e('It is ' + w['same']['item'])) if w.get('same') else ''}</div>" for w in approval.queue(folder))
     recent = "".join(f"<li><span class=dim>{e(r['at'])} · {e(r['action'])}</span> "
@@ -86,7 +86,7 @@ def review(folder, message=""):
 
 
 def client(folder):
-    i, data, base = info_of(folder), mapkit.build(folder), f"/c/{quote(folder.name)}"
+    i, data, base = info_of(folder), graphboard.build(folder), f"/c/{quote(folder.name)}"
     notes = folder / "notes" / "consultation.md"
     field = lambda k, label: f"<label>{label}<input name={k} value='{e(str(i.get(k) or ''), quote=True)}'></label>"
     options = "".join(f"<option{' selected' if s == i.get('stage') else ''}>{s}</option>" for s in STAGES)
@@ -100,7 +100,7 @@ def client(folder):
                  f"<h2>Ask the client</h2><ul>{''.join(f'<li>{e(q[1])}</li>' for q in data['questions']) or '<li class=dim>nothing yet</li>'}</ul>"
                  f"<h2>Gaps in the map</h2><ul>{''.join(f'<li>{e(g[1])}</li>' for g in data['gaps']) or '<li class=dim>none</li>'}</ul>")
     else:
-        start = "Research them from public sources" if mapkit.web_allowed(folder) else "Start mapping"
+        start = "Research them from public sources" if graphboard.web_allowed(folder) else "Start mapping"
         found = (f"<p><a class=btn href='{base}/chat'>{start}</a></p>"
                  f"<p class=dim>No map yet. Put their files in <code>{e(str(folder / 'material'))}</code>, then give the "
                  f"chat anything: a file, notes you paste, what you were told. It proposes each change with its quote "
@@ -108,7 +108,7 @@ def client(folder):
     if (folder / "opening-note.md").is_file():
         found = (f"<p><a class=btn href='{base}/file/opening-note.md'>Opening note</a> "
                  f"<span class=dim>for the prospect: read it before you send it</span></p>") + found
-    ifs = mapkit.what_ifs(folder)
+    ifs = graphboard.what_ifs(folder)
     if ifs:
         found += "<h2>What if</h2><ul>" + "".join(
             f"<li><a href='{base}/file/{quote(w['path'])}'>{e(w['question'])}</a><br>{e(w['answer'])}</li>" for w in ifs) + "</ul>"
@@ -133,7 +133,7 @@ def client(folder):
 def content(folder):
     """The content screen: items, sources, review and chat for one map, and what its modules add."""
     name = str(info_of(folder).get("name") or folder.name)
-    return ((mapkit.HERE / "cms.html").read_text().replace("__TITLE__", e(name))
+    return ((graphboard.HERE / "cms.html").read_text().replace("__TITLE__", e(name))
             .replace("__BASE__", json.dumps(f"/c/{quote(folder.name)}").replace("<", "\\u003c")))
 
 
@@ -168,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
         last, quiet = None, 0
         try:
             while True:
-                now = mapkit.stamp(folder)
+                now = graphboard.stamp(folder)
                 if now != last or quiet >= 15:
                     self.wfile.write(f"event: map\ndata: {now}\n\n".encode() if now != last else b": still here\n\n")
                     self.wfile.flush()
@@ -181,7 +181,7 @@ class Handler(BaseHTTPRequestHandler):
     def chat(self, name, action, length):
         """The chat's actions. They start programs on this computer, so they need a header no other site can send."""
         folder = self.folder(name)
-        if self.headers.get("X-Mapkit") != "1" or not folder:
+        if self.headers.get("X-Graphboard") != "1" or not folder:
             return self.send("refused", 403, "text/plain")
         try:
             body = json.loads(self.rfile.read(length) or b"{}")
@@ -201,7 +201,7 @@ class Handler(BaseHTTPRequestHandler):
     def act(self, name, length):
         """What the content screen's controls do. Like the chat, they need a header no other site can send."""
         folder = self.folder(name)
-        if self.headers.get("X-Mapkit") != "1" or not folder:
+        if self.headers.get("X-Graphboard") != "1" or not folder:
             return self.send("refused", 403, "text/plain")
         try:
             body = json.loads(self.rfile.read(length) or b"{}")
@@ -238,8 +238,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(json.dumps(cms.data(folder), default=str), kind="application/json")
             if len(parts) == 4 and parts[2] == "module":     # a module's part of the content screen
                 module = parts[3].removesuffix(".js")
-                script = mapkit.PACKS / module / "cms.js"
-                if module in mapkit.modules_in(mapkit.PACKS) and script.is_file():
+                script = graphboard.PACKS / module / "cms.js"
+                if module in graphboard.modules_in(graphboard.PACKS) and script.is_file():
                     return self.send(script.read_text(), kind="text/javascript")
             if parts[2:] == ["impact"]:
                 wanted = parse_qs(urlsplit(self.path).query).get("id", [""])[0]
@@ -249,17 +249,17 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(str(error), 404, "text/plain")
             if parts[2:] == ["map"]:
                 base = f"/c/{quote(folder.name)}"
-                live = {"json": f"{base}/map.json", "events": f"{base}/events", "stamp": mapkit.stamp(folder)}
-                return self.send(mapkit.render({**mapkit.build(folder), "live": live}))
+                live = {"json": f"{base}/map.json", "events": f"{base}/events", "stamp": graphboard.stamp(folder)}
+                return self.send(graphboard.render({**graphboard.build(folder), "live": live}))
             if parts[2:] == ["review"]:
                 return self.send(review(folder))
             if parts[2:] == ["chat"]:
                 base = f"/c/{quote(folder.name)}"
                 name = str(info_of(folder).get("name") or folder.name)
                 hint = ("Give it anything: a file in material/, pasted notes, what you were told."
-                        if mapkit.pack_of(folder)["name"] == "business" else
+                        if graphboard.pack_of(folder)["name"] == "business" else
                         "What would you like to map? Talk, paste, ask, or name a file in material/.")
-                link = ("" if mapkit.pack_of(folder)["name"] == "business" else
+                link = ("" if graphboard.pack_of(folder)["name"] == "business" else
                         f"<a href='{base}/review' target=_blank style='margin:0'>Review</a>")
                 return self.send(chat.PAGE.replace("__REVIEW__", link).replace("__HINT__", hint).replace("__TITLE__", e(name)).replace("__MAP__", f"{base}/map")
                                  .replace("__BACK__", base).replace("__BASE__", json.dumps(f"{base}/chat")))
@@ -268,9 +268,9 @@ class Handler(BaseHTTPRequestHandler):
                 talk = chat.chat_for(folder)
                 entries, total = talk.since(int(after) if after.isdigit() else 0)
                 return self.send(json.dumps({"entries": entries, "total": total, "busy": talk.busy,
-                                             "web": mapkit.web_allowed(folder)}), kind="application/json")
+                                             "web": graphboard.web_allowed(folder)}), kind="application/json")
             if parts[2:] == ["map.json"]:
-                return self.send(json.dumps(mapkit.build(folder)), kind="application/json")
+                return self.send(json.dumps(graphboard.build(folder)), kind="application/json")
             if parts[2:] == ["events"]:
                 return self.events(folder)
             if parts[2] == "file":
@@ -294,15 +294,15 @@ class Handler(BaseHTTPRequestHandler):
         parts = [unquote(p) for p in urlsplit(self.path).path.split("/") if p]
         if parts == ["new"]:
             try:
-                if form.get("pack") == mapkit.GENERAL:
+                if form.get("pack") == graphboard.GENERAL:
                     name = form.get("name", "").strip() or f"Map {time.strftime('%Y-%m-%d %H%M%S')}"
-                    mapkit.shared_catalog(self.root)
-                    folder = mapkit.new_client(self.root, name, pack=mapkit.GENERAL)
+                    graphboard.shared_catalog(self.root)
+                    folder = graphboard.new_client(self.root, name, pack=graphboard.GENERAL)
                     return self.go(f"/c/{quote(folder.name)}")
-                folder = mapkit.new_client(self.root, form.get("name", ""), website=form.get("website", ""))
+                folder = graphboard.new_client(self.root, form.get("name", ""), website=form.get("website", ""))
                 return self.go(f"/c/{quote(folder.name)}")
             except FileExistsError:
-                return self.go(f"/c/{quote(mapkit.slugify(form.get('name', '')))}")
+                return self.go(f"/c/{quote(graphboard.slugify(form.get('name', '')))}")
             except ValueError as error:
                 return self.send(str(error), 400, "text/plain")
         folder = self.folder(parts[1]) if len(parts) == 3 and parts[0] == "c" else None
