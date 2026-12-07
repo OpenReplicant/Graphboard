@@ -193,7 +193,10 @@ embeddinggemma-300m, named in the bound.
 - Gates: nothing passes 3%. At 10% pooled, the classifier passes on dev (held-back upper bound 0.0945 over 1,042) and runs
   475 of 951 on test, but 67 of 475 (14.1%, Wilson upper 0.175) are wrong, so **the dev bound did not hold on test.** The
   decision model alone passes nothing at 10%. Not admitted at write.
-- My reading, unchecked: the Wilson bound treats spans as independent, but errors cluster within a document, and PET's dev has only
-  28 documents; a bound that counts by document (cluster bootstrap or a design-effect correction), a shift margin, or checking
-  each new document against System 2 would be the honest versions. The harness suggests the same: a more varied dev, a margin, or
-  online checking.
+- My first reading was wrong. I guessed the Wilson bound failed because errors cluster by document. The harness checked: a
+  cluster bootstrap over the 28 dev documents gives a 95th percentile of 0.088 (gemma) and 0.094 (nomic), below the Wilson upper
+  bounds (0.095, 0.101), with per-document error rates from 0.00 to about 0.20 and a design effect under 1. So within dev the
+  Wilson bound is, if anything, conservative. The 14.1% on test is a **shift from dev to test** that no resampling of dev can show.
+  Admission flipping between two embedders of equal accuracy (0.0945 against 0.101 around a 0.10 line) is a boundary effect, not
+  a difference between them. The remedy is a gate that accounts for shift (a margin learned from leave-documents-out variation) or
+  online checking against System 2 on each new document, which is the harness's next step.
