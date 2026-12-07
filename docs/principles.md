@@ -127,3 +127,20 @@ asked before the types are in view) is real, but our three questions have no sep
 here. It also took far longer to record (about an hour for 1,786 spans, against minutes for the three questions), though
 other work shared the machine, so that timing is not a clean measure. One run, one wording: the `none` description was
 not tuned. Keep the three questions; the single choice is not worth switching to on this evidence.
+
+### Candidate proposal on PET (2026-12-06, `bench/pet_candidates.py`)
+
+Overlap recall (a proposed span shares a token with a gold span of that type), all 1,410 gold spans, no gold used to build
+the candidates:
+
+| source | recall | Actor | Activity | Activity Data | candidates per gold span |
+|---|---|---|---|---|---|
+| GLiNER large (definition labels) | 0.279 | 0.65 | 0.00 | 0.22 | 0.40 |
+| spaCy noun chunks | 0.660 | 1.00 | 0.05 | 1.00 | 1.31 |
+| spaCy verbs | 0.363 | 0.00 | 0.95 | 0.07 | 0.79 |
+| noun chunks + verbs | **0.994** | 1.00 | 0.99 | 1.00 | 2.10 |
+
+GLiNER found no activities at all (they are verbs; it looks for entities). Plain parsing covers nearly every gold span with
+about two decider questions per gold span. Caveats: overlap is generous (a long chunk touching a gold span counts), boundaries
+are not scored here, and PET's text is short and plain, which suits the parser. Next: record the decision model on these
+candidates and score end to end, with the same dev/test split.
