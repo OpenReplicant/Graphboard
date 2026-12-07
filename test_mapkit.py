@@ -1372,6 +1372,21 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(sorted(json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]), ["memory", "self"])
         self.assertEqual(mapkit.build(self.root / "self")["problems"], [])
 
+    def test_the_agent_takes_extra_servers_from_a_file_and_allows_only_what_is_listed(self):
+        import agent
+        (self.root / "agent-servers.json").write_text(json.dumps(
+            {"mcpServers": {"s1pair": {"command": "s1pair", "args": ["mcp"]}}, "allow": {"s1pair": ["skills", "decide"]}, "plugins": ["/x/morphogen"]}))
+        with unittest.mock.patch.object(agent, "workspace", lambda root: root / "work"):
+            args, work = agent.command(self.root, "claude")
+        self.assertEqual(sorted(json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]), ["memory", "s1pair", "self"])
+        allowed = args[args.index("--allowedTools") + 1:]
+        self.assertIn("mcp__s1pair__decide", allowed)
+        self.assertNotIn("mcp__s1pair__refit", allowed)
+        self.assertEqual(args[args.index("--plugin-dir") + 1], "/x/morphogen")
+        (self.root / "agent-servers.json").write_text(json.dumps({"mcpServers": {"memory": {"command": "x"}}}))
+        with unittest.mock.patch.object(agent, "workspace", lambda root: root / "work"), self.assertRaises(ValueError):
+            agent.command(self.root, "claude")
+
 
 class DashboardTest(unittest.TestCase):
     def setUp(self):

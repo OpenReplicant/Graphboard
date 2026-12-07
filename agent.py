@@ -58,6 +58,21 @@ def workspace(root, source=mapkit.HERE):
     return path
 
 
+def extras(root):
+    """Servers the operator adds in <root>/agent-servers.json: {"mcpServers": {name: {command, args, env}}, "allow": {name: [tools]}, "plugins": [folders]}.
+    Each plugin folder is passed to Claude Code as --plugin-dir for this launch only.
+    Only the tools listed under allow run without asking; the rest follow the manual permission mode. memory and self are reserved."""
+    path = Path(root) / "agent-servers.json"
+    if not path.exists():
+        return {}, [], []
+    data = json.loads(path.read_text())
+    servers = data.get("mcpServers", {})
+    if {"memory", "self"} & set(servers):
+        raise ValueError(f"{path}: the names memory and self are reserved")
+    allow = [f"mcp__{name}__{tool}" for name, tools in data.get("allow", {}).items() if name in servers for tool in tools]
+    return servers, allow, [str(Path(p).expanduser()) for p in data.get("plugins", [])]
+
+
 def command(root, claude, model=None):
     """(arguments, folder to start in). Sets up the three folders."""
     root = Path(root).expanduser().resolve()
@@ -66,6 +81,8 @@ def command(root, claude, model=None):
     selfmap.refresh(own)
     mapkit.shared_catalog(root)
     servers = {name: mapkit.mcp_config(folder)["mcpServers"]["mapkit"] for name, folder in (("memory", remembers), ("self", own))}
+    added, allowed, plugins = extras(root)
+    servers.update(added)
     run = f"UV_OFFLINE=1 {shlex.quote(str(mapkit.HERE / 'mapkit.py'))} hook"
     hook = lambda what: [{"hooks": [{"type": "command", "command": f"{run} {what} {shlex.quote(str(remembers))}"}]}]
     # The maps are changed through their servers, which apply the approval setting; never by writing the files.
@@ -78,7 +95,7 @@ def command(root, claude, model=None):
     args = [claude, "--permission-mode", "manual", "--setting-sources", "project", "--strict-mcp-config",
             "--mcp-config", json.dumps({"mcpServers": servers}), "--settings", json.dumps(settings),
             "--append-system-prompt", about, "--add-dir", str(mapkit.HERE),
-            *(["--model", model] if model else []), "--allowedTools", "mcp__memory", "mcp__self"]
+            *(["--model", model] if model else []), *[a for p in plugins for a in ("--plugin-dir", p)], "--allowedTools", "mcp__memory", "mcp__self", *allowed]
     return args, work
 
 
