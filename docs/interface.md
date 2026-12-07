@@ -417,3 +417,15 @@ does not exist yet; people mark which items are cells and own their rules; evide
 verifying its chain, and recorded on the cell's item with a new proof kind for judge records (not mapkit's weaker
 `inferred`); option shape (`fills`, `parameters`, `licence`) is plausible but untested until the judge reads it. Nothing
 moves between projects before mapkit writes the same entity files. Verdict budget defaults: 5 per held-out set, alpha 0.05.
+
+### Morphogen changes that touch mapkit (2026-12-06; PR #125 merged, #126 awaiting the owner's merge)
+
+- A deterministic scorer on a fixed held-out set must print `per_case` (`{id: {"group": document, metric: value}}`) beside its
+  totals; the judge now refuses to pass a totals-only one, since its rounds are only reruns. `bench/score_pet.py` already does
+  this (group = document). At alpha 0.01 per verdict a set needs at least 7 groups that all improve before a pass is possible;
+  PET's test directory has 14 documents with proposed spans (17 documents in all), so there is little room, and the 8r status
+  warning will say so.
+- The evidence file (#126): one line of canonical JSON per record in `seq` order at `<git common dir>/morphogen/evidence.jsonl`
+  or the operator's `evidence_file`; `morphogen evidence --export FILE` writes the same lines. **When mapkit reads it, keep
+  the raw lines, not only what is derived**: that copy is an anchor, and `morphogen evidence --verify --against COPY.jsonl`
+  names the first record a rewritten log no longer holds as we saw it, which the chain alone cannot detect.
