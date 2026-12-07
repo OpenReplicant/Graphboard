@@ -34,10 +34,20 @@ model reads), answer. A wrong answer can come from any of them, so each stage ge
 |---|---|---|
 | LongMemEval | questions over long multi-session chat histories: extraction, multi-session reasoning, temporal reasoning, knowledge updates, abstention; evidence sessions labelled | the closest to graph memory: facts change, time matters, "I don't know" is an answer; Graphiti and Cognee were benchmarked on it |
 | LoCoMo | question answering over very long conversations: single-hop, multi-hop, temporal, adversarial | evidence turns labelled, so retrieval can be scored alone |
-| MemoryAgentBench | accurate retrieval, test-time learning, long-range understanding, conflict resolution | covers learning over attempts, which the harness cares about |
+| MemoryAgentBench | accurate retrieval, test-time learning, long-range understanding, selective forgetting (the abstract's four; not "conflict resolution" as first written) | covers learning over attempts, which the harness cares about |
 
-Order: LoCoMo first (smallest, evidence turns labelled, so stages 1 and 2 can be scored without ingest), then LongMemEval's
+Order: LoCoMo first (smallest, evidence turns believed labelled, so stages 1 and 2 can be scored without ingest), then LongMemEval's
 smaller setting, then MemoryAgentBench. Sizes are unchecked; ask before each download.
+
+Checked against the arXiv abstracts on 2026-12-06 (abstracts only, nothing downloaded; the full papers are still unread):
+- LongMemEval (2410.10813, ICLR 2025): 500 questions in scalable user-assistant chat histories; the five abilities above.
+  Not in the abstract: history sizes, the judge, whether evidence is labelled.
+- LoCoMo (2402.17753): conversations of about 300 turns and 9K tokens on average, up to 35 sessions, built from personas and
+  temporal event graphs and checked by human annotators; tasks are question answering, event summarisation and multimodal dialogue
+  generation. Not in the abstract: counts, QA categories, scoring, evidence labels.
+- MemoryAgentBench (2507.05257, Hu, Wang, McAuley): four competencies; existing long-context datasets turned into multi-turn form
+  plus new ones. Not in the abstract: sizes, scoring.
+**Still unverified, and the plan depends on them:** evidence labels in each set (stage 1 needs them) and each set's judge.
 
 ## Baselines, one run each, same answering model
 
@@ -82,6 +92,21 @@ earlier showed it only matches a notes file.
   answering is System 2.
 - Morphogen: a cell over recorded retrieval (settings only first) judged on dev, one verdict on test; later retrieval code.
 - Substrate: calls these through contracts; none of it is built there.
+
+## Symbols and concepts (the owner's idea, 2026-12-06)
+
+Idea: learn *concepts* and the *symbols* that point at them, so a word shared by several things resolves to the right one.
+In mapkit's terms: items are the concepts; names and aliases are the symbols; `same.py` decides whether a mention is a known
+concept or a new one. Test before building any model:
+1. Measure how often a wrong merge or a missed link is the cause of a wrong benchmark answer (stage 3 against stage 2). If it
+   is a small share, the idea waits.
+2. A cheap first form needs no new model: embed the mention with its line, compare with each candidate concept's name,
+   aliases and graph neighbours, and ask the decision model only when the top two are close. Score it on existing sets:
+   Re-DocRED's mention clusters (`vertexSet`: mentions grouped into entities) and Abt-Buy, against `same.py` as it is.
+3. The harness's small classifier (features, head, embedding of span and line; its plan 2b) is the same family and may be the
+   same model, so the two uses should share one backend and one calibration.
+Prior art to read first, cited from memory: entity linking (BLINK, GENRE, ReFinED), word-sense disambiguation, and knowledge-graph
+embeddings.
 
 ## Open
 
