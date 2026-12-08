@@ -121,7 +121,7 @@ def client(folder):
     link = (f"<p><a href='{e(site, quote=True)}' rel=noreferrer target=_blank>{e(site)}</a></p>"
             if site.startswith(("http://", "https://")) else "")
     link += f"<p><a href='{base}/cms'>Open the content view</a></p>"
-    return page(str(i.get("name") or folder.name), f"<a href=/>← Clients</a><h1>{e(str(i.get('name') or folder.name))}</h1>{link}"
+    return page(str(i.get("name") or folder.name), f"<a href=/>← Boards</a><h1>{e(str(i.get('name') or folder.name))}</h1>{link}"
                 f"<div class=card><form method=post action='{base}/info'><label>Stage<select name=stage>{options}</select></label>"
                 f"{field('contact', 'Contact')}{field('next_step', 'Next step')}<button>Save</button></form></div>"
                 f"<div class=card><h2>Findings</h2>{found}</div>"

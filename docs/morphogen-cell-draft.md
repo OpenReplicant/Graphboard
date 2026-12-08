@@ -20,13 +20,15 @@ spec:
     change: policy/pet_policy.py#NONE_MIN in 0.0..1.0
     run: python policy/replay.py
     score: python policy/score_pet.py
-    better: {f1: {higher: true, min: 0.01, gain: absolute, aggregate: mean}}
+    better: {accuracy: {higher: true, min: 0.01, gain: absolute, aggregate: mean}}
     tests: python -m unittest -q policy.test_pet_policy
     rounds: {warmup: 0, repeats: 2, max_repeats: 2}
 ```
-Open work before it can run: `policy/` does not exist. Today's code is `bench/pet_policy.py` (GLiNER tiers),
-`bench/pet_run.py`, `bench/score_pet.py`. They must be re-pointed at the spaCy corpus, with `NONE_MIN` the only changeable
-setting; the metric key (`f1` here, a placeholder; use the scorer's real key, probably accuracy) must match the scorer's per_case key.
+Chosen 2026-12-08 (the owner left the choice to Claude) as the first thing Morphogen judges. `policy/` now exists on the
+spaCy records; `NONE_MIN` is the only changeable setting. `python3 policy/split.py /outside/pet` writes the data folders.
+On dev (28 documents, 2078 spans): accuracy 0.7243 at 0.65, 0.7348 at 0.8. The test documents were not scored.
+This judges the replay policy, not the skill the demo agent makes.
+Still a person's: adding the cell above as `catalog-info.yaml`, writing the operator file, and the verdict.
 
 ## Operator file (`morphogen.local.yaml`, uncommitted, written by the owner)
 ```yaml

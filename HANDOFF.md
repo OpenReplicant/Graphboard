@@ -11,7 +11,7 @@ mostly the board tool it grew from: one folder per board, cited items, checks, a
 It replaces the old Knowledge Kernel in Substrate. Apache-2.0 (LICENSE still has the owner-name placeholder).
 
 ## State
-- Branch `general-graph-map`, pushed to `github.com/OpenReplicant/Graphboard` (public). `./test.sh`: 104 pass, 1 skipped
+- Branch `general-graph-map`, pushed to `github.com/OpenReplicant/Graphboard` (public). `./test.sh`: 109 tests pass, 1 skipped
   without a database.
 - The owner is renaming the folder (it was `~/Projects/mapkit`) and will set up the GitHub repo when it is time, keeping
   history; `OpenReplicant/kernel` is to be archived, not overwritten.
@@ -34,6 +34,12 @@ Gaps: the engine has no wire (the harness meets graphboard by files and wires, s
 operation; boards are not stored in Postgres; the first answer after a change rebuilds the graph (445 ms on 91 items, then 5 ms); nothing
 starts `watch`; in `approve: add` mode a changed file's update waits for the user; the content screen cannot open an
 outside source's file; the stale display was not looked at in a browser.
+
+Old names still around, and when each goes: `docs/deprecations.md`.
+
+Demo run, 2026-12-08 (throwaway folder): Sonnet and Haiku both remembered, recalled, made a skill and decided; neither
+recorded an outcome in a later session or got a verdict. The harness has since added `recent_decisions`; not rerun.
+Morphogen's first cell is `policy/` (`docs/morphogen-cell-draft.md`), not yet marked.
 
 ## Next
 The observation record (`docs/architecture.md`; open: a hand edit of `board.yaml` becomes an observation, proposed), pack

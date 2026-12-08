@@ -102,7 +102,7 @@ const action = (text, run) => { const b = el('button', text, 'link'); b.onclick 
 const closer = () => action(embedded ? '× Close' : '← Overview', () => { selected = null; mark(null); overview(); tell({graphboard: 'select', id: null}); });
 function quotes(side, list) {
   if (!list.length) side.append(el('div', 'Nothing cited.', 'missing'));
-  for (const e of list) { const q = el('blockquote', e.quote), c = el('cite', `${e.trust} · ${e.source} · `); c.append(el('span', e.trust === 'recalled' ? 'no source' : {found: '✓ found in file', missing: '✗ not found', unchecked: 'not checked'}[e.status], e.status)); q.append(c); side.append(q); }
+  for (const e of list) { const q = el('blockquote', e.quote), c = el('cite', `${e.trust} · ${e.source} · `); c.append(el('span', e.trust === 'recalled' ? 'no source' : {found: '✓ found in file', missing: '✗ not found', stale: '⚠ stale: the source changed', unchecked: 'not checked'}[e.status], e.status)); q.append(c); side.append(q); }
 }
 async function redraw() { load(FULL); await draw(); if (selected && I[selected]) { show(selected); } else overview(); }
 function showEdge(id) {
@@ -154,9 +154,9 @@ function overview() {
   for (const [title, rows] of PACK.lists?.() || []) list(title, rows);
 }
 function header() {
-  const quotes = D.items.flatMap(i => i.evidence), bad = quotes.filter(e => e.status === 'missing').length;
+  const quotes = D.items.flatMap(i => i.evidence), bad = quotes.filter(e => e.status === 'missing').length, old = quotes.filter(e => e.status === 'stale').length;
   $('title').textContent = D.title;
-  $('sum').textContent = `${quotes.filter(e => e.status === 'found').length} of ${quotes.length} quotes found in their files${bad ? ` · ${bad} NOT FOUND` : ''}` +
+  $('sum').textContent = `${quotes.filter(e => e.status === 'found').length} of ${quotes.length} quotes found in their files${bad ? ` · ${bad} NOT FOUND` : ''}${old ? ` · ${old} stale` : ''}` +
     (D.problems.length ? ` · ${D.problems.length} problems` : '');
   $('numbers').replaceChildren(...D.numbers.map(m => { const b = el('button', null, 'num'); b.append(el('b', m.value || '?'), el('span', m.title, 'dim')); b.onclick = () => show(m.id); return b; }));
 }
