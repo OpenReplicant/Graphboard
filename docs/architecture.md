@@ -71,8 +71,9 @@ it, and RDF stays an export (`graph.py` writes Turtle). Two backends keep the in
    packs' own code, notes, fetch and file reads) still use the folder directly.
 2. The observation record, and a test that rebuilding from it gives the same map. To settle here: `map.yaml` is edited by
    hand and by `reshape` today. Proposed: a hand edit is picked up as an observation.
-3. Locators, fingerprints, stale.
-4. watch: one folder or git repo adapter, end to end, with cause and depth limit.
+3. Done 2026-12-07 for folders and git repos: locators, fingerprints, stale (`sources.py`).
+4. Done 2026-12-07 in a first form: `watch` on one folder or repo, cause logged; the chain stops at one step because a
+   source may not hold the map. Observers of the board, and so a real depth limit, are not built.
 5. The Postgres backend, to find where the interface assumes files.
 6. A second source of a different shape, then an API with one safe action, then a UI for many sources.
 

@@ -2,7 +2,7 @@
 
     observe, remember     propose changes; the checks and the map's approval setting decide what saves
     decide                a person's judgment on what waits, or an undo
-    items, find, recall, context, impact, affected, rollup, query      asking
+    items, find, recall, context, impact, affected, rollup, query, answer      asking
     waiting, mode, log, stamp      what waits, who may save, what was done, whether anything changed
 
 So far this stands in front of the file store and changes nothing about how it behaves. Not here yet: the record of
@@ -10,6 +10,7 @@ observations, watch, and allowed (who may see or do what)."""
 
 from pathlib import Path
 
+import answers
 import approval
 import graph
 import graphboard
@@ -63,6 +64,10 @@ class Board:
 
     def query(self, sparql):
         return graph.query(self.folder, sparql)
+
+    def answer(self, request):
+        """The questions of a decision request that registered queries can answer."""
+        return answers.answer(self.folder, request)
 
     def waiting(self):
         return approval.queue(self.folder)

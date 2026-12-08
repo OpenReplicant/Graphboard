@@ -1,8 +1,15 @@
-# Requests from the Dual-Process Harness (2026-12-07) [proposal]
+# Requests from the Dual-Process Harness (2026-12-07) [built in part]
+
+**Built the same day**: 1 as `link_fields` on the item, `fields` on exported edges; 2 as `transition` links,
+`fields: {prior: 1, counts: {action: {signature: {effect: n}}}}`, the signature being the rule's conditions, and `changes` alike with typed `old -> new` outcomes (appearances as `absent -> value` under the signature `absent`); 3 as
+`engine.py` on Postgres + pgvector (the owner chose Postgres over LadybugDB), a library with no wire and no `query` yet;
+4 as `queries.yaml` and `POST /c/<map>/v1/systemone`, leaving unanswerable questions out of `answers`.
 
 Written by the harness session at the owner's request, for graphboard's next session to weigh. Nothing here is decided;
 the owner decides. The projects meet through files and wires only (`docs/interface.md`); none of this asks graphboard to
 import harness code.
+
+Asked later, not built: a check that no grader, label, gold or reward edge or field is in an exported graph.
 
 ## Why now
 

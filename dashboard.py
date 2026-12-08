@@ -288,6 +288,15 @@ class Handler(BaseHTTPRequestHandler):
         parts = [unquote(p) for p in urlsplit(self.path).path.split("/") if p]
         if len(parts) == 3 and parts[0] == "c" and parts[2] == "act":
             return self.act(parts[1], length)
+        if len(parts) == 4 and parts[0] == "c" and parts[2:] == ["v1", "systemone"]:     # the decision wire; reads only
+            folder = self.folder(parts[1])
+            if not folder:
+                return self.send("not found", 404, "text/plain")
+            try:
+                found = Board(folder).answer(json.loads(self.rfile.read(length) or b"{}"))
+            except (ValueError, OSError) as error:
+                return self.send(str(error), 400, "text/plain")
+            return self.send(json.dumps(found), kind="application/json")
         if len(parts) == 4 and parts[0] == "c" and parts[2] == "chat":
             return self.chat(parts[1], parts[3], length)
         form = {k: v[0] for k, v in parse_qs(self.rfile.read(length).decode(), keep_blank_values=True).items()}

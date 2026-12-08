@@ -31,6 +31,8 @@ What a map may contain comes from a pack under packs/ (client.yaml names it) and
     graphboard.py rollup FOLDER ITEM         a branch along partOf: what is in it, what crosses its edge (--depth N)
     graphboard.py tools FOLDER               the encoders, processors and decoders the map's pack lists
     graphboard.py run FOLDER TOOL            run one (--dry-run); changes go through checks and approval
+    graphboard.py watch FOLDER               read the sources client.yaml names where they are; mark what went stale
+    graphboard.py answer FOLDER REQUEST      a decision request answered by the queries in queries.yaml
     graphboard.py export FOLDER              write graph/nodes.jsonl, graph/edges.jsonl and graph/graph.ttl
     graphboard.py candidates|connections     from the design module (packs/design): slots filled, ports joined
 """
@@ -57,6 +59,7 @@ import yaml
 
 import history
 import reshape
+import sources
 import storage
 
 HERE = Path(__file__).resolve().parent
@@ -85,22 +88,35 @@ def plain(value):
 
 
 def verify(folder, source, quote):
-    """'found', 'missing', or 'unchecked' (a web page or no line: nothing is fetched)."""
+    """'found', 'missing', 'stale' (a named source's cited lines have changed) or 'unchecked' (a web page or no line:
+    nothing is fetched)."""
+    if source.startswith(("http://", "https://")):
+        return "unchecked"
+    outside = sources.cited(folder, source)
+    if outside:
+        lines, claimed = outside
+        if claimed and (not lines or sources.fingerprint(lines) != claimed):
+            return "stale"
+        return "found" if lines and quoted(quote, lines) else "missing"
     cited = CITED.match(source)
-    if source.startswith(("http://", "https://")) or not cited:
+    if not cited:
         return "unchecked"
     path = (folder / cited[1]).resolve()
     if not path.is_relative_to(folder) or not path.is_file():
         return "missing"
     first, last = int(cited[2]), int(cited[3] or cited[2])
-    span = squash("\n".join(path.read_text(errors="replace").splitlines()[first - 1:last]))
+    return "found" if quoted(quote, path.read_text(errors="replace").splitlines()[first - 1:last]) else "missing"
+
+
+def quoted(quote, lines):
+    span = squash("\n".join(lines))
     parts = re.split(r'"\s+"', quote.strip().removeprefix('"').removesuffix('"'))
-    return "found" if all(squash(p) and squash(p) in span for p in parts) else "missing"
+    return all(squash(p) and squash(p) in span for p in parts)
 
 
 PALETTE = ["#4f5bd5", "#0ea5a4", "#ef6c3b", "#8b5cf6", "#22a55b", "#f59e0b", "#3b82f6", "#a16207", "#db2777", "#64748b"]
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,59}$")
-RESERVED = {"title", "description", "evidence", "type", "types", "relations", "requires", "proof", "derive", "was", "aliases"}
+RESERVED = {"title", "description", "evidence", "type", "types", "relations", "requires", "proof", "derive", "was", "aliases", "link_fields"}
 
 
 def type_spec(name, spec):
@@ -149,6 +165,22 @@ def edge_proof(folder, slug, rel, proof, problems):
             problems.append(f"{slug}: quote not found at {m[2]} (proof of {key})")
         for t in [target] if target else rel[relation]:
             out.setdefault(f"{relation}:{t}", {"trust": m[1], "source": m[2], "quote": m[3], "status": status})
+    return out
+
+
+def link_fields(slug, rel, written, problems):
+    """What a link itself carries (counts, probabilities, thresholds), written on the item that has the link as
+    link_fields: {"relation:target": {name: value}}."""
+    out = {}
+    if written is not None and not isinstance(written, dict):
+        problems.append(f"{slug}: link_fields should be a mapping of relation:target to a mapping")
+        return out
+    for key, fields in (written or {}).items():
+        relation, _, target = str(key).partition(":")
+        if target not in rel.get(relation, []) or not isinstance(fields, dict):
+            problems.append(f"{slug}: link_fields {key} needs an existing link and a mapping")
+            continue
+        out[str(key)] = fields
     return out
 
 
@@ -323,6 +355,7 @@ def build(folder, doc=None):
                            if k not in RELATIONS and k not in ("title", "evidence") and plain(v)}}
         item["aliases"] = many(fields.get("aliases"))
         item["edge_proof"] = edge_proof(folder, slug, item["rel"], fields.get("proof"), problems)
+        item["link_fields"] = link_fields(slug, item["rel"], fields.get("link_fields"), problems)
         item["was"], broken = history.read(fields.get("was"))
         if broken:
             problems.append(f"{slug}: {broken}")
@@ -368,7 +401,7 @@ def stamp(folder):
     files = [p for p in folder.rglob("*") if p.is_file() and not p.name.endswith(".tmp")
              and p.relative_to(folder).parts[0] != "graph"
              and not any(x.startswith(".") for x in p.relative_to(folder).parts)]
-    return f"{max((p.stat().st_mtime_ns for p in files), default=0)}-{len(files)}{storage.of(folder).mark()}"
+    return f"{max((p.stat().st_mtime_ns for p in files), default=0)}-{len(files)}{storage.of(folder).mark()}{sources.stamp(folder)}"
 
 
 def what_ifs(folder):
@@ -432,7 +465,7 @@ def apply_changes(doc, changes, folder):
             fields = items[where[name]][name]
             history.note(fields, change, add or many(change.get("evidence")), as_of)
             for k, v in change.items():
-                if k == "proof" and isinstance(v, dict) and isinstance(fields.get(k), dict):
+                if k in ("proof", "link_fields") and isinstance(v, dict) and isinstance(fields.get(k), dict):
                     v = {**fields[k], **v}
                 if v is None:
                     fields.pop(k, None)
@@ -507,6 +540,10 @@ def edit_map(folder, changes, dry_run=False):
     after = build(folder, doc)
     had = reshape.carried(before["problems"], changes)
     new = [p for p in after["problems"] if p not in had]
+    stale = lambda d: {(e["source"], e["quote"]) for i in d["items"] for e in [*i["evidence"], *i["edge_proof"].values()]
+                       if e["status"] == "stale"}
+    new += [f"{source}: the lines there do not match this fingerprint; read them again and cite without @"
+            for source, _ in sorted(stale(after) - stale(before))]
     if not new and not dry_run:
         kept.write(yaml.dump(doc, Dumper=Written, sort_keys=False, allow_unicode=True, width=120))
         import graph
@@ -787,6 +824,12 @@ def main(argv=None):
     s.add_argument("folder", type=Path)
     s.add_argument("tool")
     s.add_argument("--dry-run", action="store_true")
+    s = sub.add_parser("watch")
+    s.add_argument("folder", type=Path)
+    s.add_argument("--once", action="store_true")
+    s = sub.add_parser("answer")
+    s.add_argument("folder", type=Path)
+    s.add_argument("request", help="a decision request as JSON")
     s = sub.add_parser("export")
     s.add_argument("folder", type=Path)
     s = sub.add_parser("review")
@@ -845,6 +888,19 @@ def main(argv=None):
         except ValueError as e:
             print(e, file=sys.stderr)
             return 1
+        return 0
+    if args.command in ("watch", "answer"):
+        from board import Board
+        try:
+            if args.command == "watch":
+                sources.watch(args.folder, once=args.once)
+            else:
+                print(json.dumps(Board(args.folder).answer(json.loads(args.request))))
+        except (ValueError, OSError) as e:
+            print(e, file=sys.stderr)
+            return 1
+        except KeyboardInterrupt:
+            pass
         return 0
     if args.command in ("rollup", "tools", "run"):
         import modules
@@ -955,8 +1011,8 @@ def main(argv=None):
     else:
         data = build(args.folder)
     quotes = [e for i in data["items"] for e in i["evidence"]]
-    count = {s: sum(e["status"] == s for e in quotes) for s in ("found", "missing", "unchecked")}
-    print(f"{len(data['items'])} items; quotes: {count['found']} found, {count['missing']} missing, "
+    count = {s: sum(e["status"] == s for e in quotes) for s in ("found", "missing", "stale", "unchecked")}
+    print(f"{len(data['items'])} items; quotes: {count['found']} found, {count['missing']} missing, {count['stale']} stale, "
           f"{count['unchecked']} not checked (web or no line)")
     for problem in data["problems"]:
         print("  " + problem)

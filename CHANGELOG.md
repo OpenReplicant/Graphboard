@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased (2026-12-07)
+- Fields on links; learned transitions as links with counts; graph engine operations (Postgres + pgvector);
+  registered queries answering on the decision wire; outside sources cited in place, `watch`, stale claims.
 - `board.py`: the first slice of the board interface (observe, decide, ask) over the file store; the MCP server, interfaces and command line use it.
 - Renamed mapkit to graphboard: `graphboard.py`, `ROOT/graphboard.yaml`, `.graphboard/` state, MCP server `graphboard`, `GRAPHBOARD_NO_WEB`.
 - Agent: optional `agent-servers.json` adds MCP servers, allowed tools and plugin folders to the launch.

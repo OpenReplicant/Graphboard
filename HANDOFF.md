@@ -11,27 +11,30 @@ mostly the map tool it grew from: one folder per map, cited items, checks, appro
 It replaces the old Knowledge Kernel in Substrate. Apache-2.0 (LICENSE still has the owner-name placeholder).
 
 ## State
-- Branch `general-graph-map`, no remote, nothing pushed. `./test.sh`: 99 pass. Last commit `9756ee9`.
+- Branch `general-graph-map`, pushed to `github.com/OpenReplicant/Graphboard` (public). `./test.sh`: 104 pass, 1 skipped
+  without a database.
 - The owner is renaming the folder (it was `~/Projects/mapkit`) and will set up the GitHub repo when it is time, keeping
   history; `OpenReplicant/kernel` is to be archived, not overwritten.
 - `board.py` covers the MCP server, interfaces and command line. `approval`, `recall`, `graph`, `reshape`, `selfmap`, pack
   scripts, notes, fetch and file reads still use the map folder directly.
 
-## Waiting: requests from the harness (2026-12-07)
-The Dual-Process Harness session asked for four things, most valuable first: edge properties (`fields` on
-`edges.jsonl`), the experience pack's learned rules written as `transition` edges with counts, an embeddings sidecar,
-and a SPARQL query answering in the decision wire's shape. Read `docs/harness-requests-2026-12-07.md` and raise it with
-the owner; nothing is agreed or built.
+## Built 2026-12-07 (the owner asked for "all of it")
+- Harness requests: `link_fields` on links (exported as edge `fields`; reified in Turtle); the experience pack writes
+  `transition` links with counts; `engine.py` (reference in memory, Postgres + pgvector); `answers.py` (`queries.yaml`,
+  MCP `answer`, `graphboard.py answer`, `POST /c/<map>/v1/systemone`).
+- Outside sources: `sources:` in `client.yaml`, `sources.py` (locator with fingerprint, stale, `graphboard.py watch`).
+- Postgres is the engine of choice (owner, 2026-12-07). Test it: run the `pgvector/pgvector:0.8.7-pg17-bookworm` image,
+  then `GRAPHBOARD_PG=postgresql://... ./test.sh`.
 
-## Next (proposed to the owner, not yet agreed)
-One thin path before the observation record, because it makes this the thing described:
-1. a locator for a file in an outside folder or git repo, with a fingerprint;
-2. an encoder that reads it without copying;
-3. a watcher that notices change, with cause and depth limit;
-4. stale claims shown on the content screen.
-Proposed first source: graphboard's own repo (`selfmap.py` reads it already). Then the order in `docs/architecture.md`:
-observation record (open: a hand edit of `map.yaml` becomes an observation, proposed), pack scripts get the board instead of
-the folder, one set of module kinds, Postgres as a second backend, `allowed`, actions. Rewrite the README opening.
+Gaps: the engine has no wire (the harness meets graphboard by files and wires, so it cannot call it yet) and no `query`
+operation; maps are not stored in Postgres; each wire answer rebuilds the graph (405 ms seen on 91 items); nothing
+starts `watch`; in `approve: add` mode a changed file's update waits for the user; the content screen cannot open an
+outside source's file; the stale display was not looked at in a browser.
+
+## Next
+The observation record (`docs/architecture.md`; open: a hand edit of `map.yaml` becomes an observation, proposed), pack
+scripts get the board instead of the folder, one set of module kinds, Postgres as a second map store, `allowed`, actions.
+Rewrite the README opening.
 
 ## After renaming the folder
 - Claude Code memory is keyed by path. Copy it, NEW being the new folder name:

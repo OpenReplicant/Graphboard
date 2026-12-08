@@ -19,6 +19,7 @@ import yaml
 import graphboard
 import reshape
 import same
+import sources
 import storage
 
 MODES = ("review", "add", "auto")
@@ -127,6 +128,9 @@ def complete(folder, changes):
     """An evidence line that names a line but quotes nothing gets the whole line as its quote. It is marked inferred:
     pointing at a line is not saying it states the claim, so it waits for the user unless the setting is auto."""
     def one(line):
+        said = graphboard.EVIDENCE.match(str(line))
+        if said and sources.cited(Path(folder).resolve(), said[2]):
+            return f"{said[1]} | {sources.pinned(Path(folder).resolve(), said[2])} | {said[3]}"
         m = BARE.match(str(line))
         if not m:
             return line

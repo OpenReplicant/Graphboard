@@ -158,6 +158,13 @@ def server(folder):
 
     @mcp.tool()
     @told
+    def answer(state: dict, questions: dict) -> str:
+        """Typed questions answered from the map by its registered queries, as a decision response in JSON. Questions
+        the map cannot answer are left out."""
+        return json.dumps(here.answer({"state": state, "questions": questions}))
+
+    @mcp.tool()
+    @told
     def read(path: str, start: int = 1, lines: int = 200) -> str:
         """A text file in this map folder, with line numbers, for quoting."""
         text = inside(path).read_text(errors="replace").splitlines()

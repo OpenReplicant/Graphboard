@@ -397,6 +397,119 @@ class CoreTest(unittest.TestCase):
             modules.run(folder, "nothing")
 
 
+class LinkFieldsTest(unittest.TestCase):
+    def test_a_link_carries_fields_through_export_query_and_rename(self):
+        import graph
+        with tempfile.TemporaryDirectory() as d:
+            folder = graphboard.new_client(d, "x", pack="general")
+            item = lambda name, **more: {"set": name, "type": "thing", "evidence": ["recalled | model | test"], **more}
+            self.assertEqual(graphboard.edit_map(folder, [{"define_type": "thing"}, item("b"),
+                item("a", needs="b", link_fields={"needs:b": {"p": 0.9}})])[1], [])
+            self.assertNotEqual(graphboard.edit_map(folder, [{"set": "a", "link_fields": {"needs:zz": {"p": 1}}}])[1], [])
+            self.assertEqual(graphboard.edit_map(folder, [{"rename": "b", "to": "c"}])[1], [])
+            self.assertEqual(graph.load(folder)[2], [{"source": "a", "relation": "needs", "target": "c", "fields": {"p": 0.9}}])
+            self.assertEqual(graph.query(folder, "SELECT ?p WHERE { ?l mk:p ?p }"), "p\n0.9")
+
+
+class AnswerTest(unittest.TestCase):
+    def test_registered_queries_answer_in_the_wires_shape_and_leave_the_rest(self):
+        import answers
+        with tempfile.TemporaryDirectory() as d:
+            folder = graphboard.new_client(d, "x", pack="general")
+            item = lambda name, **more: {"set": name, "type": "thing", "evidence": ["recalled | model | test"], **more}
+            graphboard.edit_map(folder, [{"define_type": "thing"}, item("b"), item("c"), item("a", needs=["b", "c"])])
+            (folder / "queries.yaml").write_text(
+                'has: {type: noul, params: [x], sparql: "ASK { ?x mk:needs ?y }"}\n'
+                'which: {type: choice, params: [x], sparql: "SELECT ?choice WHERE { ?x mk:needs ?choice }"}\n')
+            ask = lambda x: answers.answer(folder, {"state": {"x": x} if x else {}, "questions": {
+                "has": {"type": "noul", "instructions": "?"}, "other": {"type": "noul", "instructions": "?"},
+                "which": {"type": "choice", "instructions": "?", "criteria": {"b": "", "c": "", "d": ""}}}})["answers"]
+            self.assertEqual(ask("a")["has"]["noul"], 1.0)
+            self.assertEqual(ask("a")["which"]["probabilities"], {"b": 0.5, "c": 0.5, "d": 0.0})
+            self.assertEqual((ask("b")["has"]["noul"], "which" in ask("b"), ask(None)), (0.0, False, {}))
+
+
+class EngineTest(unittest.TestCase):
+    """The reference engine always; Postgres when GRAPHBOARD_PG holds a database's address."""
+
+    def exercise(self, one, other):
+        one.upsert_node("a", {"type": "fact"})
+        one.upsert_node("a", {"title": "A"})
+        one.upsert_edge("a", "transition", "b", {"prior": 1})
+        self.assertEqual((one.count("a", "transition", "b", "turn"), one.count("a", "transition", "b", "turn", 2)), (1, 3))
+        self.assertEqual(one.neighbours("a"), [{"source": "a", "relation": "transition", "target": "b",
+                                                "fields": {"prior": 1, "turn": 3}}])
+        self.assertEqual((len(one.neighbours("b", back=True)), one.neighbours("b"), one.neighbours("a", "needs")), (1, [], []))
+        one.put("a", "m/1", [1, 0])
+        one.put("b", "m/1", [0, 1])
+        self.assertEqual([i for i, _ in one.nearest("m/1", [0.9, 0.1], 2)], ["a", "b"])
+        self.assertAlmostEqual(one.nearest("m/1", [1, 0], 1)[0][1], 1.0)
+        with tempfile.TemporaryDirectory() as d:
+            one.export(d)
+            other.load(d)
+        self.assertEqual(other.rows(), one.rows())
+
+    def test_reference(self):
+        import engine
+        self.exercise(engine.Files(), engine.Files())
+
+    @unittest.skipUnless(os.environ.get("GRAPHBOARD_PG"), "no database named in GRAPHBOARD_PG")
+    def test_postgres(self):
+        import engine, uuid
+        url = os.environ["GRAPHBOARD_PG"]
+        self.exercise(engine.Postgres(url, uuid.uuid4().hex), engine.Postgres(url, uuid.uuid4().hex))
+
+
+class OutsideSourceTest(unittest.TestCase):
+    def test_a_source_is_cited_in_place_and_a_change_makes_the_claim_stale(self):
+        import approval, sources
+        with tempfile.TemporaryDirectory() as d:
+            code = Path(d) / "code"
+            code.mkdir()
+            (code / "a.py").write_text('"""Does the thing."""\n')
+            (code / ".env").write_text("TOKEN=1\n")
+            folder = graphboard.new_client(Path(d) / "maps", "x", pack="general")
+            info = yaml.safe_load((folder / "client.yaml").read_text())
+            (folder / "client.yaml").write_text(yaml.safe_dump({**info, "sources": {"code": str(code)}, "approve": "auto"}))
+            mark, lines = sources.look(folder)
+            self.assertTrue(any("saved: added document" in l for l in lines), lines)
+            self.assertFalse((folder / "material/a.py").exists())
+            self.assertEqual(sources.look(folder, mark)[1], [])
+            self.assertEqual(sources.look(folder)[1], [])          # a repeat changes nothing
+            self.assertEqual(graphboard.verify(folder, "code:.env:L1", '"TOKEN=1"'), "missing")
+            item = graphboard.build(folder)["items"][0]
+            cite = item["evidence"][0]["source"]
+            self.assertRegex(cite, r"^code:a.py:L1@[0-9a-f]{12}$")
+            # A claim about it, then the line changes: the encoder renews its own, the other stays and is stale.
+            approval.submit(folder, [{"set": "claim", "type": "document", "evidence": ['stated | code:a.py:L1 | "the thing"']}])
+            before = graphboard.stamp(folder)
+            (code / "a.py").write_text('"""Does another thing."""\n')
+            self.assertNotEqual(graphboard.stamp(folder), before)
+            _, lines = sources.look(folder, mark)
+            self.assertTrue(any(l.startswith("stale: claim cites") for l in lines), lines)
+            self.assertEqual([i for i, _ in sources.stale_claims(folder)], ["claim"])
+            self.assertEqual(graphboard.build(folder)["problems"], [])
+            # A new claim cannot bring in a fingerprint that does not match.
+            self.assertTrue(graphboard.edit_map(folder, [{"set": "claim", "add_evidence": [f'stated | {cite} | "made up"']}])[1])
+
+
+class AppearanceTest(unittest.TestCase):
+    def test_a_lookup_that_makes_a_fact_known_is_counted(self):
+        import modules, approval, graph
+        with tempfile.TemporaryDirectory() as d:
+            folder = graphboard.new_client(d, "w", pack="experience")
+            (folder / "material/traces").mkdir(parents=True)
+            for e in range(8):
+                seen = [{"user": "u"}, {"user": "u", "status": "pending"}, {"user": "u", "status": "pending"}]
+                steps = [{"index": i, "verdict": "run", "action": "look", "state": {"observation": o}} for i, o in enumerate(seen)]
+                (folder / f"material/traces/ep{e}.json").write_text(json.dumps({"steps": steps}))
+            modules.run(folder, "traces")
+            modules.run(folder, "learn")
+            approval.decide(folder, "all", True)
+            found = [x["fields"]["changes"]["look"]["absent"] for x in graph.load(folder)[2] if x["relation"] == "transition"]
+            self.assertEqual(found, [{'absent -> "pending"': 7}])
+
+
 class ExperienceTest(unittest.TestCase):
     """A made-up world: a thing seen at (right, forward), turning, and picking up a named item."""
 
@@ -437,6 +550,16 @@ class ExperienceTest(unittest.TestCase):
         self.assertRegex(score, r"changes foreseen +rules (\d+)/\1 ")
         self.assertIn("nothing changes 0/", score)
         self.assertNotIn("waiting", modules.run(self.folder, "learn"))
+        import graph
+        edges = graph.load(self.folder)[2]
+        counted = [e["fields"]["counts"] for e in edges if e["relation"] == "transition"]
+        self.assertTrue(any("turn" in c for c in counted))
+        self.assertTrue(any("gains its item" in under for c in counted for under in c.get("take", {}).values()))
+        light = [e["fields"] for e in edges if e["relation"] == "transition"]
+        for fields in light:           # every labelled outcome has its typed one
+            total = lambda part: sum(n for by in fields[part].values() for under in by.values() for n in under.values())
+            self.assertEqual(total("counts"), total("changes"))
+        self.assertTrue(any(" -> " in move for f in light for by in f["changes"].values() for u in by.values() for move in u))
 
 
 class ToolsOverMcpTest(unittest.TestCase):

@@ -23,7 +23,7 @@ SINGLE = ("partOf",)            # links an item has one of; others add up
 ITEM_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,59}")
 WORD = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,59}")                               # a type or relation
 REF = re.compile(r"@([<>]?)([A-Za-z][\w-]*)(?=\.[A-Za-z])")                     # in an expression: @item. or @<relation.
-OWN = ("title", "evidence", "was", "aliases", "proof", "requires", "derive")    # merged each in its own way
+OWN = ("title", "evidence", "was", "aliases", "proof", "requires", "derive", "link_fields")    # merged each in its own way
 
 many = history.many
 
@@ -57,6 +57,21 @@ def swapped(value, old, new):
         return value
     out = unique([new if str(v) == old else v for v in many(value)])
     return out if isinstance(value, list) else out[0]
+
+
+def rekeyed(fields, old, new, relation=False):
+    """Link fields and link proofs are keyed relation:target: follow a renamed target, or with RELATION a relation."""
+    for part in ("link_fields", "proof"):
+        if isinstance(fields.get(part), dict):
+            out = {}
+            for key, value in fields[part].items():
+                head, colon, tail = str(key).partition(":")
+                if relation and head == old:
+                    head = new
+                elif not relation and colon and tail == old:
+                    tail = new
+                out[head + colon + tail] = value
+            fields[part] = out
 
 
 # ---- expressions in requires: and derive:
@@ -138,6 +153,7 @@ def follow_item(doc, relations, old, new):
         for entry in many(fields.get("was")):
             if name != new and isinstance(entry, dict) and entry.get("property") in relations:
                 entry["value"] = swapped(entry.get("value"), old, new)
+        rekeyed(fields, old, new)
         expressions(fields, old, new)
     for question in doc.get("questions") or []:
         if isinstance(question, dict) and str(question.get("about")) == old:
@@ -283,6 +299,13 @@ def merge(doc, change, relations):
     past += gone
     if past:
         into["was"] = sorted(past, key=lambda w: str(w.get("until", "")) if isinstance(w, dict) else "")
+    rekeyed(from_, a, b)
+    carried_over = {**(from_.get("link_fields") or {}), **(into.get("link_fields") or {})}
+    carried_over = {k: v for k, v in carried_over.items() if k.partition(":")[2] not in (a, b)}
+    if carried_over:
+        into["link_fields"] = carried_over
+    else:
+        into.pop("link_fields", None)
     if kept_proof:
         into["proof"] = kept_proof
     support(into, [*evidence, *moved, *many(change.get("add_evidence"))])
@@ -363,6 +386,7 @@ def rename_relation(doc, change, relations, reserved):
         for w in many(fields.get("was")):
             if isinstance(w, dict) and w.get("property") == old:
                 w["property"] = new
+        rekeyed(fields, old, new, relation=True)
         expressions(fields, old, new, relation=True)
     return [f"renamed the relation {old} to {new}"]
 

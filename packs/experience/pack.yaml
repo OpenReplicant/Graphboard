@@ -10,6 +10,8 @@ processors:
 types:
   world:  {note: "an environment that can be observed and acted on", color: "#0ea5e9"}
   action: {note: "something an agent can do in it", color: "#22c55e"}
+  fact:   {note: "a feature of what is observed, that some action changes", color: "#f59e0b"}
   rule:   {note: "what an action changes, and when; learned, and scored on held-back episodes", color: "#a855f7"}
 relations:
   about: {labels: [About, Rules], affects: source}
+  transition: {labels: [Changes from, Changes into]}

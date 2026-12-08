@@ -68,9 +68,9 @@ const ofType = t => D.items.filter(i => i.type === t);
 const matching = list => list.filter(i => !filter || `${i.title} ${i.type} ${i.id}`.toLowerCase().includes(filter.toLowerCase()));
 const linksOf = id => D.items.flatMap(i => Object.entries(i.rel).flatMap(([r, ts]) => ts.filter(t => I[t] && (i.id === id || t === id)).map(t => [i.id, r, t])));
 const source = (text, path, line) => link(text, `/source/${encodeURIComponent(path)}${line ? ':' + line : ''}`);
-const quoteBlock = e => { const [, path, line] = e.source.match(/^(.*?)(?::L(\d+))?$/); const there = D.files.includes(path);
-  const state = e.trust === 'recalled' ? 'no source' : {found: '✓ found', missing: '✗ not found', unchecked: 'not checked'}[e.status] || e.status;
-  return el('div', {}, el('blockquote', {textContent: e.quote}), el('div', {className: 'small dim'}, `${e.trust} · `, there ? source(`${path}${line ? ' line ' + line : ''} →`, path, line) : e.source, ' · ', el('span', {className: e.status === 'missing' ? 'fails' : '', textContent: state}))); };
+const quoteBlock = e => { const [, path, line] = e.source.match(/^(.*?)(?::L(\d+)(?:-L?\d+)?(?:@[0-9a-f]+)?)?$/); const there = D.files.includes(path);
+  const state = e.trust === 'recalled' ? 'no source' : {found: '✓ found', missing: '✗ not found', unchecked: 'not checked', stale: '⚠ stale: the source changed'}[e.status] || e.status;
+  return el('div', {}, el('blockquote', {textContent: e.quote}), el('div', {className: 'small dim'}, `${e.trust} · `, there ? source(`${path}${line ? ' line ' + line : ''} →`, path, line) : e.source, ' · ', el('span', {className: e.status === 'missing' ? 'fails' : e.status === 'stale' ? 'why' : '', textContent: state}))); };
 
 // A map's modules add to this screen: packs/<name>/cms.js puts {sections, item(i) -> {hide, before, after}} here.
 const MODULES = {};
@@ -79,7 +79,9 @@ const active = () => (D.modules || []).map(n => MODULES[n]).filter(Boolean);
 const SECTIONS = {
   items: {label: 'Items', count: () => D.items.length, show() {
     const list = matching(D.items);
-    return [table(['Item', 'Type', 'Links', 'Sources'], list.map(i => ['/item/' + encodeURIComponent(i.id), el('span', {}, dot(i.type), i.title), i.type, linksOf(i.id).length, i.evidence.length])), !list.length && dim(D.items.length ? 'Nothing matches.' : 'Nothing mapped yet. Talk in the chat, or put files in material/.')];
+    const old = i => i.evidence.some(e => e.status === 'stale');
+    const count = D.items.filter(old).length;
+    return [count ? el('p', {className: 'why', textContent: `${count} item${count > 1 ? 's rest' : ' rests'} on a source that has since changed.`}) : null, table(['Item', 'Type', 'Links', 'Sources'], list.map(i => ['/item/' + encodeURIComponent(i.id), el('span', {}, dot(i.type), i.title, old(i) ? el('span', {className: 'why small', textContent: '  stale'}) : null), i.type, linksOf(i.id).length, i.evidence.length])), !list.length && dim(D.items.length ? 'Nothing matches.' : 'Nothing mapped yet. Talk in the chat, or put files in material/.')];
   }},
   graph: {label: 'Graph', count: () => '', show() {
     frame ||= el('iframe', {src: BASE + '/map?embed=1', title: 'Graph'});

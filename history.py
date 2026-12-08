@@ -6,7 +6,7 @@ and read() when it builds the map; leave those two doing nothing and there is no
 
 import datetime
 
-UNTRACKED = {"evidence", "proof", "requires", "derive"}   # support and rules, not what is so
+UNTRACKED = {"evidence", "proof", "requires", "derive", "link_fields"}   # support and rules, not what is so
 KEYS = {"property", "value", "until"}
 
 

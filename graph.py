@@ -43,7 +43,9 @@ def load(folder):
         fields = {k: typed((raw.get(i["id"]) or {}).get(k, v)) for k, v in i["fields"].items()}
         nodes.append({"id": i["id"], "type": i["type"], "term": i["term"], "title": i["title"], "fields": fields,
                       "evidence": i["evidence"], **({"was": i["was"]} if i["was"] else {})})
-        edges += [{"source": i["id"], "relation": r, "target": t} for r, ts in i["rel"].items() for t in ts if t in known]
+        edges += [{"source": i["id"], "relation": r, "target": t,
+                   **({"fields": i["link_fields"][f"{r}:{t}"]} if f"{r}:{t}" in i["link_fields"] else {})}
+                  for r, ts in i["rel"].items() for t in ts if t in known]
     return data, nodes, edges
 
 
@@ -84,6 +86,15 @@ def rdf(folder):
         for predicate in {key(e["relation"]), URIRef(iri(data["relation_terms"].get(e["relation"], f"mk:{e['relation']}")))}:
             if not str(predicate).startswith(NS + "term:"):
                 g.add((at(e["source"]), predicate, at(e["target"])))
+        if e.get("fields"):      # rdflib has no RDF 1.2 triple terms: the link is described by a node of its own
+            link = mk["link:" + "/".join(quote(e[k], safe="-_.") for k in ("source", "relation", "target"))]
+            g.add((link, RDF.type, RDF.Statement))
+            g.add((link, RDF.subject, at(e["source"])))
+            g.add((link, RDF.predicate, key(e["relation"])))
+            g.add((link, RDF.object, at(e["target"])))
+            for name, value in e["fields"].items():
+                value = json.dumps(value, sort_keys=True) if isinstance(value, (dict, list)) else value
+                g.add((link, key(name), Literal(value)))
     return g
 
 
@@ -239,15 +250,27 @@ def rollup(folder, name, depth=1):
     return "\n".join(([f"part of: {', '.join(sorted(above))}"] if above else []) + walk(name, 0, {name}))
 
 
-def query(folder, sparql, limit=200):
-    """A SELECT or ASK query over the map. Nothing outside the map is read."""
+def item_iri(name):
+    return NS + "item:" + quote(name, safe="-_.")
+
+
+def prefixes():
+    return "".join(f"PREFIX {p}: <{a}>\n" for p, a in {**PREFIXES, "mk": NS, "item": NS + "item:"}.items())
+
+
+def local_only(sparql):
+    """Refuse a query that would read outside the map."""
     import rdflib.plugins.sparql
     rdflib.plugins.sparql.SPARQL_LOAD_GRAPHS = False
     if re.search(r"(?<![\w:?$-])(service|load|from)(?![\w:-])", sparql, re.I):
         raise ValueError("queries read only this map: no SERVICE, LOAD or FROM")
-    prefixes = "".join(f"PREFIX {p}: <{a}>\n" for p, a in {**PREFIXES, "mk": NS, "item": NS + "item:"}.items())
+
+
+def query(folder, sparql, limit=200):
+    """A SELECT or ASK query over the map. Nothing outside the map is read."""
+    local_only(sparql)
     try:
-        result = rdf(folder).query(prefixes + sparql)
+        result = rdf(folder).query(prefixes() + sparql)
         if result.type == "ASK":
             return "yes" if result.askAnswer else "no"
         if result.type != "SELECT":
