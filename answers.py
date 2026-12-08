@@ -1,4 +1,4 @@
-"""Typed questions answered by a query over the map instead of a model, in the decision wire's shape.
+r"""Typed questions answered by a query over the map instead of a model, in the decision wire's shape.
 
 A person registers them in the map folder's queries.yaml:
 
@@ -7,16 +7,32 @@ A person registers them in the map folder's queries.yaml:
     size:      {type: score,  sparql: "SELECT ?score WHERE { ... }"}
 
 params are taken from the request's state and bound as the query's variables: an item's name binds the item, anything
-else a literal. What the graph says has probability 1; a choice with ?weight shares it in proportion. A question the
+else a literal.
+
+An ASK that finds nothing says no, even when the fact was never there. known: is an ASK, with the same params, of what
+must be in the graph before the question is answered at all; if it fails, the question is left out:
+
+    delivered: {type: noul, params: [order], known: "ASK { ?order mk:status ?s }",
+                sparql: "ASK { ?order mk:status \"delivered\" }"}
+
+A request's state may carry facts for that one call, never saved, in the rows `export` writes:
+
+    facts: {nodes: [{id, type, fields}], edges: [{source, relation, target, fields}]}
+
+They are queried together with the map: a node is item:<id> (joining the map's item of that name), mk:type "<type>",
+mk:<field> value; an edge is mk:<relation>. The sender answers for their being certain. What the graph says has probability 1; a choice with ?weight shares it in proportion. A question the
 graph cannot answer (not registered, a param missing, no rows, another type) is left out, for the next tier."""
 
+import json
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import quote
 
 import yaml
 
 import graph
+import storage
 
 
 def registered(folder):
@@ -28,6 +44,55 @@ def registered(folder):
         raise ValueError(f"queries.yaml: {e}")
 
 
+HELD = {}       # folder -> (what the map was, its RDF graph, {item: IRI})
+
+
+def of_map(folder):
+    """The map's RDF graph and item names, rebuilt only when the map or its card changes."""
+    folder = Path(folder).resolve()
+    card = folder / "client.yaml"
+    mark = storage.of(folder).read(), card.read_text() if card.is_file() else None
+    held = HELD.get(folder)
+    if not held or held[0] != mark:
+        held = HELD[folder] = mark, graph.rdf(folder), {n["id"]: graph.item_iri(n["id"]) for n in graph.load(folder)[1]}
+    return held[1], held[2]
+
+
+def with_facts(rdf, items, facts):
+    """Copies of the graph and the names, holding the request's FACTS as well."""
+    from rdflib import Graph, Literal, URIRef
+    if not isinstance(facts, dict):
+        raise ValueError("facts has nodes and edges")
+    merged, names = Graph(), dict(items)
+    merged += rdf
+    key = lambda name: URIRef(graph.NS + quote(str(name), safe="-_."))
+
+    def node(id):
+        names[id] = graph.item_iri(id)
+        return URIRef(names[id])
+
+    def add(subject, fields):
+        for name, value in (fields or {}).items():
+            for v in value if isinstance(value, list) else [value]:
+                if v is not None:
+                    merged.add((subject, key(name), Literal(json.dumps(v, sort_keys=True) if isinstance(v, dict) else v)))
+
+    try:
+        for n in facts.get("nodes") or []:
+            subject = node(n["id"])
+            if n.get("type"):
+                merged.add((subject, key("type"), Literal(n["type"])))
+            add(subject, n.get("fields"))
+        for e in facts.get("edges") or []:
+            s, r, t = node(e["source"]), key(e["relation"]), node(e["target"])
+            merged.add((s, r, t))
+            if e.get("fields"):
+                graph.describe_link(merged, e["source"], e["relation"], e["target"], e["fields"])
+    except (KeyError, TypeError, AttributeError) as error:
+        raise ValueError(f"facts: a node needs id, an edge source, relation and target ({error!r})")
+    return merged, names
+
+
 def one(rdf, spec, asked, state, prefixes, items):
     """The answer to one question, or None."""
     from rdflib import Literal, URIRef
@@ -37,6 +102,13 @@ def one(rdf, spec, asked, state, prefixes, items):
             return None
         value = state[name]
         bound[name] = URIRef(items[value]) if value in items else Literal(value)
+    if spec.get("known"):
+        graph.local_only(spec["known"])
+        held = rdf.query(prefixes + spec["known"], initBindings=bound)
+        if held.type != "ASK":
+            raise ValueError("known: is an ASK")
+        if not held.askAnswer:
+            return None
     graph.local_only(spec["sparql"])
     result = rdf.query(prefixes + spec["sparql"], initBindings=bound)
     if spec["type"] == "noul":
@@ -76,11 +148,13 @@ def answer(folder, request):
               if n in known and isinstance(q, dict) and q.get("type") == known[n].get("type")}
     answers = {}
     if wanted:
-        rdf = graph.rdf(folder)
-        items = {n["id"]: graph.item_iri(n["id"]) for n in graph.load(folder)[1]}
+        state = request.get("state") or {}
+        rdf, items = of_map(folder)
+        if state.get("facts"):
+            rdf, items = with_facts(rdf, items, state["facts"])
         for name, asked in wanted.items():
             try:
-                found = one(rdf, known[name], asked, request.get("state") or {}, graph.prefixes(), items)
+                found = one(rdf, known[name], asked, state, graph.prefixes(), items)
             except Exception as e:  # rdflib raises many kinds for a bad query
                 raise ValueError(f"queries.yaml {name}: {str(e)[:200]}")
             if found:

@@ -86,16 +86,23 @@ def rdf(folder):
         for predicate in {key(e["relation"]), URIRef(iri(data["relation_terms"].get(e["relation"], f"mk:{e['relation']}")))}:
             if not str(predicate).startswith(NS + "term:"):
                 g.add((at(e["source"]), predicate, at(e["target"])))
-        if e.get("fields"):      # rdflib has no RDF 1.2 triple terms: the link is described by a node of its own
-            link = mk["link:" + "/".join(quote(e[k], safe="-_.") for k in ("source", "relation", "target"))]
-            g.add((link, RDF.type, RDF.Statement))
-            g.add((link, RDF.subject, at(e["source"])))
-            g.add((link, RDF.predicate, key(e["relation"])))
-            g.add((link, RDF.object, at(e["target"])))
-            for name, value in e["fields"].items():
-                value = json.dumps(value, sort_keys=True) if isinstance(value, (dict, list)) else value
-                g.add((link, key(name), Literal(value)))
+        if e.get("fields"):
+            describe_link(g, e["source"], e["relation"], e["target"], e["fields"])
     return g
+
+
+def describe_link(g, source, relation, target, fields):
+    """A link's fields in RDF. rdflib has no RDF 1.2 triple terms, so the link gets a node of its own."""
+    from rdflib import RDF, Literal, URIRef
+    mk = lambda name: URIRef(NS + name)
+    link = mk("link:" + "/".join(quote(part, safe="-_.") for part in (source, relation, target)))
+    g.add((link, RDF.type, RDF.Statement))
+    g.add((link, RDF.subject, URIRef(item_iri(source))))
+    g.add((link, RDF.predicate, mk(quote(relation, safe="-_."))))
+    g.add((link, RDF.object, URIRef(item_iri(target))))
+    for name, value in fields.items():
+        value = json.dumps(value, sort_keys=True) if isinstance(value, (dict, list)) else value
+        g.add((link, mk(quote(name, safe="-_.")), Literal(value)))
 
 
 def export(folder):

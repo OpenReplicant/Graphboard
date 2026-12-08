@@ -9,6 +9,8 @@ Written by the harness session at the owner's request, for graphboard's next ses
 the owner decides. The projects meet through files and wires only (`docs/interface.md`); none of this asks graphboard to
 import harness code.
 
+Also built: `state.facts` ({nodes, edges}) queried with the map for one call, and `known:` on a query.
+
 Asked later, not built: a check that no grader, label, gold or reward edge or field is in an exported graph.
 
 ## Why now

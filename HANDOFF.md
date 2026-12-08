@@ -21,13 +21,14 @@ It replaces the old Knowledge Kernel in Substrate. Apache-2.0 (LICENSE still has
 ## Built 2026-12-07 (the owner asked for "all of it")
 - Harness requests: `link_fields` on links (exported as edge `fields`; reified in Turtle); the experience pack writes
   `transition` links with counts; `engine.py` (reference in memory, Postgres + pgvector); `answers.py` (`queries.yaml`,
-  MCP `answer`, `graphboard.py answer`, `POST /c/<map>/v1/systemone`).
+  MCP `answer`, `graphboard.py answer`, `POST /c/<map>/v1/systemone`; a request's `state.facts` joins the map for that
+  call; a query's `known:` says what must be there before it answers).
 - Outside sources: `sources:` in `client.yaml`, `sources.py` (locator with fingerprint, stale, `graphboard.py watch`).
 - Postgres is the engine of choice (owner, 2026-12-07). Test it: run the `pgvector/pgvector:0.8.7-pg17-bookworm` image,
   then `GRAPHBOARD_PG=postgresql://... ./test.sh`.
 
 Gaps: the engine has no wire (the harness meets graphboard by files and wires, so it cannot call it yet) and no `query`
-operation; maps are not stored in Postgres; each wire answer rebuilds the graph (405 ms seen on 91 items); nothing
+operation; maps are not stored in Postgres; the first answer after a change rebuilds the graph (445 ms on 91 items, then 5 ms); nothing
 starts `watch`; in `approve: add` mode a changed file's update waits for the user; the content screen cannot open an
 outside source's file; the stale display was not looked at in a browser.
 

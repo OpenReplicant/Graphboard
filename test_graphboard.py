@@ -427,6 +427,23 @@ class AnswerTest(unittest.TestCase):
             self.assertEqual(ask("a")["has"]["noul"], 1.0)
             self.assertEqual(ask("a")["which"]["probabilities"], {"b": 0.5, "c": 0.5, "d": 0.0})
             self.assertEqual((ask("b")["has"]["noul"], "which" in ask("b"), ask(None)), (0.0, False, {}))
+            # Facts sent with a request join the map for that call only.
+            (folder / "queries.yaml").write_text(
+                'ok: {type: noul, params: [order], sparql: "ASK { ?order mk:status \\"delivered\\" ; mk:user ?u . '
+                '?me mk:type \\"identity\\" ; mk:user ?u . ?order mk:has item:a }"}\n')
+            facts = {"nodes": [{"id": "#W1", "type": "order", "fields": {"status": "delivered", "user": "u1"}},
+                               {"id": "me", "type": "identity", "fields": {"user": "u1"}}],
+                     "edges": [{"source": "#W1", "relation": "has", "target": "a"}]}
+            ok = lambda **state: answers.answer(folder, {"state": state, "questions": {"ok": {"type": "noul"}}})["answers"]
+            self.assertEqual(ok(order="#W1", facts=facts)["ok"]["noul"], 1.0)
+            self.assertEqual(ok(order="#W1")["ok"]["noul"], 0.0)
+            with self.assertRaises(ValueError):
+                ok(order="#W1", facts={"nodes": [{}]})
+            # A query can say what must be known first: without it the question is left out, not answered no.
+            (folder / "queries.yaml").write_text(
+                'ok: {type: noul, params: [order], known: "ASK { ?order mk:status ?s }", '
+                'sparql: "ASK { ?order mk:status \\"delivered\\" }"}\n')
+            self.assertEqual((ok(order="#W1"), ok(order="#W1", facts=facts)["ok"]["noul"]), ({}, 1.0))
 
 
 class EngineTest(unittest.TestCase):
