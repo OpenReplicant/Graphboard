@@ -2,11 +2,13 @@
 
     memory   <clients>/memory            grows from what is said; saves go through the memory map's approval setting
     self     <clients>/self              rebuilt from the running code at each start
-    work     <clients>/agent-workspace   a git worktree on the branch self/workspace, where it may change its code
+    work     <clients>/agent-workspace   a git worktree on the branch self/workspace (or self/workspace-… for a second
+                                         agent folder), where it may change its code
 
 Nothing here changes Claude Code's own settings: the servers, hooks and rules are passed to this one launch.
 Changes it makes to its code take effect only when a person merges them."""
 
+import hashlib
 import json
 import os
 import re
@@ -32,8 +34,8 @@ SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9
 
 def memory(root):
     folder = Path(root) / "memory"
-    if not folder.exists():
-        graphboard.new_client(root, "memory", pack="memory")
+    if not (folder / "client.yaml").exists():     # the folder may be there already, holding skills or notes
+        graphboard.new_client(root, "memory", pack="memory", into=True)
         info = yaml.safe_load((folder / "client.yaml").read_text())
         info.update({"web": False, "approve": "add"})
         (folder / "client.yaml").write_text(yaml.safe_dump(info, sort_keys=False))
@@ -47,8 +49,12 @@ def workspace(root, source=graphboard.HERE):
         raise ValueError(f"{source} has uncommitted changes: commit them first, so the agent's workspace holds the "
                          "code that is running")
     if not path.exists():
-        exists = git("rev-parse", "--verify", "--quiet", BRANCH).returncode == 0
-        made = git("worktree", "add", str(path), BRANCH) if exists else git("worktree", "add", "-b", BRANCH, str(path))
+        git("worktree", "prune")                    # a workspace that was deleted no longer holds its branch
+        branch = BRANCH
+        if f"branch refs/heads/{BRANCH}\n" in git("worktree", "list", "--porcelain").stdout:
+            branch = f"{BRANCH}-{hashlib.sha1(str(path).encode()).hexdigest()[:6]}"    # another folder's agent has it
+        exists = git("rev-parse", "--verify", "--quiet", branch).returncode == 0
+        made = git("worktree", "add", str(path), branch) if exists else git("worktree", "add", "-b", branch, str(path))
         if made.returncode:
             raise ValueError(f"could not make the workspace: {made.stderr.strip()}")
     head = git("rev-parse", "HEAD").stdout.strip()
@@ -74,6 +80,10 @@ def extras(root):
     return servers, allow, [str(Path(p).expanduser()) for p in data.get("plugins", [])]
 
 
+def branch_of(work):
+    return subprocess.run(["git", "-C", str(work), "branch", "--show-current"], capture_output=True, text=True).stdout.strip() or BRANCH
+
+
 def command(root, claude, model=None):
     """(arguments, folder to start in). Sets up the three folders."""
     root = Path(root).expanduser().resolve()
@@ -91,7 +101,7 @@ def command(root, claude, model=None):
     settings = {"hooks": {"SessionStart": hook("session"), "UserPromptSubmit": hook("prompt")},
                 "permissions": {"deny": [*[f"Edit(/{folder}/**)" for folder in guarded],
                                          *[f"Edit(/{root / name})" for name in ("graphboard.yaml", "same-lines.yaml")]]}}
-    about = (SKILL.read_text() + f"\n\nYour running code: {graphboard.HERE} (read only). Your workspace: {work} (branch {BRANCH}). "
+    about = (SKILL.read_text() + f"\n\nYour running code: {graphboard.HERE} (read only). Your workspace: {work} (branch {branch_of(work)}). "
              f"The memory map: {remembers}. The self map: {own.resolve()}.")
     args = [claude, "--permission-mode", "manual", "--setting-sources", "project", "--strict-mcp-config",
             "--mcp-config", json.dumps({"mcpServers": servers}), "--settings", json.dumps(settings),

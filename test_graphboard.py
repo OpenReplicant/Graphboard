@@ -1485,6 +1485,33 @@ class AgentTest(unittest.TestCase):
         selfmap.refresh(folder, code)
         self.assertEqual(sorted(i["id"] for i in graphboard.build(folder)["items"]), ["b-py", "store"])
 
+    def test_a_folder_holding_only_skills_still_gets_a_memory_map(self):
+        import agent
+        root = self.root / "fresh"
+        (root / "memory/skills").mkdir(parents=True)
+        (root / "memory/notes").mkdir()
+        (root / "memory/notes/said.md").write_text("kept\n")
+        folder = agent.memory(root)
+        self.assertTrue((folder / "client.yaml").is_file() and (folder / "skills").is_dir())
+        self.assertEqual((folder / "notes/said.md").read_text(), "kept\n")
+        self.assertEqual(agent.memory(root), folder)
+
+    def test_a_second_agent_folder_gets_its_own_workspace_branch(self):
+        import agent, subprocess
+        code = self.root / "code2"
+        code.mkdir()
+        git = lambda *a: subprocess.run(["git", "-C", str(code), "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                                        check=True, capture_output=True)
+        git("init", "-q")
+        (code / "a").write_text("x")
+        git("add", "a")
+        git("commit", "-qm", "a")
+        one, two = (agent.workspace(self.root / n, code) for n in ("one", "two"))
+        self.assertEqual(agent.branch_of(one), "self/workspace")
+        self.assertRegex(agent.branch_of(two), r"^self/workspace-[0-9a-f]{6}$")
+        shutil.rmtree(two)
+        self.assertEqual(agent.workspace(self.root / "two", code), two)
+
     def test_the_workspace_holds_the_running_code(self):
         import agent, subprocess
         code = self.root / "code"

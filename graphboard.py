@@ -737,16 +737,18 @@ def save_note(folder, text, source="the operator"):
     return path
 
 
-def new_client(clients, name, pack=DEFAULT_PACK, website=""):
+def new_client(clients, name, pack=DEFAULT_PACK, website="", into=False):
     name = squash(name)
     pack = load_pack(pack)
     slug = slugify(name)
     if not slug:
         raise ValueError("the name needs a letter or a number")
     folder = Path(clients) / slug
-    folder.mkdir(parents=True, exist_ok=False)
+    if into and (folder / "client.yaml").exists():
+        raise FileExistsError(f"{folder} is a map already")
+    folder.mkdir(parents=True, exist_ok=into)      # into: make a map of a folder that holds other things, and keep them
     for sub in ("material", "analysis", "notes"):
-        (folder / sub).mkdir()
+        (folder / sub).mkdir(exist_ok=into)
     (folder / ".mcp.json").write_text(json.dumps(mcp_config(folder), indent=1) + "\n")
     if pack["name"] != "business":
         info = {"name": name, "pack": pack["name"], "added": datetime.date.today().isoformat()}
