@@ -54,9 +54,10 @@ def home(root):
                      f"<div class=dim>{e(str(i.get('next_step') or ('no next step' if 'stage' in i else '')))}</div></a>")
     return page("graphboard", f"<h1>Boards</h1><div class=card><form method=post action=/new><input type=hidden name=pack value=general>"
                 f"<input name=name placeholder='A name (optional)' size=30> <button>Start a new board</button> "
-                f"<span class=dim>a blank graph and an empty chat</span></form></div><div class=card><form method=post action=/new>"
+                f"<span class=dim>a blank graph and an empty chat</span></form></div><div class=card>"
+                f"<details><summary>Add a business prospect</summary><form method=post action=/new>"
                 f"<input name=name placeholder='Business name' required size=30> "
-                f"<input name=website placeholder='Their website (optional)' size=30> <button>Add prospect</button></form>"
+                f"<input name=website placeholder='Their website (optional)' size=30> <button>Add prospect</button></form></details>"
                 f"<div class=dim>Folders in {e(str(root))}</div></div>"
                 f"<div class=grid>{''.join(cards) or '<div class=dim>No one yet.</div>'}</div>")
 
