@@ -17,6 +17,12 @@ It replaces the old Knowledge Kernel in Substrate. Apache-2.0 (LICENSE still has
 - `board.py` covers the MCP server, interfaces and command line. `approval`, `recall`, `graph`, `reshape`, `selfmap`, pack
   scripts, notes, fetch and file reads still use the map folder directly.
 
+## Waiting: requests from the harness (2026-12-07)
+The Dual-Process Harness session asked for four things, most valuable first: edge properties (`fields` on
+`edges.jsonl`), the experience pack's learned rules written as `transition` edges with counts, an embeddings sidecar,
+and a SPARQL query answering in the decision wire's shape. Read `docs/harness-requests-2026-12-07.md` and raise it with
+the owner; nothing is agreed or built.
+
 ## Next (proposed to the owner, not yet agreed)
 One thin path before the observation record, because it makes this the thing described:
 1. a locator for a file in an outside folder or git repo, with a fingerprint;
