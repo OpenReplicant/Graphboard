@@ -6,11 +6,11 @@ running anything, and correct this file.
 
 ## What exists, and what it proves
 
-- `recall.py`: words, links and optional embeddings return the few items of a map that bear on a message; `graph.context`
+- `recall.py`: words, links and optional embeddings return the few items of a board that bear on a message; `graph.context`
   returns an item's neighbourhood; `history.py` keeps changes; `same.py` decides same-or-new.
 - Evidence so far is all on made-up cases written by the same author as the module (`bench/recall.yaml`, the order-desk
   learning runs): 26/30 recall with no model, 30/30 with embeddings; recall roughly matches a notes file at a quarter of the
-  prompt size; it helps on large maps. None of this is a published benchmark, and "recall beats notes where notes no longer
+  prompt size; it helps on large boards. None of this is a published benchmark, and "recall beats notes where notes no longer
   fit" is not shown.
 - Extraction is only partly measured: entity typing (Re-DocRED people/organisations/places, PET business types). Relations,
   time, and updates to earlier facts, which conversations need, are not.

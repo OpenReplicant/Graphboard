@@ -1,6 +1,6 @@
-"""The board, the shared space of the blackboard graph (docs/architecture.md): what modules and interfaces use instead of reaching into a map folder.
+"""The board, the shared space of the blackboard graph (docs/architecture.md): what modules and interfaces use instead of reaching into a board folder.
 
-    observe, remember     propose changes; the checks and the map's approval setting decide what saves
+    observe, remember     propose changes; the checks and the board's approval setting decide what saves
     decide                a person's judgment on what waits, or an undo
     items, find, recall, context, impact, affected, rollup, query, answer      asking
     waiting, mode, log, stamp      what waits, who may save, what was done, whether anything changed
@@ -40,7 +40,7 @@ class Board:
         raise ValueError(f"no such decision: {verdict!r}")
 
     def items(self):
-        """The whole checked map."""
+        """The whole checked board."""
         return graphboard.build(self.folder)
 
     def find(self, words="", linked_to=None):

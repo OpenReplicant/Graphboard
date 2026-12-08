@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (2026-12-07)
+- A graph instance is now a board (was map); `board.yaml`, with old `map.yaml` folders still read.
 - `sealed: true`: a graph and requests to it may not name evaluation material. Fixed: the agent's memory map on a folder holding only skills; a second agent folder.
 - Fields on links; learned transitions as links with counts; graph engine operations (Postgres + pgvector);
   registered queries answering on the decision wire; outside sources cited in place, `watch`, stale claims.

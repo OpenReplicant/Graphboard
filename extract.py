@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Text to a proposed list of changes, without a language model writing the map. Stages, each usable alone:
+"""Text to a proposed list of changes, without a language model writing the board. Stages, each usable alone:
 
     split       a file into lines that keep their numbers (so every quote can be checked)
     candidates  spans that might be things: capitalised runs, **bold**, table first cells, a parenthesis's head
-    questions   made from the map's own types (and relations): "is `words`, as used in `message`, <the type's meaning>?"
+    questions   made from the board's own types (and relations): "is `words`, as used in `message`, <the type's meaning>?"
     propose     (optional) GLiNER reads each line and names spans with a type and a score; above its line the type is kept
     decide      the rest, and any candidate it did not cover: a decision model on this machine answers each, as a probability; calibrate.py's lines turn it into
                 yes / no / ask. Yes and ask are kept; what the model is unsure of is left for a person or a model to settle
@@ -11,7 +11,7 @@
 
     ./extract.py FOLDER material/overview.md [--decider http://127.0.0.1:8092] [--relations] [--out FILE]
 
-Nothing is written to the map; the changes go to FOLDER/.graphboard/extracted.yaml and a count of what was decided is
+Nothing is written to the board; the changes go to FOLDER/.graphboard/extracted.yaml and a count of what was decided is
 printed. Without --decider it lists the questions it would ask. The shipped lines (0.9 / 0.1) are not calibrated:
 every answer is logged to FOLDER/.graphboard/extract.jsonl so `calibrate` can set them. Gaps: lists written as "a, b or c"
 and lower-case things are not found as candidates yet, and a candidate is judged on its own line only."""
@@ -60,7 +60,7 @@ def plain(line):
 
 
 def candidates(line, known=()):
-    """The spans in LINE that might name a thing, longest first, each once. KNOWN: titles the map already holds."""
+    """The spans in LINE that might name a thing, longest first, each once. KNOWN: titles the board already holds."""
     text = plain(line)
     found = {}
     if "|" in text and not re.fullmatch(r"[\s|:-]+", text):
@@ -124,7 +124,7 @@ def gliner_proposer(model_id="urchade/gliner_large-v2.1", floor=0.3):
 
 def spacy_candidates(lines, known=()):
     """Candidates by spaCy (optional; install it in .venv-extract and run with that python): entities and noun chunks,
-    plus the map's own titles by an entity ruler. LINES: [text]. Returns one list of spans per line."""
+    plus the board's own titles by an entity ruler. LINES: [text]. Returns one list of spans per line."""
     import spacy
     if "nlp" not in _NLP:
         nlp = spacy.load("en_core_web_sm", disable=["lemmatizer"])

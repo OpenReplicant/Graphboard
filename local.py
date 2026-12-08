@@ -1,4 +1,4 @@
-"""An instance on a local model: a folder of maps with a graphboard.yaml saying which model answers.
+"""An instance on a local model: a folder of boards with a graphboard.yaml saying which model answers.
 
     model:
       gateway: http://127.0.0.1:8080/anthropic   anything that speaks Anthropic's Messages API (here, Bifrost)
@@ -39,11 +39,11 @@ FOREIGN = re.compile(r"^(ANTHROPIC_|CLAUDE|AWS_BEARER|CLOUD_ML|VERTEX_)")
 SPARE = ("query", "fetch", "catalog_add", "catalog_find", "run_tool", "pack_tools", "overview", "note", "edit", "recall")
 CALLS = 10                                   # tool calls for one message before it is stopped
 TURNS = 6                                    # recent messages and replies sent along
-SMALL = 60                                   # items a map may hold and still be sent whole
+SMALL = 60                                   # items a board may hold and still be sent whole
 
 
 def config(root):
-    """The model settings for the instance at ROOT, or None for an ordinary folder of maps."""
+    """The model settings for the instance at ROOT, or None for an ordinary folder of boards."""
     try:
         found = (yaml.safe_load((Path(root) / CONFIG).read_text()) or {}).get("model")
     except FileNotFoundError:
@@ -92,9 +92,9 @@ def shown(item):
 
 
 def listed(folder, data, message, said):
-    """The memory's lines about items: all of a small map; of a larger one, those recall picks for MESSAGE."""
+    """The memory's lines about items: all of a small board; of a larger one, those recall picks for MESSAGE."""
     items = data["items"]
-    count = f"Items in the map ({len(items)})"
+    count = f"Items on the board ({len(items)})"
     found = Board(folder).recall(message, [e["text"] for e in said], data=data) if len(items) > SMALL else None
     if found is None:                                     # small, or recall is off
         return [count + ":", *[shown(i) for i in items[:SMALL]], *(["- ... more: use `search`"] if len(items) > SMALL else [])]
@@ -114,12 +114,12 @@ def memory(folder, entries=(), message=""):
     data = Board(folder).items()
     types, links, _ = graphboard.everyday(data)
     said = [e for e in entries if e["who"] in ("you", "claude")][-TURNS:]
-    out = ["Types in this map: " + ("; ".join(f"{n} ({m[:60]})" if m else n for n, m in types.items()) or "none yet"),
-           "Link names in this map: " + ", ".join(links),
+    out = ["Types in this board: " + ("; ".join(f"{n} ({m[:60]})" if m else n for n, m in types.items()) or "none yet"),
+           "Link names in this board: " + ", ".join(links),
            *listed(folder, data, message, said)]
     waiting = Board(folder).waiting()
     if waiting:
-        out.append("Waiting for the user's approval (not in the map yet, do not send again):")
+        out.append("Waiting for the user's approval (not in the board yet, do not send again):")
         out += [f"- {approval.describe(e['change'])[:160]}" for e in waiting[-20:]]
     if said:
         out.append("Latest conversation:")
@@ -136,7 +136,7 @@ def prompt(folder, message, note, entries=()):
 
 
 def chat_command(folder, claude, message, cfg):
-    """Like chat.command, for a local model: a short system prompt of our own, the map's server and nothing else."""
+    """Like chat.command, for a local model: a short system prompt of our own, the board's server and nothing else."""
     return [claude, "-p", message, "--model", str(cfg["name"]), "--output-format", "stream-json", "--verbose",
             "--tools", "", "--strict-mcp-config", "--setting-sources", "project", "--disable-slash-commands",
             "--mcp-config", json.dumps(graphboard.mcp_config(folder)), "--allowedTools", "mcp__graphboard",
@@ -145,7 +145,7 @@ def chat_command(folder, claude, message, cfg):
 
 
 def create(root, name, gateway=GATEWAY, upstream=UPSTREAM, token_env=None):
-    """A new instance: its settings, one blank map, and the gateway's configuration."""
+    """A new instance: its settings, one blank board, and the gateway's configuration."""
     root = Path(root).expanduser().resolve()
     if (root / CONFIG).exists():
         raise ValueError(f"{root / CONFIG} is already there")

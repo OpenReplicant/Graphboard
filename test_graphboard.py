@@ -33,13 +33,13 @@ class MapTest(unittest.TestCase):
                 {"ask": "Who chases payment?", "about": "invoice"}])
             self.assertEqual(new, [])
             self.assertEqual(len(done), 3)
-            saved = (folder / "map.yaml").read_text()
+            saved = (folder / "board.yaml").read_text()
             # A bad quote, or dropping an item something points to, writes nothing.
             for bad in ([{"set": "fit", "add_evidence": [q(2, "Sam paints")]}], [{"drop": "invoice"}]):
                 self.assertNotEqual(graphboard.edit_map(folder, bad)[1], [])
-                self.assertEqual((folder / "map.yaml").read_text(), saved)
+                self.assertEqual((folder / "board.yaml").read_text(), saved)
             self.assertEqual(graphboard.edit_map(folder, [{"set": "fit", "title": "Fit the kitchen"}], dry_run=True)[1], [])
-            self.assertEqual((folder / "map.yaml").read_text(), saved)
+            self.assertEqual((folder / "board.yaml").read_text(), saved)
             with self.assertRaises(ValueError):
                 graphboard.edit_map(folder, [{"set": "new-thing", "title": "no type"}])
             # From a file, as the dashboard's chat must (it cannot approve heredocs).
@@ -47,9 +47,9 @@ class MapTest(unittest.TestCase):
             (folder / ".graphboard/changes.yaml").write_text("- {set: fit, description: Sam fits.}\n")
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(graphboard.main(["edit", str(folder), "--dry-run", ".graphboard/changes.yaml"]), 0)
-                self.assertNotIn("Sam fits.", (folder / "map.yaml").read_text())
+                self.assertNotIn("Sam fits.", (folder / "board.yaml").read_text())
                 self.assertEqual(graphboard.main(["edit", str(folder), ".graphboard/changes.yaml"]), 0)
-            self.assertIn("Sam fits.", (folder / "map.yaml").read_text())
+            self.assertIn("Sam fits.", (folder / "board.yaml").read_text())
             graphboard.edit_map(folder, [{"answered": "Who chases"}, {"set": "fit", "flowsTo": None}, {"drop": "invoice"}])
             data = graphboard.build(folder)
             self.assertEqual((data["questions"], [i["id"] for i in data["items"]], data["problems"]), ([], ["fit"], []))
@@ -98,7 +98,7 @@ class MapTest(unittest.TestCase):
     def test_core_names_no_pack_terms(self):
         # The core must work for any pack: business types and relations live only in packs/business.
         pack = graphboard.load_pack("business")
-        core = yaml.safe_load((HERE / "core.yaml").read_text())   # what every map has is the core's to name
+        core = yaml.safe_load((HERE / "core.yaml").read_text())   # what every board has is the core's to name
         words = (set(pack["types"]) | set(pack["relations"])) - set(core["types"]) - set(core["relations"])
         for name in ("graphboard.py", "dashboard.py", "page.html"):
             text = (HERE / name).read_text()
@@ -133,7 +133,7 @@ class MapTest(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 graphboard.main(["note", str(folder), "--from", "a call", "Sam fits on Fridays."])
             self.assertIn("Sam fits on Fridays.", "".join(p.read_text() for p in (folder / "notes").glob("2*.md")))
-            (folder / "map.yaml").write_text(yaml.safe_dump({"items": {"role": {"office": {
+            (folder / "board.yaml").write_text(yaml.safe_dump({"items": {"role": {"office": {
                 "title": "Office", "evidence": [f'stated | notes/{note.name}:L3-4 | "Dee does the invoicing now, not Sian."']}}},
                 "questions": [{"about": "office", "ask": "Who approves a quote?"}, {"about": "nobody", "ask": "x"}, {"about": "office"}]}))
             data = graphboard.build(folder)
@@ -179,7 +179,7 @@ class GeneralMapTest(unittest.TestCase):
             core = yaml.safe_load((HERE / "core.yaml").read_text())["types"]
             self.assertEqual((sorted(set(pack["types"]) - set(core)), pack["gaps"]([])), (["cat", "dog"], []))
             self.assertIn("partOf", pack["relations"])
-            self.assertNotIn("fills", pack["relations"])      # a module's word, not every map's
+            self.assertNotIn("fills", pack["relations"])      # a module's word, not every board's
 
     def test_the_graph_is_exported_traversed_and_queried(self):
         import graph
@@ -224,7 +224,7 @@ class GeneralMapTest(unittest.TestCase):
                 bad = await call("edit", changes=[{"set": "a", "type": "slot", "evidence": [self.q(3, "never said")]}])
                 good = await call("edit", changes=[{"set": "a", "type": "slot", "evidence": [self.q(3, "The shop needs the till")]},
                                                    {"set": "b", "type": "slot", "evidence": ["recalled | model | a guess"]}])
-                outside = await call("read", path="../catalog/map.yaml")
+                outside = await call("read", path="../catalog/board.yaml")
                 found = await call("catalog_find", words="vocabularies")
                 (self.folder / "material/theirs.txt").write_text("x")
                 private = await call("catalog_add", changes=[])
@@ -427,7 +427,7 @@ class AnswerTest(unittest.TestCase):
             self.assertEqual(ask("a")["has"]["noul"], 1.0)
             self.assertEqual(ask("a")["which"]["probabilities"], {"b": 0.5, "c": 0.5, "d": 0.0})
             self.assertEqual((ask("b")["has"]["noul"], "which" in ask("b"), ask(None)), (0.0, False, {}))
-            # Facts sent with a request join the map for that call only.
+            # Facts sent with a request join the board for that call only.
             (folder / "queries.yaml").write_text(
                 'ok: {type: noul, params: [order], sparql: "ASK { ?order mk:status \\"delivered\\" ; mk:user ?u . '
                 '?me mk:type \\"identity\\" ; mk:user ?u . ?order mk:has item:a }"}\n')
@@ -549,6 +549,16 @@ class SealingTest(unittest.TestCase):
                           {"facts": {"edges": [{"source": "n", "relation": "reward", "target": "a"}]}}):
                 with self.assertRaises(ValueError):
                     answers.answer(folder, {"state": state, "questions": {}})
+
+
+class OldFolderTest(unittest.TestCase):
+    def test_a_folder_made_before_the_rename_keeps_its_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = graphboard.new_client(d, "x", pack="general")
+            (folder / "map.yaml").write_text("items: {}\n")
+            graphboard.edit_map(folder, [{"define_type": "thing"}, {"set": "a", "type": "thing", "evidence": ["recalled | model | t"]}])
+            self.assertEqual([i["id"] for i in graphboard.build(folder)["items"]], ["a"])
+            self.assertFalse((folder / "board.yaml").exists())
 
 
 class ExperienceTest(unittest.TestCase):
@@ -678,7 +688,7 @@ class ParameterTest(unittest.TestCase):
 
 
 class DesignModuleTest(unittest.TestCase):
-    """Slots, parameters and connections are a module: a plain map has none of it until it speaks its words."""
+    """Slots, parameters and connections are a module: a plain board has none of it until it speaks its words."""
     WORDS = ({"parameter", "slot", "option", "catalog", "port", "connection"}, {"paramOf", "fills", "listedIn", "portOf", "joins"})
 
     def setUp(self):
@@ -729,7 +739,7 @@ class DesignModuleTest(unittest.TestCase):
         self.assertNotIn("# The design module", about)
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(graphboard.main(["connections", str(self.folder)]), 0)
-        self.assertIn("nothing in this map joins ports", out.getvalue())
+        self.assertIn("nothing in this board joins ports", out.getvalue())
         with contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(graphboard.main(["candidates", str(self.folder), "box"]), 1)
         self.assertIn("requires nothing yet", err.getvalue())
@@ -849,7 +859,7 @@ class LocalInstanceTest(unittest.TestCase):
         note = graphboard.save_note(self.folder, "hi", "the user").relative_to(self.folder).as_posix()
         sent = local.prompt(self.folder, "hi", note, [{"who": "you", "text": "my name is Sam"}])
         self.assertIn("them: my name is Sam", sent)
-        self.assertIn("Items in the map (0)", sent)
+        self.assertIn("Items on the board (0)", sent)
         self.assertIn("mcp__graphboard__overview", local.chat_command(self.folder, "claude", sent, self.cfg))
         talk = chat.Chat(self.folder)
         stopped = []
@@ -880,15 +890,15 @@ class LocalInstanceTest(unittest.TestCase):
         self.assertNotIn("was", saw["fields"])
         saw = change(partOf="shed", as_of="2026-01-02")["saw"]
         self.assertEqual((saw["was"][-1]["property"], saw["was"][-1]["value"], saw["was"][-1]["until"]), ("partOf", "shop", "2026-01-02"))
-        before = (self.folder / "map.yaml").read_text()
+        before = (self.folder / "board.yaml").read_text()
         _, problems, _ = graphboard.edit_map(self.folder, [{"set": "saw", "status": "gone"}, {"set": "x", "type": "tool", "partOf": "nowhere"}])
         self.assertTrue(problems)                                # many changes at once pass the same checks
-        self.assertEqual((self.folder / "map.yaml").read_text(), before)
+        self.assertEqual((self.folder / "board.yaml").read_text(), before)
         with self.assertRaises(ValueError):
             graphboard.edit_map(self.folder, [{"set": "saw", "was": []}])
         self.assertIn("was (status", graph.context(self.folder, "saw"))
         change(status="x", colour="blue", add_evidence=line)
-        self.assertNotIn("&id", (self.folder / "map.yaml").read_text())      # a file people can read
+        self.assertNotIn("&id", (self.folder / "board.yaml").read_text())      # a file people can read
 
     def test_links_add_up_and_instead_ends_one(self):
         import approval
@@ -937,7 +947,7 @@ class LocalInstanceTest(unittest.TestCase):
             self.assertEqual([i["id"] for i in graphboard.build(self.folder)["items"]], ["saw"])
             self.assertNotEqual(graphboard.stamp(self.folder), before)
             self.assertIn("saw", graph_context(self.folder, "saw"))
-            self.assertFalse((self.folder / "map.yaml").exists())               # nothing went round the store
+            self.assertFalse((self.folder / "board.yaml").exists())               # nothing went round the store
             self.assertFalse((self.folder / ".graphboard" / "queue.json").exists())
         with self.assertRaises(ValueError):
             graphboard.build(self.folder)               # a store that is not there is said, not quietly replaced
@@ -1269,7 +1279,7 @@ class BenchTest(unittest.TestCase):
             folder = self.run_.prepare(root, case, {"name": "claude-test"}, pad=80, settings={"recall": False})
             self.assertEqual(len(graphboard.build(folder)["items"]), 81 + len(case["seed"]))
             self.assertEqual(sorted(self.run_.snapshot(folder)), sorted(s[0] for s in case["seed"]))
-            self.assertNotIn("recall", local.memory(folder, message=case["say"]).lower().split("items in the map")[1][:80])
+            self.assertNotIn("recall", local.memory(folder, message=case["say"]).lower().split("items on the board")[1][:80])
             (Path(root) / local.CONFIG).write_text("model: {name: claude-test}\n")
             recalled = local.memory(folder, message=case["say"])
             self.assertLess(recalled.count("(thing)"), 40)
@@ -1335,7 +1345,7 @@ class RecallTest(unittest.TestCase):
         self.assertIn("- compressor (machine)", sent)
         self.assertIn('(written: "It keeps tripping the breaker.")', sent)
         self.assertNotIn("- sofa", sent)
-        self.assertIn(f"Items in the map ({len(self.data['items'])})", sent)
+        self.assertIn(f"Items on the board ({len(self.data['items'])})", sent)
         self.assertIn("(none stood out)", local.memory(self.folder, [], "hi there"))
         turns = [{"who": "you", "text": "tell me about the kayak"}, {"who": "cost", "text": "x"}]
         self.assertIn("- kayak (boat)", local.memory(self.folder, turns, "how old is it?"))
@@ -1430,7 +1440,7 @@ class RecallTest(unittest.TestCase):
         request = json.dumps({"message": "how old is it?", "said": ["tell me about the kayak"], "limit": 1})
         self.assertEqual([e["id"] for e in json.loads(run(str(self.folder), input=request).stdout)["items"]], ["kayak"])
         wrong = run(str(self.folder.parent), "x")
-        self.assertEqual((wrong.returncode, "not a map folder" in json.loads(wrong.stdout)["error"]), (1, True))
+        self.assertEqual((wrong.returncode, "not a board folder" in json.loads(wrong.stdout)["error"]), (1, True))
         from mcp import Client
         import mcp_server
 
@@ -1645,8 +1655,8 @@ class DashboardTest(unittest.TestCase):
         status, body = self.call("/new", {"pack": "general", "name": ""})
         self.assertEqual(status, 200)
         self.assertIn("What would you like to map?", body)
-        self.assertTrue((self.root / "catalog/map.yaml").is_file())
-        folder = next(p for p in self.root.iterdir() if p.name.startswith("map-"))
+        self.assertTrue((self.root / "catalog/board.yaml").is_file())
+        folder = next(p for p in self.root.iterdir() if p.name.startswith("board-"))
         self.assertEqual(self.call(f"/c/{folder.name}/map")[0], 200)
         self.assertIn("Web research", self.call(f"/c/{folder.name}")[1])
         self.assertEqual(json.loads(self.call(f"/c/{folder.name}/cms.json")[1])["items"], [])
@@ -1736,7 +1746,7 @@ class ReshapeTest(unittest.TestCase):
         return [q for a, q in graphboard.build(self.folder)["questions"] if a == about]
 
     def written(self, name):
-        doc = yaml.safe_load((self.folder / "map.yaml").read_text())
+        doc = yaml.safe_load((self.folder / "board.yaml").read_text())
         return next(g[name] for g in doc["items"].values() if name in g)
 
     def test_rename_takes_every_reference_with_it_and_keeps_the_old_name(self):
@@ -1822,7 +1832,7 @@ class ReshapeTest(unittest.TestCase):
         self.assertEqual((len(done), self.items()["priya"]["type"], self.items()["gadget"]["type"]), (3, "thing", "machine"))
 
     def test_a_reshape_that_cannot_be_done_writes_nothing(self):
-        saved = (self.folder / "map.yaml").read_text()
+        saved = (self.folder / "board.yaml").read_text()
         for bad in ({"rename": "nobody", "to": "x"}, {"rename": "laser", "to": "cutter"}, {"rename": "laser", "to": "Two words"},
                     {"rename": "laser"}, {"merge": "laser", "into": "laser"}, {"merge": "laser", "into": "nobody"},
                     {"merge": "laser", "into": "cutter", "x": 1}, {"retype": "laser", "type": "unheard"},
@@ -1833,7 +1843,7 @@ class ReshapeTest(unittest.TestCase):
                 self.assertNotEqual(graphboard.edit_map(self.folder, [{"set": "shed", "size": 1}, dict(bad)])[1], [], bad)
             except ValueError as error:
                 self.assertNotIn("not a change I know", str(error))
-            self.assertEqual((self.folder / "map.yaml").read_text(), saved, bad)
+            self.assertEqual((self.folder / "board.yaml").read_text(), saved, bad)
 
     def test_a_source_that_changed_since_does_not_block_a_rename(self):
         self.note.write_text(self.note.read_text().replace("The laser is in the shed", "gone"))
@@ -1843,21 +1853,21 @@ class ReshapeTest(unittest.TestCase):
 
     def test_reshaping_waits_for_the_user_and_can_be_undone(self):
         import approval
-        saved = (self.folder / "map.yaml").read_text()
+        saved = (self.folder / "board.yaml").read_text()
         changes = [{"retype": "bench", "type": "machine"}, {"rename": "shed", "to": "hut"}, {"merge": "laser", "into": "cutter"},
                    {"rename_type": "person", "to": "human"}, {"rename_relation": "uses", "to": "operates"}]
         self.assertEqual([approval.kind(self.folder, c, {}) for c in changes], ["change"] * 3 + ["ontology"] * 2)
         for setting in ("add", "review"):
             out = approval.submit(self.folder, [dict(c) for c in changes], setting=setting)
-            self.assertEqual(((self.folder / "map.yaml").read_text(), len(approval.queue(self.folder))), (saved, 5), out)
+            self.assertEqual(((self.folder / "board.yaml").read_text(), len(approval.queue(self.folder))), (saved, 5), out)
             approval.decide(self.folder, "all", False)
         approval.submit(self.folder, [{"ask": "same?", "merge": "laser", "into": "cutter"}], setting="add")    # no way round it
         self.assertIn("laser", self.items())
-        (self.folder / "map.yaml").write_text(saved)
+        (self.folder / "board.yaml").write_text(saved)
         approval.submit(self.folder, [dict(c) for c in changes], setting="auto")
         self.assertEqual(sorted(self.items()), ["bench", "cutter", "garage", "hut", "priya"])
         approval.undo(self.folder)
-        self.assertEqual((self.folder / "map.yaml").read_text(), saved)
+        self.assertEqual((self.folder / "board.yaml").read_text(), saved)
 
     def test_what_waits_follows_a_rename_or_merge_and_goes_back_on_undo(self):
         import approval

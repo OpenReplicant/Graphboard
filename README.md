@@ -1,34 +1,34 @@
 # graphboard
 
 Map anything (systems, organisations, environments, data, ideas) as a typed graph whose items cite their sources:
-see it, compute over it, and hand a slice of it to a model. One folder per map. Business mapping is one pack.
+see it, compute over it, and hand a slice of it to a model. One folder per board. Business mapping is one pack.
 
-    ./graphboard.py serve                   # dashboard over ~/Clients at http://127.0.0.1:8750: "Start a new map"
+    ./graphboard.py serve                   # dashboard over ~/Clients at http://127.0.0.1:8750: "Start a new board"
     ./graphboard.py serve examples          # the made-up business demo
     ./graphboard.py new "Name" --pack general|software|business
     ./graphboard.py check  ~/Clients/<name> # quotes where they say? references resolve? open questions
-    ./graphboard.py note   ~/Clients/<name> # keep what was said or pasted (stdin), so the map can cite it
+    ./graphboard.py note   ~/Clients/<name> # keep what was said or pasted (stdin), so the board can cite it
     ./graphboard.py fetch  ~/Clients/<name> URL  # save a public page as text in material/public/, to cite it
     ./graphboard.py edit   ~/Clients/<name> # apply changes (YAML on stdin): all, or none if any adds a problem
     ./graphboard.py find|context|impact|query|export ~/Clients/<name> ...   # search, a slice, what a change reaches, SPARQL
-    ./graphboard.py render ~/Clients/<name> # the map as one file you can send (it includes the quotes)
+    ./graphboard.py render ~/Clients/<name> # the board as one file you can send (it includes the quotes)
     ./test.sh                           # offline, from the local package cache
 
-**General maps:** "Start a new map" opens a blank graph beside a chat (`skills/graph/SKILL.md`). The ontology starts
-nearly empty and grows inside the map (`ontology:` in `map.yaml`). A shared catalog map,
+**General boards:** "Start a new board" opens a blank graph beside a chat (`skills/graph/SKILL.md`). The ontology starts
+nearly empty and grows inside the map (`ontology:` in `board.yaml`). A shared catalog board,
 `~/Clients/catalog`, starts from `catalogs/seed` (entries marked `recalled`: model knowledge, not checked).
-That chat has no shell or file tools: only the map's MCP server, and web search while web is on. Web is on until
+That chat has no shell or file tools: only the board's MCP server, and web search while web is on. Web is on until
 private files are added to `material/`; `web: true|false` in `client.yaml` overrides.
 
-**Screen:** each map opens as a content view (`cms.html`): items, graph with type filters, types, sources with cited
-lines, review, questions, pack tools, settings, and the chat beside it. A map's modules add their own sections.
+**Screen:** each board opens as a content view (`cms.html`): items, graph with type filters, types, sources with cited
+lines, review, questions, pack tools, settings, and the chat beside it. A board's modules add their own sections.
 
-**Core:** every map has parts (`partOf`) and needs (`needs`); `./graphboard.py rollup FOLDER ITEM` sums up a branch.
+**Core:** every board has parts (`partOf`) and needs (`needs`); `./graphboard.py rollup FOLDER ITEM` sums up a branch.
 
-**Design module** (`packs/design`): slots, options, catalogs, parameters, ports and connections. A map has it when its
+**Design module** (`packs/design`): slots, options, catalogs, parameters, ports and connections. A board has it when its
 pack (`software` does) or `client.yaml` says `modules: [design]`, or as soon as it uses one of those types, their
 relations (`fills`, `listedIn`, `paramOf`, `portOf`, `joins`) or the fields `requires`, `derive`, `proof`. A word the
-pack defines itself, such as `fills` in `business`, does not count. Other maps and their agents see none of it.
+pack defines itself, such as `fills` in `business`, does not count. Other boards and their agents see none of it.
 
 A slot may say `requires: {property: {equals|one_of|has|min|max: value}}` (`"@item.property"` follows another item);
 options carry the properties, with `proof: {property: evidence line}`. `./graphboard.py candidates FOLDER SLOT [--ask]`
@@ -36,7 +36,7 @@ says fits, fails or unknown. Try `./graphboard.py candidates examples/gears driv
 part) is a knob with `default`, `value`, `min`, `max`, `choices`, `unit`: a slot is filled by alternatives, a
 parameter is tuned. A `connection` `joins` two ports (`portOf` parts), and `./graphboard.py connections FOLDER` judges
 them. `derive:` values follow from others and `requires:` may state rules between properties (`expr.py`: arithmetic
-and comparisons only; the judging is `compat.py`). The self map (`./graphboard.py self ~/Clients`) lists graphboard's
+and comparisons only; the judging is `compat.py`). The self board (`./graphboard.py self ~/Clients`) lists graphboard's
 processes and Claude Code's slots and parameters (`selfruntime.yaml`), each citing a line. The ideas behind this are
 in `docs/theory.md`.
 
@@ -49,22 +49,22 @@ Pack code runs with your permissions.
 are learned by counting, with no model, and scored on held-back episodes. In the default approval setting, learned
 rules wait for you in Review.
 
-**Agent:** `./graphboard.py agent` starts Claude Code with a long-term memory map (`~/Clients/memory`), a map of
+**Agent:** `./graphboard.py agent` starts Claude Code with a long-term memory board (`~/Clients/memory`), a board of
 graphboard's own code (`~/Clients/self`, rebuilt each start) and a git worktree (`~/Clients/agent-workspace`, branch
 `self/workspace`) where it may change itself; a person merges. Your words in that session are saved to memory unless
 they start "off the record" or look like they hold a secret. Hooks and rules apply to that launch only.
 
-**Approval:** each map has `approve: review|add|auto` (default add). Through MCP, changes the setting does not allow
-wait on the map's Review page, or `./graphboard.py review FOLDER --approve ID|all`; `undo` reverts the last save.
+**Approval:** each board has `approve: review|add|auto` (default add). Through MCP, changes the setting does not allow
+wait on the board's Review page, or `./graphboard.py review FOLDER --approve ID|all`; `undo` reverts the last save.
 
-**MCP:** `mcp_server.py FOLDER` serves one map and the catalog beside it (overview, search, recall, context, impact, rollup,
+**MCP:** `mcp_server.py FOLDER` serves one board and the catalog beside it (overview, search, recall, context, impact, rollup,
 query, read, note, fetch, edit, remember, pack_tools, run_tool, catalog_find, catalog_add; with the design module,
-candidates and connections). New map folders have a `.mcp.json`, so Claude Code opened there can use it.
+candidates and connections). New board folders have a `.mcp.json`, so Claude Code opened there can use it.
 
-**Graph files:** each save writes `graph/nodes.jsonl`, `graph/edges.jsonl` and `graph/graph.ttl`. `map.yaml` is the
+**Graph files:** each save writes `graph/nodes.jsonl`, `graph/edges.jsonl` and `graph/graph.ttl`. `board.yaml` is the
 original. Traversal is NetworkX, SPARQL is rdflib. `impact` follows only relations that declare `affects:`.
 
-**Software maps:** copy source into `FOLDER/material/code`, then
+**Software boards:** copy source into `FOLDER/material/code`, then
 `packs/software/scripts/python_map.py FOLDER | ./graphboard.py edit FOLDER` (Python imports and quoted file names).
 
 ## A blank mind on a local model
@@ -78,7 +78,7 @@ Needs Docker with the `maximhq/bifrost` image already present, and a local OpenA
 
 Claude Code runs with its own config folder and a placeholder key, so your login is not sent. Anthropic does not
 support Claude Code with other models. With a 3.7B model on a GTX 1070, replies took 6 to 50 s; on CPU, minutes.
-Each message carries the map and latest turns, the model keeps things with `remember`, and loops are cut off.
+Each message carries the board and latest turns, the model keeps things with `remember`, and loops are cut off.
 
 ## What changes, and what is already there
 
@@ -86,11 +86,11 @@ When a value or link is replaced, the old one stays on the item under `was:` wit
 stays plain (`history.py`).
 
 A wrong name, a duplicate or a wrong type is put right with `rename`, `merge` and `retype` (and `rename_type`,
-`rename_relation` for the map's own words), through `edit` or on the item page (`reshape.py`). Links, questions and
+`rename_relation` for the board's own words), through `edit` or on the item page (`reshape.py`). Links, questions and
 history follow, and the old name stays as an alias. In a merge the kept item's values stay; what the other said
 differently goes under `was:` and becomes a question. An agent's reshape waits for you unless the setting is `auto`.
 
-To have a decision model on this computer check each new item against the map, put in the instance's `graphboard.yaml`:
+To have a decision model on this computer check each new item against the board, put in the instance's `graphboard.yaml`:
 
     same: {decider: http://127.0.0.1:8092}
 
@@ -105,7 +105,7 @@ question with its answer as one JSON line (the shape is at the top of `calibrate
 
 **Recall:** which few items bear on a message (`recall.py`): by words, along links and past links, from the cited
 lines and those beside them, with the user's and the mind's own item for "I" and "you", and the last turns for "it".
-A local mind sends a map of up to 60 items whole, and of a larger one only what recall picks. For another program:
+A local mind sends a board of up to 60 items whole, and of a larger one only what recall picks. For another program:
 
     ./recall.py ~/mind/mind "who had the bike before?"      # JSON; or {message, said, limit} on stdin; or MCP `recall`
 
@@ -118,7 +118,7 @@ Words alone do not find a synonym. Embeddings from a server on this computer can
 
 ## Where it is kept
 
-A map is `map.yaml` and the approval state is under `.graphboard/`, behind one small interface (`storage.py`), so another
+A board is `board.yaml` and the approval state is under `.graphboard/`, behind one small interface (`storage.py`), so another
 store can be added without changing checks, approval or history.
 
 ## Other models for testing
@@ -126,19 +126,19 @@ store can be added without changing checks, approval or history.
 `./providers.py ROOT` adds OpenRouter, Gemini, Groq or Mistral to that instance's gateway, for whichever keys are in the
 environment or `.env`; the settings name the variables and hold no key.
 
-## Business maps
+## Business boards
 
 **Prospecting:** add a prospect with their website, open the chat, and ask it to research them
-(`skills/prospect/SKILL.md`). Public sources only; it saves each page it cites, starts the map, and writes
+(`skills/prospect/SKILL.md`). Public sources only; it saves each page it cites, starts the board, and writes
 `opening-note.md` for the prospect and `analysis/fit.md` for you. Web research is on only while the stage is
 "prospect" and `material/` holds nothing but saved public pages.
 
-**Chat and map:** each client page in the dashboard has "Chat and map": the live map beside a chat with Claude
-Code running in that folder (your `claude` login; Haiku by default). The map redraws whenever its file changes,
+**Chat and board:** each client page in the dashboard has "Chat and board": the live board beside a chat with Claude
+Code running in that folder (your `claude` login; Haiku by default). The board redraws whenever its file changes,
 from the chat or from a terminal, and lights up what changed. The chat agent cannot use the web, and may only run
 plain commands; Python can still do anything a script can, so put only material you were given in the folder.
 
-A client folder: `client.yaml` (names its pack), `material/`, `notes/consultation.md`, `analysis/`, `map.yaml`, `report.md`.
+A client folder: `client.yaml` (names its pack), `material/`, `notes/consultation.md`, `analysis/`, `board.yaml`, `report.md`.
 To map one, open Claude Code in it (its `CLAUDE.md` points to `skills/map/SKILL.md`) and give it anything, one
 piece at a time: it proposes each change with its quote, saves on your yes, and lists questions to ask next. What you put there goes to the model: get the
 client's permission first.
@@ -146,7 +146,7 @@ client's permission first.
 **Packs:** the core knows items, relations, quotes and checks, not what they mean. A pack under `packs/` is a card,
 `pack.yaml`, naming at least its types (a bare list will do); it may add relations, `pack.py` (questions, headline
 numbers), `views.js`, and guidance. There are three for business, software and anything else (`general`), beside
-`memory` and `experience`. A pack whose card says `module:` (`design`) adds to other packs' maps, through the hooks
+`memory` and `experience`. A pack whose card says `module:` (`design`) adds to other packs' boards, through the hooks
 listed at `graphboard.hooks`.
 
 **Terms** (`packs/business/ontology/`): W3C ORG, FOAF, BPMN 2.0, OCEL, DMN, Valueflows, schema.org, BMM; recovered from

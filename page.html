@@ -138,7 +138,7 @@ function show(id) {
   for (const [label, list] of Object.entries(groups)) { const d = el('div', label + ': '); list.forEach((x, n) => d.append(n ? ', ' : '', ref(x))); side.append(d); }
   side.append(el('h2', 'Sources'));
   quotes(side, i.evidence);
-  const row = el('div'); row.append(closer(), ' · ', action(around === id ? 'Show the whole map' : 'Only this and its neighbours', () => { around = around === id ? null : id; redraw(); }));
+  const row = el('div'); row.append(closer(), ' · ', action(around === id ? 'Show the whole board' : 'Only this and its neighbours', () => { around = around === id ? null : id; redraw(); }));
   if (embedded) row.append(' · ', action('Open its page', () => tell({graphboard: 'open', id})));
   side.append(row);
   mark(id);
@@ -148,9 +148,9 @@ function overview() {
   selected = null; panel(false);
   $('side').replaceChildren(el('p', D.items.length ? 'Click anything for its sources. Drag to move, scroll to zoom.' : 'Nothing mapped yet. It appears here as it is saved.', 'dim'));
   list('Just changed', fresh.filter(id => I[id]).map(id => [id, I[id].title]));
-  if (around) $('side').append(action('Show the whole map', () => { around = null; redraw(); }));
+  if (around) $('side').append(action('Show the whole board', () => { around = null; redraw(); }));
   list('Questions to ask', D.questions);
-  list('Gaps in the map', D.gaps);
+  list('Gaps in the board', D.gaps);
   for (const [title, rows] of PACK.lists?.() || []) list(title, rows);
 }
 function header() {
@@ -165,7 +165,7 @@ for (const v of PACK.views) { const b = el('button', v.label, v === view ? 'on' 
 $('fit').onclick = fit;
 overview(); draw().then(() => tell({graphboard: 'ready'}));
 
-/* In the dashboard the map follows its file: on each change, fetch it, redraw in place, and light up what changed. */
+/* In the dashboard the board follows its file: on each change, fetch it, redraw in place, and light up what changed. */
 if (D.live) {
   let stamp = D.live.stamp, timer;
   new EventSource(D.live.events).addEventListener('map', async ev => {

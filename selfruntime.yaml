@@ -1,4 +1,4 @@
-# What runs, and what can be chosen or tuned, in graphboard and in the Claude Code that drives it. The self map adds
+# What runs, and what can be chosen or tuned, in graphboard and in the Claude Code that drives it. The self board adds
 # these to what it reads from the code. Each entry points at the line that says so: `code: [file, text]` in this
 # code, or `help: text` in `claude --help` as saved at the last refresh. An entry whose line is gone is left out.
 #   slot: filled by one of several alternatives.   parameter: tuned, within choices or a range.
@@ -10,7 +10,7 @@
 # processes and services
 - {id: dashboard, type: service, title: Dashboard server, partOf: graphboard, needs: dashboard-py, code: [dashboard.py, "Listens on 127.0.0.1 only"]}
 - {id: map-server, type: process, title: Map MCP server, partOf: graphboard, needs: mcp-server-py, fills: claude-mcp-servers,
-   code: [mcp_server.py, "An MCP server over one map folder"]}
+   code: [mcp_server.py, "An MCP server over one board folder"]}
 - {id: chat-run, type: process, title: "Chat message (claude -p)", partOf: graphboard, needs: [chat-py, claude-code, map-server], code: [chat.py, "Each message runs the `claude` command"]}
 - {id: agent-session, type: process, title: Agent session, partOf: graphboard, needs: [agent-py, claude-code, map-server, memory-hooks], code: [agent.py, "Turn graphboard on as an agent"]}
 - {id: memory-hooks, type: process, title: "Memory hooks (session start, each prompt)", partOf: graphboard, needs: agent-py, fills: claude-hooks,

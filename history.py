@@ -2,7 +2,7 @@
 
 When a value or link is replaced, the old one goes to the item's `was:` list with the day it stopped. The current value
 stays plain, nothing new becomes an item, and nothing else on the item is touched. The core calls note() on each change
-and read() when it builds the map; leave those two doing nothing and there is no history."""
+and read() when it builds the board; leave those two doing nothing and there is no history."""
 
 import datetime
 

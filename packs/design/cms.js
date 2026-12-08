@@ -19,7 +19,7 @@ const sections = {
       (D.slots[s.id] || []).map(o => el('div', {}, itemLink(o.id), ' · ', verdictText(o))), !(D.slots[s.id] || []).length && dim('Nothing offered yet.')))];
   }},
   parameters: {label: 'Parameters', optional: true, count: () => ofType('parameter').length, show() {
-    return [dim('A parameter is a knob, tuned within choices or a range. Setting one records your choice in this map; it does not reconfigure anything outside it.'),
+    return [dim('A parameter is a knob, tuned within choices or a range. Setting one records your choice in this board; it does not reconfigure anything outside it.'),
       table(['Parameter', 'Of', 'Setting', 'Allowed', 'State'], matching(ofType('parameter')).map(i => ['/item/' + encodeURIComponent(i.id), i.title, joined((i.rel.paramOf || []).map(itemLink)), knobControl(i), range(i.values), el('span', {className: i.knob.verdict}, i.knob.failures.join('; ') || (i.knob.set ? 'set' : i.knob.now != null ? 'default' : 'not set'))]))];
   }},
   connections: {label: 'Connections', optional: true, count: () => ofType('connection').length, show() {
@@ -29,7 +29,7 @@ const sections = {
 
 const item = i => ({
   hide: i.type === 'parameter' ? ['value'] : [],
-  before: [i.type === 'parameter' && card('Setting', knobControl(i), dim(`Allowed: ${range(i.values)}. ${i.knob.failures.join('; ')} Recorded in this map only.`))],
+  before: [i.type === 'parameter' && card('Setting', knobControl(i), dim(`Allowed: ${range(i.values)}. ${i.knob.failures.join('; ')} Recorded in this board only.`))],
   after: [Object.keys(i.requires || {}).length ? card('Requires', Object.entries(i.requires).map(([k, v]) => el('div', {textContent: need(k, v)}))) : null,
     i.type === 'slot' && card('Options', (D.slots[i.id] || []).map(o => el('div', {}, itemLink(o.id), ' · ', verdictText(o))), !(D.slots[i.id] || []).length && dim('Nothing offered yet.')),
     i.type === 'connection' && card('Fit', (i.judged || []).map(t => el('div', {textContent: t})))],

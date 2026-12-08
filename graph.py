@@ -1,6 +1,6 @@
-"""The map as a graph that engines can use: JSON lines and Turtle on disk, traversal with NetworkX, SPARQL with rdflib.
+"""The board as a graph that engines can use: JSON lines and Turtle on disk, traversal with NetworkX, SPARQL with rdflib.
 
-map.yaml stays the original; everything here is generated from it."""
+board.yaml stays the original; everything here is generated from it."""
 
 import json
 import re
@@ -31,7 +31,7 @@ def typed(value):
 
 
 def load(folder):
-    """(checked map, nodes, edges). Node fields keep their types; each edge is one record."""
+    """(checked board, nodes, edges). Node fields keep their types; each edge is one record."""
     folder = Path(folder)
     data = graphboard.build(folder)
     try:
@@ -69,7 +69,7 @@ def unsealed(folder):
 
 
 def rdf(folder):
-    """The map as an rdflib graph. Items are item:<name>; mk:type and mk:<relation> use the map's own words, and
+    """The board as an rdflib graph. Items are item:<name>; mk:type and mk:<relation> use the board's own words, and
     rdf:type and the relation's term use the adopted ones."""
     from rdflib import RDF, RDFS, Graph, Literal, Namespace, URIRef
     unsealed(folder)
@@ -211,7 +211,7 @@ def impact(folder, name, hops=0):
 def impact_text(folder, name, hops=0):
     found, relations = impact(folder, name, hops)
     if not relations:
-        return "no relation in this map says it carries change (affects: source or target), so nothing can be followed"
+        return "no relation in this board says it carries change (affects: source or target), so nothing can be followed"
     head = f"{len(found)} affected if {name} changes, following {', '.join(relations)}:"
     return "\n".join([head] + [f"  {d}: {line(i)}   via {path}" for i, d, path in found])
 
@@ -281,15 +281,15 @@ def prefixes():
 
 
 def local_only(sparql):
-    """Refuse a query that would read outside the map."""
+    """Refuse a query that would read outside the board."""
     import rdflib.plugins.sparql
     rdflib.plugins.sparql.SPARQL_LOAD_GRAPHS = False
     if re.search(r"(?<![\w:?$-])(service|load|from)(?![\w:-])", sparql, re.I):
-        raise ValueError("queries read only this map: no SERVICE, LOAD or FROM")
+        raise ValueError("queries read only this board: no SERVICE, LOAD or FROM")
 
 
 def query(folder, sparql, limit=200):
-    """A SELECT or ASK query over the map. Nothing outside the map is read."""
+    """A SELECT or ASK query over the board. Nothing outside the board is read."""
     local_only(sparql)
     try:
         result = rdf(folder).query(prefixes() + sparql)

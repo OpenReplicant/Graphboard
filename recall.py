@@ -3,7 +3,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["pyyaml"]
 # ///
-"""The few items of a map that bear on a message. A module: on by default, and nothing in the map depends on it.
+"""The few items of a board that bear on a message. A module: on by default, and nothing in the board depends on it.
 
     recall(folder, message, said=[earlier turns], limit=20) -> {items: [{id, score, why, lines?}], total, method, note?}
     recall.py FOLDER MESSAGE            the same, as JSON
@@ -88,7 +88,7 @@ def settings(folder):
     found = found if isinstance(found, dict) else {}
     url = found.get("embeddings")
     if url and urllib.parse.urlsplit(str(url)).hostname not in ("127.0.0.1", "localhost", "::1"):
-        raise ValueError("graphboard.yaml: recall.embeddings must be on this computer; what the map holds is sent to it")
+        raise ValueError("graphboard.yaml: recall.embeddings must be on this computer; what the board holds is sent to it")
     return found
 
 
@@ -98,7 +98,7 @@ def quotes(item):
 
 
 def beside(folder, item, files):
-    """The lines next to those ITEM cites, from files in the map's own folder."""
+    """The lines next to those ITEM cites, from files in the board's own folder."""
     out = []
     for e in item["evidence"]:
         at = graphboard.CITED.match(e["source"])
@@ -192,7 +192,7 @@ def spread(scores, graph):
 
 
 def people(items, config):
-    """(the user's item, the mind's own item), each an id or None: as set, or as the map shows."""
+    """(the user's item, the mind's own item), each an id or None: as set, or as the board shows."""
     user, own = config.get("speaker"), config.get("self")
     for i in items:
         role = " ".join([i["type"], *[str(v) for k, v in i["fields"].items() if k in ("role", "is")]]).lower()
@@ -291,7 +291,7 @@ def merge(ranked, near, limit):
 
 
 def recall(folder, message, said=(), limit=LIMIT, data=None):
-    """The items of the map in FOLDER that bear on MESSAGE, best first. SAID: earlier turns, as text, oldest first.
+    """The items of the board in FOLDER that bear on MESSAGE, best first. SAID: earlier turns, as text, oldest first.
     Returns None if the module is off."""
     config = settings(folder)
     if config is None:
@@ -332,7 +332,7 @@ def main(argv):
     try:
         request = {"message": argv[1]} if len(argv) == 2 else json.load(sys.stdin)
         if not (Path(argv[0]) / "client.yaml").is_file():
-            raise ValueError(f"{argv[0]} is not a map folder (no client.yaml)")
+            raise ValueError(f"{argv[0]} is not a board folder (no client.yaml)")
         found = recall(argv[0], request["message"], request.get("said") or [], request.get("limit", LIMIT))
     except (ValueError, KeyError, TypeError, OSError) as error:
         print(json.dumps({"error": graphboard.squash(error)}))

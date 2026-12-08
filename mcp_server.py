@@ -3,8 +3,8 @@
 # requires-python = ">=3.12"
 # dependencies = ["pyyaml", "networkx==3.7", "rdflib==7.6.0", "mcp==2.3.0"]
 # ///
-"""An MCP server over one map folder, and the catalog beside it: any harness that speaks MCP can read, query and
-change the map. Every change goes through the same checks as the command line.
+"""An MCP server over one board folder, and the catalog beside it: any harness that speaks MCP can read, query and
+change the board. Every change goes through the same checks as the command line.
 
     mcp_server.py FOLDER        (stdio)
 """
@@ -53,7 +53,7 @@ def told(run):
 def server(folder):
     folder = Path(folder).resolve()
     if not (folder / "client.yaml").is_file():
-        raise SystemExit(f"{folder} is not a map folder (no client.yaml)")
+        raise SystemExit(f"{folder} is not a board folder (no client.yaml)")
     mcp = MCPServer("graphboard")
     here = Board(folder)
     catalog = lambda: graphboard.shared_catalog(folder.parent)
@@ -61,13 +61,13 @@ def server(folder):
     def inside(path):
         target = (folder / path).resolve()
         if not target.is_relative_to(folder) or not target.is_file():
-            raise ValueError(f"no file {path!r} in this map folder")
+            raise ValueError(f"no file {path!r} in this board folder")
         return target
 
-    offered = []                      # the map's modules whose tools are registered
+    offered = []                      # the board's modules whose tools are registered
 
     def offer():
-        """Register the tools of modules the map has taken on and that are not offered yet. Returns those modules."""
+        """Register the tools of modules the board has taken on and that are not offered yet. Returns those modules."""
         new = [m for m in here.items().get("modules", []) if m not in offered]
         offered.extend(new)
         for found in graphboard.hooks(new, "mcp_tools"):
@@ -76,20 +76,20 @@ def server(folder):
         return new
 
     async def taken_on(ctx):
-        """After a call: if the map has just taken on a module, offer its tools and say how it works."""
+        """After a call: if the board has just taken on a module, offer its tools and say how it works."""
         new = offer()
         if not new:
             return ""
         for tell in (ctx.session.send_tool_list_changed, ctx.notify_tools_changed):    # older and newer clients
             with contextlib.suppress(Exception):      # one that cannot be told sees the tools when it next connects
                 await tell()
-        return (f"\n\nThis map now uses the {', '.join(new)} module. Its tools may appear only from the next message.\n\n"
+        return (f"\n\nThis board now uses the {', '.join(new)} module. Its tools may appear only from the next message.\n\n"
                 + graphboard.guides(new))
 
     @mcp.tool()
     @told
     async def overview(ctx: Context) -> str:
-        """The map at a glance: its ontology, items, open questions, problems and files. Start here."""
+        """The board at a glance: its ontology, items, open questions, problems and files. Start here."""
         data = here.items()
         style = data.get("style", {})
         files = [str(p.relative_to(folder)) for sub in ("material", "notes", "analysis")
@@ -107,7 +107,7 @@ def server(folder):
     @mcp.tool()
     @told
     def search(words: str, linked_to: str = "") -> str:
-        """Items in this map holding all the words (empty: all), optionally only those linked to one item."""
+        """Items in this board holding all the words (empty: all), optionally only those linked to one item."""
         return "\n".join(graph.line(i) for i in here.find(words, linked_to or None)) or "nothing"
 
     @mcp.tool()
@@ -140,7 +140,7 @@ def server(folder):
     @mcp.tool()
     @told
     def pack_tools() -> str:
-        """The encoders, processors and decoders this map's pack offers."""
+        """The encoders, processors and decoders this board's pack offers."""
         return modules.listing(folder)
 
     @mcp.tool()
@@ -152,21 +152,21 @@ def server(folder):
     @mcp.tool()
     @told
     def query(sparql: str) -> str:
-        """A SPARQL SELECT or ASK over this map. item:<name> is an item; mk:type its type; mk:<relation> a link;
+        """A SPARQL SELECT or ASK over this board. item:<name> is an item; mk:type its type; mk:<relation> a link;
         mk:<field> a field; rdfs:label its title."""
         return here.query(sparql)
 
     @mcp.tool()
     @told
     def answer(state: dict, questions: dict) -> str:
-        """Typed questions answered from the map by its registered queries, as a decision response in JSON. Questions
-        the map cannot answer are left out."""
+        """Typed questions answered from the board by its registered queries, as a decision response in JSON. Questions
+        the board cannot answer are left out."""
         return json.dumps(here.answer({"state": state, "questions": questions}))
 
     @mcp.tool()
     @told
     def read(path: str, start: int = 1, lines: int = 200) -> str:
-        """A text file in this map folder, with line numbers, for quoting."""
+        """A text file in this board folder, with line numbers, for quoting."""
         text = inside(path).read_text(errors="replace").splitlines()
         shown = [f"{n}: {l}" for n, l in enumerate(text[start - 1:start - 1 + lines], start)]
         return "\n".join(shown + ([f"({len(text)} lines in all)"] if len(text) > start - 1 + lines else []))
@@ -174,7 +174,7 @@ def server(folder):
     @mcp.tool()
     @told
     def note(words: str, source: str = "the user") -> str:
-        """Save what was said or pasted, as given, so the map can cite it. The words start on line 3."""
+        """Save what was said or pasted, as given, so the board can cite it. The words start on line 3."""
         return f"{graphboard.save_note(folder, words, source).relative_to(folder)} (the words start on line 3)"
 
     @mcp.tool()
@@ -182,18 +182,18 @@ def server(folder):
     def fetch(url: str) -> str:
         """Save a public web page as text so it can be cited. Only where web research is on."""
         if not graphboard.web_allowed(folder):
-            raise ValueError("web research is off for this map")
+            raise ValueError("web research is off for this board")
         return f"{graphboard.fetch(folder, url).relative_to(folder)} (the text starts on line 5)"
 
     async def edit(changes: list[dict], ctx: Context, dry_run: bool = False) -> str:
-        """Change the map. All changes are checked first: if any adds a problem, nothing happens. Then the user's
+        """Change the board. All changes are checked first: if any adds a problem, nothing happens. Then the user's
         approval setting decides which save now and which wait for them; the reply says which. Each is one of
         {set: name, type: t, title, description, <relation>: name or list, <field>: value, evidence: [..]}
         {drop: name}  {ask: question, about: name}  {answered: start of the question}
         {define_type: name, term, note}  {define_relation: name, labels: [from, to], affects: source|target, term}
         {drop_type: name}  {drop_relation: name}
         {rename: item, to: new-name, title}  {merge: duplicate, into: the one to keep}  {retype: item, type}
-        {rename_type: t, to: new}  {rename_relation: r, to: new}  (the map's own words). Use these, never drop and
+        {rename_type: t, to: new}  {rename_relation: r, to: new}  (the board's own words). Use these, never drop and
         add again: links, questions, evidence and history follow, and the old name is kept as an alias.
         Evidence: 'stated|inferred | <file>:L<n> | "<exact words>"', or 'recalled | model | <why you believe it>'."""
         return "\n".join(here.observe(changes, dry_run)) + await taken_on(ctx)
@@ -207,7 +207,7 @@ def server(folder):
     @told
     def remember(name: str, type: str, evidence: str, title: str = "", part_of: str = "", needs: str = "",
                  property: str = "", value: str = "", link: str = "", to: str = "", instead: str = "") -> str:
-        """Keep ONE thing in the map: call once for each. name: short-with-dashes. type: one word such as person,
+        """Keep ONE thing in the board: call once for each. name: short-with-dashes. type: one word such as person,
         machine, place (made if new). evidence: copy one of the ready evidence lines whole. part_of / needs: the name
         of an item already remembered. link and to: any other link from THIS item to an item already remembered, e.g.
         link=ownedBy to=priya. instead: the item that link no longer goes to, when something changed (sold, moved);
@@ -226,11 +226,11 @@ def server(folder):
     @mcp.tool()
     @told
     def catalog_add(changes: list[dict], note_words: str = "", note_source: str = "", dry_run: bool = False) -> str:
-        """Add to the shared catalog, which every map can read: only general, public facts about what options exist,
+        """Add to the shared catalog, which every board can read: only general, public facts about what options exist,
         never anything about the user or their material. Same changes as edit. note_words saves a source there first;
-        cite it as notes/<the name returned>. Refused in a map that holds private material."""
+        cite it as notes/<the name returned>. Refused in a board that holds private material."""
         if not graphboard.web_allowed(folder):
-            raise ValueError("this map holds private material (web research is off), so nothing goes from it to the shared catalog")
+            raise ValueError("this board holds private material (web research is off), so nothing goes from it to the shared catalog")
         target = catalog()
         if note_words and not changes:
             return f"{graphboard.save_note(target, note_words, note_source or 'research').relative_to(target)} (the words start on line 3)"

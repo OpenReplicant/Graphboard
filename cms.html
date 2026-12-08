@@ -38,7 +38,7 @@ aside>div{padding:10px 14px}#about{border-bottom:1px solid var(--line)}#log{over
 #note{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;background:var(--ink);color:var(--bg);border-radius:8px;padding:8px 14px;max-width:70%;display:none;white-space:pre-wrap;z-index:9}
 @media(max-width:1000px){#app,#app.nochat{grid-template-columns:150px minmax(0,1fr)}aside{display:none}}
 </style>
-<header><a href="/">← Maps</a><b id=name></b><span class="dim small" id=pack></span><span class=grow></span>
+<header><a href="/">← Boards</a><b id=name></b><span class="dim small" id=pack></span><span class=grow></span>
 <input id=search placeholder="Search items"><span class=dim>Approve:</span><span class=seg id=mode></span><button id=talk>Chat</button></header>
 <div id=app><nav id=nav></nav><main><div id=bar></div><div id=view></div></main>
 <aside><div id=about></div><div id=log></div><div><textarea id=text placeholder="What would you like to map? Talk, paste or ask. Enter sends."></textarea>
@@ -72,7 +72,7 @@ const quoteBlock = e => { const [, path, line] = e.source.match(/^(.*?)(?::L(\d+
   const state = e.trust === 'recalled' ? 'no source' : {found: '✓ found', missing: '✗ not found', unchecked: 'not checked', stale: '⚠ stale: the source changed'}[e.status] || e.status;
   return el('div', {}, el('blockquote', {textContent: e.quote}), el('div', {className: 'small dim'}, `${e.trust} · `, there ? source(`${path}${line ? ' line ' + line : ''} →`, path, line) : e.source, ' · ', el('span', {className: e.status === 'missing' ? 'fails' : e.status === 'stale' ? 'why' : '', textContent: state}))); };
 
-// A map's modules add to this screen: packs/<name>/cms.js puts {sections, item(i) -> {hide, before, after}} here.
+// A board's modules add to this screen: packs/<name>/cms.js puts {sections, item(i) -> {hide, before, after}} here.
 const MODULES = {};
 const active = () => (D.modules || []).map(n => MODULES[n]).filter(Boolean);
 
@@ -109,13 +109,13 @@ const SECTIONS = {
   }},
   tools: {label: 'Tools', count: () => D.tools.length, show() {
     const out = el('pre');
-    return [dim('What this map’s pack can run. Changes a tool makes go through the checks and the approval setting.'), table(['Tool', 'Kind', 'Does', ''], D.tools.map(t => [null, t.name, t.role, t.does, el('button', {textContent: 'Run', onclick: async () => { const text = await post('/act', {do: 'run', tool: t.name}); await load(false); if (text) { out.replaceChildren(el('div', {textContent: text})); } }})])), !D.tools.length && dim('This pack lists none.'), el('p'), out];
+    return [dim('What this board’s pack can run. Changes a tool makes go through the checks and the approval setting.'), table(['Tool', 'Kind', 'Does', ''], D.tools.map(t => [null, t.name, t.role, t.does, el('button', {textContent: 'Run', onclick: async () => { const text = await post('/act', {do: 'run', tool: t.name}); await load(false); if (text) { out.replaceChildren(el('div', {textContent: text})); } }})])), !D.tools.length && dim('This pack lists none.'), el('p'), out];
   }},
   settings: {label: 'Settings', count: () => '', show() {
     const web = el('select', {onchange: () => act({do: 'web', to: web.value})}, ['automatic', 'on', 'off'].map(o => el('option', {textContent: o}))); web.value = D.web;
     return [card('Web research', el('div', {}, `Now ${D.web_now ? 'on' : 'off'}. `, web), dim('Automatic turns it off once private files are added; on risks them leaving through searches.')),
       card('Approval', dim('Review all: every change waits. Auto-add: sourced additions save, the rest waits. Auto: everything that passes the checks saves before you see it.')),
-      card('Files to map', dim('Put them in this map’s material/ folder.'))];
+      card('Files to map', dim('Put them in this board’s material/ folder.'))];
   }},
 };
 // The modules' sections come after the graph.

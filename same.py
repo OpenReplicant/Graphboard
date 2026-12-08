@@ -1,4 +1,4 @@
-"""Is this a new thing, or one the map already holds? A module, off unless the instance asks for it.
+"""Is this a new thing, or one the board already holds? A module, off unless the instance asks for it.
 
     same: {decider: http://127.0.0.1:8092}      # in ROOT/graphboard.yaml, which only the user writes
 
@@ -42,7 +42,7 @@ def decider(folder):
     except (OSError, yaml.YAMLError, AttributeError) as error:
         raise ValueError(f"graphboard.yaml: {error}")
     if url and urllib.parse.urlsplit(str(url)).hostname not in ("127.0.0.1", "localhost", "::1"):
-        raise ValueError("graphboard.yaml: same.decider must be on this computer; what the map holds is sent to it")
+        raise ValueError("graphboard.yaml: same.decider must be on this computer; what the board holds is sent to it")
     return str(url).rstrip("/") if url else None
 
 
@@ -132,7 +132,7 @@ def retract(folder, save):
 # --- what the user's answers support
 
 def gathered(root):
-    """{model: records} for the current wording, over every map under ROOT; and how many records are of other wordings."""
+    """{model: records} for the current wording, over every board under ROOT; and how many records are of other wordings."""
     found, other = {}, 0
     for path in sorted(Path(root).glob("*/.graphboard/same.jsonl")):
         for r in calibrate.read(path):

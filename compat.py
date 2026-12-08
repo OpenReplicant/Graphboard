@@ -1,5 +1,5 @@
 """What follows from properties: derived values, whether options fill slots, and whether connections fit. This is the
-judging behind the design module (packs/design), which is how a map comes to use it.
+judging behind the design module (packs/design), which is how a board comes to use it.
 
 derive: {property: expression}     a value that follows from others (see expr.py)
 requires: {property: {...}}        on a slot, of an option; on a port, of the port it is joined to
@@ -63,7 +63,7 @@ def sourced(item, prop):
 
 
 class Values:
-    """Properties across the map, working out derived ones as they are asked for."""
+    """Properties across the board, working out derived ones as they are asked for."""
 
     def __init__(self, items):
         self.items, self.working, self.used = items, [], []
@@ -71,7 +71,7 @@ class Values:
     def get(self, name, prop):
         item = self.items.get(name)
         if item is None:
-            raise Unknown(f"{name}, which is not in the map")
+            raise Unknown(f"{name}, which is not in the board")
         if prop in item["derive"] and prop not in item["values"]:
             if (name, prop) in self.working:
                 raise ValueError(f"{name}'s {prop} depends on itself")
@@ -276,9 +276,9 @@ def lines(entry):
 
 def text(slot, found):
     if not found:
-        return f"nothing in this map is offered for {slot}"
+        return f"nothing in this board is offered for {slot}"
     return "\n".join([f"for {slot}:", *[l for c in found for l in lines(c)]])
 
 
 def connections_text(found):
-    return "\n".join(l for c in found for l in lines(c)) or "nothing in this map joins ports"
+    return "\n".join(l for c in found for l in lines(c)) or "nothing in this board joins ports"

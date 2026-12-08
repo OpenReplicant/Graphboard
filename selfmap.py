@@ -1,4 +1,4 @@
-"""graphboard's map of itself: a software map built from its own code, and refreshed when the code changes. What was added
+"""graphboard's board of itself: a software board built from its own code, and refreshed when the code changes. What was added
 by hand or by the agent (slots, options, notes, other links) is kept."""
 
 import ast
@@ -111,7 +111,7 @@ def runtime(folder, help_text):
 
 
 def refresh(folder, source=graphboard.HERE, help_text=None):
-    """Build or update the self map in FOLDER from the code in SOURCE. Returns a line saying what it holds."""
+    """Build or update the self board in FOLDER from the code in SOURCE. Returns a line saying what it holds."""
     folder, source = Path(folder), Path(source)
     if not folder.exists():
         graphboard.new_client(folder.parent, folder.name, pack="software")
@@ -178,7 +178,7 @@ def refresh(folder, source=graphboard.HERE, help_text=None):
     doc["items"], doc["questions"] = grouped, mine + asks
     problems = graphboard.build(folder, doc)["problems"]
     if problems:
-        raise ValueError("the self map was not updated: " + "; ".join(problems[:5]))
+        raise ValueError("the self board was not updated: " + "; ".join(problems[:5]))
     kept_in.write(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=120))
     import graph
     graph.export(folder)

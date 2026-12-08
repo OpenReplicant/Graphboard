@@ -1,6 +1,6 @@
-"""Turn graphboard on as an agent: Claude Code with a long-term memory map and a map of its own code.
+"""Turn graphboard on as an agent: Claude Code with a long-term memory board and a board of its own code.
 
-    memory   <clients>/memory            grows from what is said; saves go through the memory map's approval setting
+    memory   <clients>/memory            grows from what is said; saves go through the memory board's approval setting
     self     <clients>/self              rebuilt from the running code at each start
     work     <clients>/agent-workspace   a git worktree on the branch self/workspace (or self/workspace-… for a second
                                          agent folder), where it may change its code
@@ -96,13 +96,13 @@ def command(root, claude, model=None):
     servers.update(added)
     run = f"UV_OFFLINE=1 {shlex.quote(str(graphboard.HERE / 'graphboard.py'))} hook"
     hook = lambda what: [{"hooks": [{"type": "command", "command": f"{run} {what} {shlex.quote(str(remembers))}"}]}]
-    # The maps are changed through their servers, which apply the approval setting; never by writing the files.
+    # The boards are changed through their servers, which apply the approval setting; never by writing the files.
     guarded = [remembers, own.resolve(), (root / "catalog").resolve(), work / ".claude", graphboard.HERE]
     settings = {"hooks": {"SessionStart": hook("session"), "UserPromptSubmit": hook("prompt")},
                 "permissions": {"deny": [*[f"Edit(/{folder}/**)" for folder in guarded],
                                          *[f"Edit(/{root / name})" for name in ("graphboard.yaml", "same-lines.yaml")]]}}
     about = (SKILL.read_text() + f"\n\nYour running code: {graphboard.HERE} (read only). Your workspace: {work} (branch {branch_of(work)}). "
-             f"The memory map: {remembers}. The self map: {own.resolve()}.")
+             f"The memory board: {remembers}. The self board: {own.resolve()}.")
     args = [claude, "--permission-mode", "manual", "--setting-sources", "project", "--strict-mcp-config",
             "--mcp-config", json.dumps({"mcpServers": servers}), "--settings", json.dumps(settings),
             "--append-system-prompt", about, "--add-dir", str(graphboard.HERE),
@@ -116,7 +116,7 @@ def start(root, model=None):
         raise ValueError("the claude command is not installed or not on the PATH")
     cfg = local.config(Path(root).expanduser())
     args, work = command(root, claude, str(cfg["name"]) if cfg else model)
-    print(f"memory and self maps in {Path(root).expanduser()}; workspace {work}", file=sys.stderr)
+    print(f"memory and self boards in {Path(root).expanduser()}; workspace {work}", file=sys.stderr)
     os.chdir(work)
     os.execve(claude, args, local.environment(Path(root).expanduser(), cfg) if cfg else dict(os.environ))
 
@@ -142,5 +142,5 @@ def at_prompt(folder, event):
     if said.lower().startswith("off the record") or SECRET.search(said):
         return "These words were not saved to memory (off the record, or they look like they hold a secret). Do not map them."
     note = graphboard.save_note(folder, said, "the user, in a session").relative_to(folder)
-    return (f"The user's words are saved in the memory map at {note} (they start on line 3). If anything in them is worth "
+    return (f"The user's words are saved in the memory board at {note} (they start on line 3). If anything in them is worth "
             "knowing again, add it with the memory edit tool, citing that note.")

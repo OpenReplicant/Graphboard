@@ -1,9 +1,9 @@
-"""The business pack's checks. The core calls gaps() and numbers() with the map's items; each item is
+"""The business pack's checks. The core calls gaps() and numbers() with the board's items; each item is
 {"id", "type", "term", "title", "evidence": [{"trust", ...}], "rel": {relation: [ids]}, "fields": {name: text}}."""
 
 
 def gaps(items):
-    """Where the map is unconnected: [[id, text]]. For the operator and the agent to fill, by reading or asking."""
+    """Where the board is unconnected: [[id, text]]. For the operator and the agent to fill, by reading or asking."""
     out = []
     flowed = {t for i in items for t in i["rel"].get("flowsTo", [])}
     for i in items:
@@ -34,7 +34,7 @@ def figure(value, unit=""):
 
 
 def numbers(items):
-    """The headline figures, for the top of the map and the dashboard."""
+    """The headline figures, for the top of the board and the dashboard."""
     return [{"id": i["id"], "title": i["title"], "value": figure(i["fields"].get("value"), i["fields"].get("unit")),
              "target": figure(i["fields"].get("target"), i["fields"].get("unit"))}
             for i in items if i["type"] == "measure"]

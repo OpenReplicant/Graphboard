@@ -40,7 +40,7 @@ with the types and relations they use.
 | Kind | In -> out | Today |
 |---|---|---|
 | observer | a condition -> run a module | nothing (the agent's session and prompt hooks aside) |
-| encoder | source -> observations | pack scripts (map folder, 120 s limit); `extract.py`, `selfmap.py` stand outside |
+| encoder | source -> observations | pack scripts (board folder, 120 s limit); `extract.py`, `selfmap.py` stand outside |
 | processor | graph -> observations or an answer | pack scripts; `same.py`, `compat.py` stand outside |
 | decoder | graph -> output | pack scripts |
 
@@ -69,11 +69,11 @@ it, and RDF stays an export (`graph.py` writes Turtle). Two backends keep the in
 1. Done 2026-12-07: `board.py` (observe, decide, ask) over the file store, used by the MCP server, dashboard, content screen,
    chat, agent hooks, local mode and the command line. Inner modules (`approval`, `recall`, `graph`, `reshape`, `selfmap`,
    packs' own code, notes, fetch and file reads) still use the folder directly.
-2. The observation record, and a test that rebuilding from it gives the same map. To settle here: `map.yaml` is edited by
+2. The observation record, and a test that rebuilding from it gives the same board. To settle here: `board.yaml` is edited by
    hand and by `reshape` today. Proposed: a hand edit is picked up as an observation.
 3. Done 2026-12-07 for folders and git repos: locators, fingerprints, stale (`sources.py`).
 4. Done 2026-12-07 in a first form: `watch` on one folder or repo, cause logged; the chain stops at one step because a
-   source may not hold the map. Observers of the board, and so a real depth limit, are not built.
+   source may not hold the board. Observers of the board, and so a real depth limit, are not built.
 5. The Postgres backend, to find where the interface assumes files.
 6. A second source of a different shape, then an API with one safe action, then a UI for many sources.
 

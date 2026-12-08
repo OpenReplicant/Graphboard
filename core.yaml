@@ -1,5 +1,5 @@
-# Relations every map has, whatever its pack: parts, and what needs what. A pack may say more about either. Slots,
-# parameters, ports and connections are a module (packs/design), for the maps that use them.
+# Relations every board has, whatever its pack: parts, and what needs what. A pack may say more about either. Slots,
+# parameters, ports and connections are a module (packs/design), for the boards that use them.
 types: {}
 relations:
   partOf:    {labels: [Part of, Contains], affects: target}

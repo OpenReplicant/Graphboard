@@ -1,4 +1,4 @@
-/* The business pack's part of the map page. The page provides D (the map), I (items by id), rel(item, relation),
+/* The business pack's part of the board page. The page provides D (the board), I (items by id), rel(item, relation),
    edges, COLOR, ink, dim, card, dark and wrap(); this file sets PACK. */
 function node(i, x, y, w = 138, h = 66) {
   const k = i.fields.kind || '', c = COLOR[i.type];

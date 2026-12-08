@@ -3,11 +3,11 @@
     {rename: item, to: new-name, title: New name}     either to or title; every link, question and mention follows
     {merge: item, into: other}                        the two become `other`; nothing is lost, nothing new is made
     {retype: item, type: t}
-    {rename_type: t, to: new}      {rename_relation: r, to: new}      the map's own words, wherever they are used
+    {rename_type: t, to: new}      {rename_relation: r, to: new}      the board's own words, wherever they are used
 
 An old name stays on the item (or the type's or relation's definition) as aliases:, so it can still be found. In a
 merge the kept item's values stay as they are; what the other said differently goes under was: and becomes a question
-for the user. Only map.yaml and what waits for approval are rewritten: sources and notes stay as they are.
+for the user. Only board.yaml and what waits for approval are rewritten: sources and notes stay as they are.
 
 The core calls apply() for these changes and carried() to compare problems; approval calls in_order() and
 follow_queue(), so that what waits still means the same item; remember asks current() and now_called()."""
@@ -40,7 +40,7 @@ def unique(values):
 
 
 def shaped(values):
-    """Targets as a map writes them: none, one, or a list."""
+    """Targets as a board writes them: none, one, or a list."""
     return None if not values else values[0] if len(values) == 1 else values
 
 
@@ -98,7 +98,7 @@ def expressions(fields, old, new, relation=False):
             fields[key] = walk(fields[key], always)
 
 
-# ---- the map as it is written
+# ---- the board as it is written
 
 def everything(doc):
     """name -> (type, fields) for every item in DOC."""
@@ -113,11 +113,11 @@ def held(doc, name):
                 if group[key] is None:
                     group[key] = {}
                 return type_, key, group[key]
-    raise ValueError(f"{name}: not in the map")
+    raise ValueError(f"{name}: not in the board")
 
 
 def own(doc, kind):
-    """The map's own types or relations, as a mapping that can be changed."""
+    """The board's own types or relations, as a mapping that can be changed."""
     ontology = doc.get("ontology") or {}
     found = ontology.get(kind) or {}
     if isinstance(found, list):
@@ -183,7 +183,7 @@ def rename(doc, change, relations):
         if not ITEM_NAME.fullmatch(new):
             raise ValueError(f"rename {old}: a name is letters, digits and dashes, not {new!r}")
         if new in everything(doc):
-            raise ValueError(f"rename {old}: {new} is already in the map; if they are one thing, merge them")
+            raise ValueError(f"rename {old}: {new} is already in the board; if they are one thing, merge them")
     before = fields.get("title")
     if title:
         fields["title"] = str(title)
@@ -339,11 +339,11 @@ def retype(doc, change, types):
 
 
 def renamed_word(doc, kind, old, new, taken):
-    """Move the map's own type or relation OLD to NEW in its ontology, remembering the old name."""
+    """Move the board's own type or relation OLD to NEW in its ontology, remembering the old name."""
     mine = own(doc, kind)
     one = kind[:-1]
     if old not in mine:
-        why = "the pack defines it" if old in taken else "this map has none of that name"
+        why = "the pack defines it" if old in taken else "this board has none of that name"
         raise ValueError(f"cannot rename the {one} {old}: {why}")
     if not WORD.fullmatch(new):
         raise ValueError(f"{new!r} cannot be used as a name")
@@ -397,7 +397,7 @@ def verb(change):
 
 
 def apply(doc, change, pack, reserved):
-    """Make one such change to a map.yaml's contents (DOC, changed in place). PACK: the map's loaded pack."""
+    """Make one such change to a board.yaml's contents (DOC, changed in place). PACK: the board's loaded pack."""
     do = verb(change)
     extra = set(change) - {do} - VERBS[do]
     if extra:
@@ -416,7 +416,7 @@ def apply(doc, change, pack, reserved):
 
 
 def carried(problems, changes):
-    """PROBLEMS the map had, also as they read once CHANGES have renamed or merged their items: moving a problem to
+    """PROBLEMS the board had, also as they read once CHANGES have renamed or merged their items: moving a problem to
     another name is not adding one."""
     out = list(problems)
     for change in changes:
@@ -527,7 +527,7 @@ def current(items, said, slug):
 
 
 def word_now(doc, kind, said):
-    """What the map's own type or relation once called SAID is called now, or None."""
+    """What the board's own type or relation once called SAID is called now, or None."""
     words = (doc.get("ontology") or {}).get(kind)
     for name, spec in (words if isinstance(words, dict) else {}).items():
         if isinstance(spec, dict) and any(str(a).casefold() == str(said).casefold() for a in many(spec.get("aliases"))):

@@ -39,7 +39,7 @@ def found(value, names):
 
 
 def in_items(folder, items):
-    """Problems with a built map's ITEMS."""
+    """Problems with a built board's ITEMS."""
     names = denied(folder)
     out = []
     for i in items if names else []:

@@ -3,7 +3,7 @@
 Short and lasting. Session state belongs in `HANDOFF.md`; the wider framing is in `theory.md`.
 
 ## Three lenses on one store
-A map is items with a type and properties, plus typed relations. There are three ways to slice it, and they are
+A board is items with a type and properties, plus typed relations. There are three ways to slice it, and they are
 views of that one store, not layers: **sets** (items by type), **tables** (items by their properties) and **graphs**
 (items by their relations). Not covered by these: time (`was` history), per-claim provenance (evidence), ordering.
 The "1D/2D/3D" picture is the owner's; a design review (Opus, same day) found it useful as a way to remember the three
@@ -11,7 +11,7 @@ views but wrong as dimensions. Next for the dashboard: a Table lens with each ty
 "no source" cells show at a glance.
 
 ## Catalogs and slots (the blueprint)
-The map is a blueprint where parts can be swapped. A **slot** is a place a part fits; a **catalog** lists the
+The board is a blueprint where parts can be swapped. A **slot** is a place a part fits; a **catalog** lists the
 compatible **options** for a slot, for anything, including ontologies (a catalog of catalogs). It is computed over
 the graph (`compat.py`: fits, fails, unknown) and lives in `packs/design`, not in the core. A catalog's members form a
 set, but the concept is slot to options. Knowing what alternatives exist is how the agent finds changes it would
@@ -79,7 +79,7 @@ types, one wording written before the data, so this does not yet say anything ab
   alone on the gold span" (455 right) is a ceiling, not a pipeline: it was handed the right span.
 
 ## Tiers in extract.py, and the business-text gap (2026-12-06)
-`extract.py --proposer gliner --decider URL`: GLiNER large types each span from the map's type names, every span kept
+`extract.py --proposer gliner --decider URL`: GLiNER large types each span from the board's type names, every span kept
 goes to the decision model for the gate and one check of that type (one request), and anything it disagrees with or
 GLiNER is unsure of gets the full type questions. Settings can sit in ROOT/graphboard.yaml under `extract:` (candidates,
 proposer, gliner_model, decider). On the made-up Fernhill overview this ran in about 70 s against 200 s for the

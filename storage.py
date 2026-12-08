@@ -1,8 +1,8 @@
-"""Where a map and its approval state are kept. Files unless the instance says otherwise.
+"""Where a board and its approval state are kept. Files unless the instance says otherwise.
 
     store: files        # in ROOT/graphboard.yaml, which only the user writes
 
-A store keeps five things for one map folder: the map itself (as YAML text), what waits for approval, the log, what is
+A store keeps five things for one board folder: the board itself (as YAML text), what waits for approval, the log, what is
 needed to undo a save, and a mark that changes when it does. Sources and notes stay files in the folder: quotes are
 checked against their lines. Another store is a class with Files' methods, added to KINDS; checking, approval and
 history are the same over any of them."""
@@ -14,24 +14,30 @@ import yaml
 
 
 class Files:
-    """The map in map.yaml, the rest under .graphboard/."""
+    """The board in board.yaml, the rest under .graphboard/. A folder made before the rename keeps its map.yaml."""
 
     def __init__(self, folder):
         self.folder = Path(folder)
         self.kept = self.folder / ".graphboard"
 
+    @property
+    def file(self):
+        new, old = self.folder / "board.yaml", self.folder / "map.yaml"
+        return old if old.is_file() and not new.is_file() else new
+
     def read(self):
-        """The map as text, or None if there is none yet."""
+        """The board as text, or None if there is none yet."""
         try:
-            return (self.folder / "map.yaml").read_text()
+            return self.file.read_text()
         except FileNotFoundError:
             return None
 
     def write(self, text):
-        """Replace the map: all of it, or nothing."""
-        temp = self.folder / "map.yaml.tmp"
+        """Replace the board: all of it, or nothing."""
+        target = self.file
+        temp = target.with_name(target.name + ".tmp")
         temp.write_text(text)
-        temp.replace(self.folder / "map.yaml")
+        temp.replace(target)
 
     def mark(self):
         return ""                   # the folder's file times already say when it changed
@@ -77,7 +83,7 @@ KINDS = {"files": Files}
 
 
 def of(folder):
-    """The store for the map in FOLDER."""
+    """The store for the board in FOLDER."""
     try:
         found = (yaml.safe_load((Path(folder).resolve().parent / "graphboard.yaml").read_text()) or {}).get("store")
     except FileNotFoundError:

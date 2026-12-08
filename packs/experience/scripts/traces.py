@@ -47,7 +47,9 @@ def main(folder):
 
 def existing(folder):
     import yaml
-    path = folder / "map.yaml"
+    path = folder / "board.yaml"
+    if not path.is_file():
+        path = folder / "map.yaml"                  # made before the rename
     doc = (yaml.safe_load(path.read_text()) if path.is_file() else None) or {}
     return {n: f for group in (doc.get("items") or {}).values() for n, f in (group or {}).items()}
 

@@ -24,7 +24,7 @@ FUNCTIONS = {"sum": lambda *a: sum(flat(a)), "min": lambda *a: min(flat(a)), "ma
 
 
 class Unknown(Exception):
-    """A value the map does not hold; the message says which."""
+    """A value the board does not hold; the message says which."""
 
 
 def flat(args):

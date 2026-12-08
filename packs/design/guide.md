@@ -11,7 +11,7 @@ Give a slot what it `requires` of properties, e.g. `requires: {license: {one_of:
 properties, with `proof: {property: evidence line}`. `candidates` then says which fit, which fail and why, and what
 is unknown: turn unknowns into questions or searches, and say when a fit rests on unsourced properties.
 
-When a slot comes up, look in this map and `catalog_find` before searching further.
+When a slot comes up, look in this board and `catalog_find` before searching further.
 
 Values that follow from others go in `derive: {property: expression}` (`module * teeth`, `@pinion.teeth`,
 `sum(@<partOf.mass)`), never typed in by hand. Rules between properties go in `requires: {that: [expression]}`.

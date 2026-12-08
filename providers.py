@@ -6,7 +6,7 @@
 
 Keys are taken from the environment, or from the repository's .env (never committed): only the names below. The
 gateway's settings name the variables and hold no key; `graphboard.py gateway` hands them to the container by name. Free
-models may keep what is sent to them: run them on made-up cases, never on a real map. A model is only reached through
+models may keep what is sent to them: run them on made-up cases, never on a real board. A model is only reached through
 them when it is named with their prefix."""
 
 import argparse

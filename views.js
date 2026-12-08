@@ -1,4 +1,4 @@
-/* The map page's view when a pack brings none: every item, laid out by its links. The page provides D, I, rel,
+/* The board page's view when a pack brings none: every item, laid out by its links. The page provides D, I, rel,
    edges, COLOR, ink, dim, card and wrap(); this file sets PACK. */
 function allView() {
   const nodes = D.items.map(i => ({id: i.id, type: 'circle', style: {size: 30 + Math.min(26, edges.filter(e => e.source === i.id || e.target === i.id).length * 3),

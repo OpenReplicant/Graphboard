@@ -117,7 +117,7 @@ def decided(path, kind, wording, model, state, p, yes_above, no_below, verdict, 
 
 
 def labelled(path, of, value, basis, who, bulk=False, save=None):
-    """Log what the user's act said about decision OF. SAVE names the saved map, so that undoing it takes this back."""
+    """Log what the user's act said about decision OF. SAVE names the saved board, so that undoing it takes this back."""
     append(path, {"record": "label", "of": of, "value": value, "basis": basis, "who": who, "when": now(), "bulk": bulk,
                   **({"save": save} if save else {})})
 

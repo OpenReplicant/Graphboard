@@ -1,4 +1,4 @@
-"""What the design module does, as the hooks the core calls on a map that has it. The judging itself is compat.py."""
+"""What the design module does, as the hooks the core calls on a board that has it. The judging itself is compat.py."""
 
 import sys
 from pathlib import Path
@@ -77,8 +77,8 @@ def screen(folder, built):
 
 
 def tune(folder, body):
-    """Set a parameter's value, or clear it back to its default when the value is empty. The choice is noted so the map
-    can cite it. It records the value; nothing outside the map is reconfigured."""
+    """Set a parameter's value, or clear it back to its default when the value is empty. The choice is noted so the board
+    can cite it. It records the value; nothing outside the board is reconfigured."""
     import approval
     import graphboard
     folder, name, text = Path(folder).resolve(), str(body.get("item")), body.get("value", "")
@@ -148,19 +148,19 @@ def commands(sub):
     s.set_defaults(handle=answer(connections))
 
 
-# Added to the description of the MCP edit tool on a map that has the module.
+# Added to the description of the MCP edit tool on a board that has the module.
 EDIT = """Items may carry derive: {property: expression}, requires: {property: {equals|one_of|has|min|max}, that: [rules]},
 and proof: {property: evidence line}."""
 
 
 def mcp_tools(folder):
-    """The tools the map's MCP server offers when the map has the module."""
+    """The tools the board's MCP server offers when the board has the module."""
     def candidates(slot: str) -> str:
         """What can fill a slot, judged against its requires: fits, fails (why) or unknown (what to find out)."""
         return compat.text(slot, compat.candidates(folder, slot))
 
     def connections() -> str:
-        """Every connection in the map judged: do the two ports it joins meet each other's requirements?"""
+        """Every connection in the board judged: do the two ports it joins meet each other's requirements?"""
         import graphboard
         by_id = {i["id"]: i for i in graphboard.build(folder)["items"]}
         return compat.connections_text(compat.connections(by_id))

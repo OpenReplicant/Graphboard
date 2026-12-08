@@ -1,4 +1,4 @@
-"""What the content screen reads and does for one map. The person at the screen is the owner of the map: what they do
+"""What the content screen reads and does for one board. The person at the screen is the owner of the board: what they do
 here saves directly (agents' changes wait as the approval setting says)."""
 
 import json
@@ -85,6 +85,6 @@ def act(folder, body):
 
 
 def about(folder, name):
-    """What the item page needs beyond the map: what a change to it affects."""
+    """What the item page needs beyond the board: what a change to it affects."""
     found, _ = Board(folder).affected(name)
     return [{"id": node["id"], "via": path} for node, _, path in found]

@@ -1,6 +1,6 @@
 # graphboard
 
-A tool for mapping anything as a typed graph with cited sources: one folder per map, checks, computation over the
+A tool for mapping anything as a typed graph with cited sources: one folder per board, checks, computation over the
 graph, a local dashboard with chat, an MCP server. Business mapping is one pack.
 
 This is a prototype: everything is open to change. Keep it simple.

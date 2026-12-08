@@ -28,7 +28,7 @@ Business mapping, where this started, is one domain: a pack.
 | Part | what is it, and what is it made of? | items; `partOf` |
 | Port | what can it connect through, and what does it require? | `port` items with `requires` |
 | Connection | what joins two ports? | `connection` items, judged port against port; plain links stay bare |
-| Ontology | what types exist, and which fit together? | packs and each map's own types; compatibility through `requires`, not yet from types |
+| Ontology | what types exist, and which fit together? | packs and each board's own types; compatibility through `requires`, not yet from types |
 
 A **slot** is something needed. An **option** could fill it. A **catalog** knows what options exist, or where to
 look. "How would I find this out?" is a catalog of sources.
@@ -40,7 +40,7 @@ The graph plays the role of a model's internal representation:
 | Role | Does | Examples now |
 |---|---|---|
 | **Encoders** | input to graph, knowing an ontology | the model with a mapping skill; the Python extractor; `fetch` |
-| **Representation** | typed items, links, sources | `map.yaml`, exported as JSON lines and Turtle |
+| **Representation** | typed items, links, sources | `board.yaml`, exported as JSON lines and Turtle |
 | **Processors** | graph to graph, or to an answer, depending on ontologies | checks; `impact`; SPARQL; `candidates`; a what-if |
 | **Decoders** | results into a modality | graph views, tables, context slices, replies |
 
@@ -64,7 +64,7 @@ Ontologies make the data meaningful and also multiply the options. In order:
 
 ## Hierarchy, and where the lines go
 
-Subjects are branches of a `partOf` hierarchy, to zoom into, not separate maps. The one reason for a hard line is
+Subjects are branches of a `partOf` hierarchy, to zoom into, not separate boards. The one reason for a hard line is
 **who may see something** (and being able to hand over or delete it whole). The proposal, not yet built:
 
 - spaces by confidentiality: `public`, `mine`, and one per client;
@@ -72,7 +72,7 @@ Subjects are branches of a `partOf` hierarchy, to zoom into, not separate maps. 
 - long-term memory is how `mine` grows; the agent's self-model is the branch describing it;
 - moving a lesson from client work into `mine` is a reviewed step.
 
-Today the maps are still separate folders.
+Today the boards are still separate folders.
 
 ## Toward a graph world model
 
@@ -104,9 +104,9 @@ or rejection the user makes is a labelled example.
 
 ## The agent
 
-It should understand and modify itself, and grow a long-term memory from whatever it learns. Built: a memory map, a
-map of its own code refreshed at each start, a separate workspace for changes that a person merges, and an approval
-setting (review all, auto-add, auto) enforced on its map edits. It has not yet been run with a model. The safeguards
+It should understand and modify itself, and grow a long-term memory from whatever it learns. Built: a memory board, a
+board of its own code refreshed at each start, a separate workspace for changes that a person merges, and an approval
+setting (review all, auto-add, auto) enforced on its board edits. It has not yet been run with a model. The safeguards
 are not a sandbox.
 
 ## Discussed and set aside for now
@@ -155,12 +155,12 @@ These are named from general knowledge and have not been reviewed here.
   and not yet tested for whether it answers questions as well with less text.
 - **Module contract:** a pack card lists encoders, processors and decoders; only the software pack's encoder uses it.
 
-Still missing then: embodied experience, state over time, units on numbers, tolerances, and solving (the map judges given
+Still missing then: embodied experience, state over time, units on numbers, tolerances, and solving (the board judges given
 values; it does not search for values that would satisfy the rules).
 
 ## Embodied experience, first version (2026-12-04)
 
-The `experience` pack keeps episodes as files and puts into the map what persists: the world, its actions, and rules
+The `experience` pack keeps episodes as files and puts into the board what persists: the world, its actions, and rules
 for what each action changes. Rules are counted, with up to two conditions, with no model involved. An effect can add
 a number, copy a neighbouring value (possibly negated), use the action's parameter, or set a value. Every fifth
 episode is held back for scoring. Two harness worlds, same code:

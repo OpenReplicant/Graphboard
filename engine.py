@@ -4,8 +4,8 @@
 
 Postgres (with pgvector) is the engine; Files is the reference, in memory, and says what each operation means. JSON
 lines are the interchange, rows as `graphboard.py export` writes them, plus embeddings/<model>.jsonl {id, vector}.
-Maps stay the checked, cited originals: nothing here writes to one. Vectors are the caller's, under the name of the
-model that made them; embed() asks a server on this computer. There is no query operation yet: SPARQL is over maps."""
+Boards stay the checked, cited originals: nothing here writes to one. Vectors are the caller's, under the name of the
+model that made them; embed() asks a server on this computer. There is no query operation yet: SPARQL is over boards."""
 
 import json
 import math
@@ -35,7 +35,7 @@ class Engine:
             write(out / "embeddings" / (model.replace("/", "__") + ".jsonl"), found)
 
     def load(self, folder):
-        """Upsert what an export (the engine's or a map's) holds."""
+        """Upsert what an export (the engine's or a board's) holds."""
         folder = Path(folder)
         read = lambda p: [json.loads(l) for l in p.read_text().splitlines() if l.strip()] if p.is_file() else []
         for n in read(folder / "nodes.jsonl"):

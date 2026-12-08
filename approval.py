@@ -1,11 +1,11 @@
-"""Who gets to save. Each map has a setting, approve: in client.yaml, that only a person changes:
+"""Who gets to save. Each board has a setting, approve: in client.yaml, that only a person changes:
 
     review   every change waits
     add      sourced additions save; the rest waits (the default)
     auto     everything that passes the checks saves
 
 What waits sits in .graphboard/queue.json until approved or rejected; every decision is appended to .graphboard/log.jsonl,
-and each save keeps the map as it was, so it can be undone. No setting saves a change the checks refuse."""
+and each save keeps the board as it was, so it can be undone. No setting saves a change the checks refuse."""
 
 import datetime
 import difflib
@@ -25,7 +25,7 @@ import storage
 MODES = ("review", "add", "auto")
 WHY = {"add": "a sourced addition", "inferred": "rests on inference, recall or an unchecked source",
        "change": "changes or removes what exists", "ontology": "changes the ontology",
-       "catalog": "goes to the shared catalog, which every map reads"}
+       "catalog": "goes to the shared catalog, which every board reads"}
 
 
 def mode(folder):
@@ -47,7 +47,7 @@ def document(folder):
 
 
 def kind(folder, change, items):
-    """add, inferred, change or ontology. ITEMS: name -> fields, as the map is now."""
+    """add, inferred, change or ontology. ITEMS: name -> fields, as the board is now."""
     if "ask" in change:
         return "add"
     if {"define_type", "define_relation", "drop_type", "drop_relation", "rename_type", "rename_relation"} & set(change):
@@ -78,7 +78,7 @@ def kind(folder, change, items):
 
 
 def items_of(folder):
-    """name -> fields of the items in the map as saved."""
+    """name -> fields of the items in the board as saved."""
     return {str(n): f or {} for g in (document(folder).get("items") or {}).values() for n, f in (g or {}).items()}
 
 
@@ -95,7 +95,7 @@ def log(folder, action, **what):
 
 
 def current(folder):
-    """A fingerprint of the map as saved."""
+    """A fingerprint of the board as saved."""
     return digest(storage.of(folder).read() or "")
 
 
@@ -104,7 +104,7 @@ def digest(text):
 
 
 def save(folder, changes):
-    """Apply CHANGES, keeping the map as it was. Returns (done, problems)."""
+    """Apply CHANGES, keeping the board as it was. Returns (done, problems)."""
     before = storage.of(folder).read() or ""
     done, new, after = graphboard.edit_map(folder, changes)
     if not new:
@@ -116,7 +116,7 @@ def save(folder, changes):
 
 
 def linking(data, waiting):
-    """The names of links: those of the built map DATA, and those WAITING changes would add."""
+    """The names of links: those of the built board DATA, and those WAITING changes would add."""
     added = {str(e["change"]["define_relation"]) for e in waiting if "define_relation" in e["change"]}
     return added | set(data.get("style", {}).get("relations", ()))
 
@@ -189,7 +189,7 @@ def remember(folder, name, type_, evidence, title="", part_of="", needs="", prop
     known = set(types) | {c["define_type"] for c in waiting if "define_type" in c}
     links = set(links) | {c["define_relation"] for c in waiting if "define_relation" in c}
     if type_ in machinery:
-        return [f"nothing written: {type_} is part of the map's machinery, not a kind of thing. Give an ordinary type; "
+        return [f"nothing written: {type_} is part of the board's machinery, not a kind of thing. Give an ordinary type; "
                 "for a detail about an item, send that item with property and value"]
     for words, said, have in (("types", type_, known), ("relations", str(link).strip(), links)):
         now = said not in have and reshape.word_now(document(folder), words, said)
@@ -238,14 +238,14 @@ def remember(folder, name, type_, evidence, title="", part_of="", needs="", prop
                            [described(n, f, data) for n, f in items.items() if n not in (part_of, needs, to)],
                            match[3].strip('"') if match else str(evidence))
         if found and found["verdict"] == "same" and not found["again"]:
-            return [f"nothing written: {name} looks like {found['item']}, which the map has ({found['p']:.2f}). Send "
+            return [f"nothing written: {name} looks like {found['item']}, which the board has ({found['p']:.2f}). Send "
                     f"name={found['item']} to add to it. If it is really another thing, send this again unchanged and "
                     "the user will decide"]
         if found and found["verdict"] in ("same", "ask"):
             hold = {"why": f"may be the same as {found['item']} ({found['p']:.2f})",
                     "same": {"id": found["id"], "item": found["item"]}}
         if found and found["verdict"] == "unchecked":
-            note = [f"not checked against what the map has: {found['why']}"]
+            note = [f"not checked against what the board has: {found['why']}"]
     define = [] if type_ in known else [{"define_type": type_, "note": f"added from conversation: {title or name}"}]
     changes = [*define, *new_link, item]
     return note + submit(folder, changes, setting="review" if hold else None, hold=hold)
@@ -378,14 +378,14 @@ def same_as(folder, which, who=None):
 
 
 def undo(folder):
-    """Put the map back as it was before the last save, unless something else has changed it since."""
+    """Put the board back as it was before the last save, unless something else has changed it since."""
     kept = storage.of(folder)
     last = kept.last_undo()
     if not last:
         raise ValueError("nothing to undo")
     key, record = last
     if current(folder) != record["after"]:
-        raise ValueError("the map has changed since that save, outside this history; not undone")
+        raise ValueError("the board has changed since that save, outside this history; not undone")
     kept.write(record["before"])
     followed = record.get("queue") or []            # what waited goes back to the names it had
     if followed:

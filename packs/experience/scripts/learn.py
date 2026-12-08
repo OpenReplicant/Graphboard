@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rules for what each action changes, learned from the episodes not held back. Prints changes: one rule item for
 each branch that predicts a change, with how often it was right where it was learned and on the held-back episodes.
-Rules this made before and no longer finds are dropped; anything else in the map is left alone."""
+Rules this made before and no longer finds are dropped; anything else in the board is left alone."""
 import hashlib
 import json
 import sys

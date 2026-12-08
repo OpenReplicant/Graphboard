@@ -1,4 +1,4 @@
-"""The dashboard: a list of client folders, one page each, and their maps. Listens on 127.0.0.1 only."""
+"""The dashboard: a list of client folders, one page each, and their boards. Listens on 127.0.0.1 only."""
 
 import html
 import json
@@ -52,8 +52,8 @@ def home(root):
         cards.append(f"<a class=card href='/c/{quote(folder.name)}'><h2>{e(str(i.get('name') or folder.name))}</h2>"
                      f"<span class=pill>{e(str(i.get('stage') or i.get('pack') or ''))}</span>"
                      f"<div class=dim>{e(str(i.get('next_step') or ('no next step' if 'stage' in i else '')))}</div></a>")
-    return page("graphboard", f"<h1>Maps</h1><div class=card><form method=post action=/new><input type=hidden name=pack value=general>"
-                f"<input name=name placeholder='A name (optional)' size=30> <button>Start a new map</button> "
+    return page("graphboard", f"<h1>Boards</h1><div class=card><form method=post action=/new><input type=hidden name=pack value=general>"
+                f"<input name=name placeholder='A name (optional)' size=30> <button>Start a new board</button> "
                 f"<span class=dim>a blank graph and an empty chat</span></form></div><div class=card><form method=post action=/new>"
                 f"<input name=name placeholder='Business name' required size=30> "
                 f"<input name=website placeholder='Their website (optional)' size=30> <button>Add prospect</button></form>"
@@ -95,14 +95,14 @@ def client(folder):
             f"<li><b>{e(m['title'])}:</b> {e(m.get('value') or '?')}"
             f"{' <span class=dim>(target ' + e(m['target']) + ')</span>' if m.get('target') else ''}</li>"
             for m in data["numbers"])
-        found = (f"<p><a class=btn href='{base}/chat'>Chat and map</a> <a class=btn href='{base}/map'>Open the map</a></p>"
+        found = (f"<p><a class=btn href='{base}/chat'>Chat and board</a> <a class=btn href='{base}/map'>Open the board</a></p>"
                  f"<h2>Numbers</h2><ul>{measures or '<li class=dim>none yet</li>'}</ul>"
                  f"<h2>Ask the client</h2><ul>{''.join(f'<li>{e(q[1])}</li>' for q in data['questions']) or '<li class=dim>nothing yet</li>'}</ul>"
-                 f"<h2>Gaps in the map</h2><ul>{''.join(f'<li>{e(g[1])}</li>' for g in data['gaps']) or '<li class=dim>none</li>'}</ul>")
+                 f"<h2>Gaps in the board</h2><ul>{''.join(f'<li>{e(g[1])}</li>' for g in data['gaps']) or '<li class=dim>none</li>'}</ul>")
     else:
         start = "Research them from public sources" if graphboard.web_allowed(folder) else "Start mapping"
         found = (f"<p><a class=btn href='{base}/chat'>{start}</a></p>"
-                 f"<p class=dim>No map yet. Put their files in <code>{e(str(folder / 'material'))}</code>, then give the "
+                 f"<p class=dim>No board yet. Put their files in <code>{e(str(folder / 'material'))}</code>, then give the "
                  f"chat anything: a file, notes you paste, what you were told. It proposes each change with its quote "
                  f"and saves when you agree. (Or open Claude Code in the folder: it works the same.)</p>")
     if (folder / "opening-note.md").is_file():
@@ -113,7 +113,7 @@ def client(folder):
         found += "<h2>What if</h2><ul>" + "".join(
             f"<li><a href='{base}/file/{quote(w['path'])}'>{e(w['question'])}</a><br>{e(w['answer'])}</li>" for w in ifs) + "</ul>"
     if data["problems"]:
-        found += f"<h2>Map problems</h2><ul>{''.join(f'<li>{e(x)}</li>' for x in data['problems'])}</ul>"
+        found += f"<h2>Board problems</h2><ul>{''.join(f'<li>{e(x)}</li>' for x in data['problems'])}</ul>"
     files = "".join(
         f"<li><a href='{base}/file/{quote(str(p.relative_to(folder)))}'>{e(str(p.relative_to(folder)))}</a></li>"
         for p in sorted(folder.rglob("*")) if p.is_file() and not any(x.startswith(".") for x in p.relative_to(folder).parts))
@@ -131,7 +131,7 @@ def client(folder):
 
 
 def content(folder):
-    """The content screen: items, sources, review and chat for one map, and what its modules add."""
+    """The content screen: items, sources, review and chat for one board, and what its modules add."""
     name = str(info_of(folder).get("name") or folder.name)
     return ((graphboard.HERE / "cms.html").read_text().replace("__TITLE__", e(name))
             .replace("__BASE__", json.dumps(f"/c/{quote(folder.name)}").replace("<", "\\u003c")))
@@ -304,7 +304,7 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["new"]:
             try:
                 if form.get("pack") == graphboard.GENERAL:
-                    name = form.get("name", "").strip() or f"Map {time.strftime('%Y-%m-%d %H%M%S')}"
+                    name = form.get("name", "").strip() or f"Board {time.strftime('%Y-%m-%d %H%M%S')}"
                     graphboard.shared_catalog(self.root)
                     folder = graphboard.new_client(self.root, name, pack=graphboard.GENERAL)
                     return self.go(f"/c/{quote(folder.name)}")

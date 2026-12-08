@@ -1,4 +1,4 @@
-/* A software map's views: the same items under the layout that suits the question. The page provides D, I, rel, edges,
+/* A software board's views: the same items under the layout that suits the question. The page provides D, I, rel, edges,
    COLOR, ink, dim, card and wrap(); this file sets PACK. */
 function arranged(layout, shape) {
   const nodes = D.items.map(i => {

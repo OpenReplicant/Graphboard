@@ -1,6 +1,6 @@
-r"""Typed questions answered by a query over the map instead of a model, in the decision wire's shape.
+r"""Typed questions answered by a query over the board instead of a model, in the decision wire's shape.
 
-A person registers them in the map folder's queries.yaml:
+A person registers them in the board folder's queries.yaml:
 
     confirmed: {type: noul,   sparql: "ASK { ?order mk:confirmed true }", params: [order]}
     next:      {type: choice, sparql: "SELECT ?choice ?weight WHERE { ... }"}
@@ -19,7 +19,7 @@ A request's state may carry facts for that one call, never saved, in the rows `e
 
     facts: {nodes: [{id, type, fields}], edges: [{source, relation, target, fields}]}
 
-They are queried together with the map: a node is item:<id> (joining the map's item of that name), mk:type "<type>",
+They are queried together with the board: a node is item:<id> (joining the board's item of that name), mk:type "<type>",
 mk:<field> value; an edge is mk:<relation>. The sender answers for their being certain. What the graph says has probability 1; a choice with ?weight shares it in proportion. A question the
 graph cannot answer (not registered, a param missing, no rows, another type) is left out, for the next tier."""
 
@@ -45,11 +45,11 @@ def registered(folder):
         raise ValueError(f"queries.yaml: {e}")
 
 
-HELD = {}       # folder -> (what the map was, its RDF graph, {item: IRI})
+HELD = {}       # folder -> (what the board was, its RDF graph, {item: IRI})
 
 
 def of_map(folder):
-    """The map's RDF graph and item names, rebuilt only when the map or its card changes."""
+    """The board's RDF graph and item names, rebuilt only when the board or its card changes."""
     folder = Path(folder).resolve()
     card = folder / "client.yaml"
     mark = storage.of(folder).read(), card.read_text() if card.is_file() else None
@@ -140,7 +140,7 @@ def one(rdf, spec, asked, state, prefixes, items):
 
 
 def answer(folder, request):
-    """A DecisionResponse for REQUEST {state, questions}, holding only the questions the map can answer."""
+    """A DecisionResponse for REQUEST {state, questions}, holding only the questions the board can answer."""
     started = time.monotonic()
     if not isinstance(request, dict) or not isinstance(request.get("questions"), dict):
         raise ValueError("a request has state and questions")

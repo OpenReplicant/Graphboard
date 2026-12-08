@@ -33,7 +33,7 @@ A possible new tool is a resource with `status: candidate` and `fills:` a resour
 - **Typed twice, or kept in someone's head:** the same facts in two tools, or a step only one person can do.
 - **Choices:** how a price, a date or a priority is decided, and by whom.
 - **Numbers:** time between steps, money lost, rework. Work them out with a script from their exports; do not
-  estimate them in the map. A measure's `value` and `target` are bare numbers, and `unit` says what of: `GBP`,
+  estimate them in the board. A measure's `value` and `target` are bare numbers, and `unit` says what of: `GBP`,
   `% of fitted jobs`, `working days`. A figure someone only guessed goes in the description, with their quote.
 - **What they want:** the owner's goals in their words (goals), and what must not change (policies). A policy
   limits any fix you might suggest, so link it to what it `governs`.
@@ -47,7 +47,7 @@ A possible new tool is a resource with `status: candidate` and `fills:` a resour
 - **Rework:** what remakes or return visits cost, and what stopping the main cause would save.
 - **Retyping:** hours a year spent typing the same facts twice, at what an hour costs them.
 
-## The map's views
+## The board's views
 
 "Process" draws activities in order, one lane for the role in a step's first `performedBy`. "Tools and data"
 draws what each step `uses` and `produces`, and what `measures` it.

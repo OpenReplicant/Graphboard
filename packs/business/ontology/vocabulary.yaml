@@ -41,7 +41,7 @@ terms:
    comment: "The Business Motivation Model (OMG BMM 1.3, as the BMMOntology OWL has it): a statement about a state or condition of the enterprise to be brought about or sustained."}
 # ---- relations between items (a property's `predicate` names the relation)
 - {iri: "biz:businessRelation", kind: property, label: businessRelation, parents: ["wb:relatedTo"],
-   comment: "A relation the business map states between its parts."}
+   comment: "A relation the business board states between its parts."}
 - {iri: "org:unitOf", kind: property, label: unitOf, predicate: unitOf, parents: ["biz:businessRelation"], domain: "org:OrganizationalUnit", range: "org:Organization",
    comment: "W3C ORG: this unit is part of that organization."}
 - {iri: "org:memberOf", kind: property, label: memberOf, predicate: memberOf, parents: ["biz:businessRelation"], domain: "foaf:Person", range: "org:Organization",

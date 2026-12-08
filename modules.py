@@ -1,11 +1,11 @@
-"""What a pack can do to a map, listed on its card:
+"""What a pack can do to a board, listed on its card:
 
     encoders:   {name: {run: scripts/x.py, does: "..."}}    input to graph: prints changes (JSON or YAML)
     processors: {name: {run: ..., does: ...}}               graph to graph or to an answer: prints changes or text
     decoders:   {name: {run: ..., does: ...}}               graph to some output: prints it
 
-A tool is a script inside its pack's folder, run with the map folder as its only argument. A processor that means to
-change the map says  changes: true. All changes go through the map's checks and approval setting. A pack's code runs
+A tool is a script inside its pack's folder, run with the board folder as its only argument. A processor that means to
+change the board says  changes: true. All changes go through the board's checks and approval setting. A pack's code runs
 with your permissions: only add packs you trust."""
 
 import subprocess
@@ -30,7 +30,7 @@ def listing(folder):
 
 
 def run(folder, name, dry_run=False):
-    """Run one of the pack's tools on FOLDER. Returns text; changes it prints are submitted to the map."""
+    """Run one of the pack's tools on FOLDER. Returns text; changes it prints are submitted to the board."""
     import approval
     import graphboard
     pack = graphboard.pack_of(folder)

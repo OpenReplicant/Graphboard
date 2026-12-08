@@ -23,14 +23,14 @@ is also an environment in the harness's sense (it is observed, acted on, and gra
 | **actuator** | `execute(action, params)`, each action with a risk: `read`, `write`, `destructive` | `edit_map` and the approval kinds (add, change, inferred, ontology) | Actuator and action space (params must be enumerated, no free text) | maps cleanly: item titles come from the candidate list, types and relations from the ontology |
 | **evaluator** | sealed: the agent cannot read gold, labels or held-out items; writes outcomes and labels | `bench/redocred*.py`, `bench/pet_gliner.py` | `s1pair/evaluator/`, `label` | harness is stricter |
 | **trace** | one record per decision, with enough to label and refit it later | `calibrate.decided` lines in `.graphboard/*.jsonl` | `Step`/`Run` (c0) | different fields [check] |
-| **knowledge** | query / assert / retract, with provenance | the map itself, over MCP (`find`, `recall`, `edit`) | the harness's missing Knowledge module | graphboard fills it |
+| **knowledge** | query / assert / retract, with provenance | the board itself, over MCP (`find`, `recall`, `edit`) | the harness's missing Knowledge module | graphboard fills it |
 
 So: the harness supplies decider, lines, escalation, evaluator and trace; graphboard supplies knowledge, actuator, and the
 documents as an environment. The proposer lives wherever it is cheapest.
 
 ## graphboard as an environment (for the harness)
 
-`observe()`: the current line or chunk, its candidates, the ontology's types and relations, the map items that might be
+`observe()`: the current line or chunk, its candidates, the ontology's types and relations, the board items that might be
 the same thing. `execute(action, params)`: `add_item(span, type)`, `set_type`, `link(a, relation, b)`, `hold(reason)`,
 `merge`, `drop`. Candidates are enumerated, so every parameter is a choice and nothing is free text, which is what the
 harness's action compiler needs. Risk: adds are `write`, merge and drop are `destructive`. The grader is a published
@@ -90,7 +90,7 @@ markdown plus the ontology into a System 1:
 | promotion (section 9, never self-promoted) | lines and backends promoted only on cases they were not fitted on: what the Re-DocRED halves were a small version of |
 
 So the interface is partly a **packaging format**: a graphboard pack compiles to a skill folder, the harness runs and gates
-it, and what comes back (cases, labels, calibration records) lands in the folder and, as provenance, in the map.
+it, and what comes back (cases, labels, calibration records) lands in the folder and, as provenance, in the board.
 graphboard's `extract.py` would then be one runner for such a skill, not a bespoke pipeline.
 
 **Online learning** fits as backends that update from `cases/`: nearest cases get better with every confirmed span for
@@ -154,7 +154,7 @@ so its bound is in-sample and optimistic. The cross-fitted two-tier test (lines 
 is the valid evidence; the `0.957 / 2.7%` figure is not. `principles.md` now says so.
 
 **What risk bars imply.** The standard's proposal puts `write` at no more than 0.5% wrong takes. Our best type accuracy
-is about 96% (about 4% wrong), so nothing extracted can write to the map unreviewed, which is what the approval queue
+is about 96% (about 4% wrong), so nothing extracted can write to the board unreviewed, which is what the approval queue
 already does for `inferred` evidence. The bar is for a person to set per skill; it is not ours to loosen.
 
 **Cases.** The standard records each decision with no outcome ("whoever knows them must add them"). `.graphboard/*.jsonl` plus
@@ -398,7 +398,7 @@ Points (a) to (g) in the design answers above still stand.
    the owner's merge. The first verdict need not wait for the budget (8c): plan first, tune on `search` only, judge once,
    count each test verdict by hand (17 test documents will not stand many).
 3. **For Substrate, missing for a stable wire:** request/v1 as a published JSON schema; a verdict/v1 output schema; documented
-   exit codes and a "stop" outcome; intake as the default path; the map contract both ways (Backstage entity files in,
+   exit codes and a "stop" outcome; intake as the default path; the board contract both ways (Backstage entity files in,
    evidence records out; its proposal `docs/contract.md`); later a queue for the adversary's proposals; versioned releases
    (0.10.0 not tagged yet). Entry points that exist: `morphogen request FILE`, `morphogen intake judge NAME`, `morphogen pr`,
    the MCP server and the CLI.

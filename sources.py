@@ -1,11 +1,11 @@
-"""Sources that stay where they are: a folder or git repository outside the map, read in place.
+"""Sources that stay where they are: a folder or git repository outside the board, read in place.
 
-A person names them in client.yaml, and a map cites them without copying:
+A person names them in client.yaml, and a board cites them without copying:
 
     sources: {code: ~/Projects/thing}          stated | code:src/a.py:L3-L5@1f0c9a2b7d4e | "words from those lines"
 
 After @ is the fingerprint of the cited lines, added when the claim is saved. When the lines no longer match, the claim
-is stale: kept, shown as stale, and not a problem with the map. watch() notices that a source changed and encodes it
+is stale: kept, shown as stale, and not a problem with the board. watch() notices that a source changed and encodes it
 again; each such write names its cause."""
 
 import ast
@@ -24,7 +24,7 @@ LARGEST = 1_000_000          # bytes
 
 
 def named(folder):
-    """{name: where it is} from the map's client.yaml."""
+    """{name: where it is} from the board's client.yaml."""
     try:
         found = (yaml.safe_load((Path(folder) / "client.yaml").read_text()) or {}).get("sources") or {}
         return {str(n): Path(str(p)).expanduser().resolve() for n, p in found.items()}
@@ -78,7 +78,7 @@ def stamp(folder):
 
 
 def encode(folder):
-    """Changes that put each Python and Markdown file of each source in the map, citing its first telling line where it
+    """Changes that put each Python and Markdown file of each source in the board, citing its first telling line where it
     lives. Reads, never copies. A file already there with the same line says nothing; one now gone is left, stale."""
     import graphboard
     current = {i["id"]: i for i in graphboard.build(folder)["items"]}
@@ -114,7 +114,7 @@ def encode(folder):
 
 def look(folder, seen=None):
     """One look: if the sources differ from SEEN, encode them. Returns (mark, lines). The cause is logged, and the
-    chain ends here: a source may not hold the map, so what this writes cannot set it off again."""
+    chain ends here: a source may not hold the board, so what this writes cannot set it off again."""
     import approval
     folder = Path(folder).resolve()
     held = named(folder)
@@ -124,7 +124,7 @@ def look(folder, seen=None):
         if not root.is_dir():
             raise ValueError(f"source {name}: no folder at {root}")
         if folder.is_relative_to(root) or root.is_relative_to(folder):
-            raise ValueError(f"source {name} holds the map, or the map holds it: watching it would feed itself")
+            raise ValueError(f"source {name} holds the board, or the board holds it: watching it would feed itself")
     mark = stamp(folder)
     if mark == seen:
         return mark, []

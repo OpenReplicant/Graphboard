@@ -1,11 +1,11 @@
 ---
 name: prospect
-description: Research a prospect from public sources only, start their map, and write a one-page opening note the operator can send them, plus a private fit note. Use in a graphboard client folder at stage prospect, when asked to research, look into or prospect a business.
+description: Research a prospect from public sources only, start their board, and write a one-page opening note the operator can send them, plus a private fit note. Use in a graphboard client folder at stage prospect, when asked to research, look into or prospect a business.
 ---
 
 # Prospecting from public sources
 
-Follow the map skill (`<graphboard>/skills/map/SKILL.md`) for the map itself; this adds where the material comes from
+Follow the board skill (`<graphboard>/skills/map/SKILL.md`) for the board itself; this adds where the material comes from
 and what to hand back. The pack's guide (`<graphboard>/packs/<pack>/guide.md`) says where to look and what matters
 for this kind of business.
 
@@ -25,13 +25,13 @@ for this kind of business.
    will cite with `<graphboard>/graphboard.py fetch . URL` (one plain command each). It refuses pages that ask robots
    not to read them and pages that need JavaScript; then try another page, or cite the search result's URL as
    `unchecked`, and say so.
-2. **Map what the pages show**, with the map skill's loop: propose, wait for the operator's yes, save with
-   `edit`. Expect most items to be `inferred`, and keep the map small: the firm, what they sell, the steps a
+2. **Map what the pages show**, with the board skill's loop: propose, wait for the operator's yes, save with
+   `edit`. Expect most items to be `inferred`, and keep the board small: the firm, what they sell, the steps a
    customer sees, the tools they show, any number they publish.
 3. **Look for signals of money leaking**, each with its quote: complaints in reviews about waiting, chasing or
    surprises on the bill; promises on their own site they may not keep ("estimates within 48 hours"); hiring for
    roles that suggest overload; tools that do not talk to each other.
-4. **Rough what-ifs**, at most two, in the map skill's what-if shape, from public figures and stated industry
+4. **Rough what-ifs**, at most two, in the board skill's what-if shape, from public figures and stated industry
    figures. Every input is cited; an industry figure cites its URL and says it is one; the range is wide, and the
    page says plainly that we have not seen their numbers. Agree each question with the operator first.
 5. **Write `analysis/fit.md`** (for the operator only): job-based or not; size signals (team page, licence,

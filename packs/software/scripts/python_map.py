@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Changes for a software map, from the source files saved under FOLDER/material/code: modules, the data files they
+"""Changes for a software board, from the source files saved under FOLDER/material/code: modules, the data files they
 name, imports and reads, each with the line it was read from. Prints the changes as JSON (which is YAML).
 
     python_map.py FOLDER | graphboard.py edit FOLDER
