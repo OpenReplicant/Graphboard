@@ -21,12 +21,24 @@ agent asks are answered by a *query* rather than a model (plan.md §2c, "Questio
 2. **The experience pack's learned rules as edges.** It already learns what each action changes by counting over
    harness traces. Written as `transition` edges (fact to fact under an action) with their counts as a Dirichlet
    posterior, they are the same object as the harness's plan §2d step 5, so neither project builds it twice.
-3. **An embeddings sidecar.** `graph/embeddings/<model>.jsonl` (`id`, `vector`), the model named and pinned. Optional;
-   it enables similarity edges and kNN.
+3. **Vectors as a stored, indexed property** (revised the same day, after the owner's point below): not a sidecar file
+   but an operation (`embed`, `nearest`) the backend implements, the embedding model named and pinned. In the
+   interchange export they may still travel as `embeddings/<model>.jsonl`.
 4. **A query answered in the decision wire's shape.** graphboard already serves SPARQL over MCP. If a query could be
    registered against a typed question and return a wire answer (`choice` with probabilities, `noul`, `score`; facts
    with probability 1), the harness could use a graph query as one more answer source in its cascade, routed before
    the decision model.
+
+## Operations, not files (the owner, 2026-12-07)
+
+The product is a graph indexing other things; backends stay swappable because operations are abstracted, and each
+operation is implemented per backend. So the JSON-lines files are interchange (what a skill ships, what any backend
+imports and exports), not storage, and an engine that does several jobs at once is preferred over sidecars. The
+harness would need these operations, each with a reference implementation and an engine one:
+`upsert_node`, `upsert_edge` (with fields), `neighbours`, `query` (Cypher or SPARQL, by backend), `nearest` (vectors),
+`count` (increment a transition's counts), `export` / `import` (JSON lines, Turtle). A first engine candidate:
+LadybugDB (embedded Kùzu fork, MIT: property graph, Cypher and a vector index in one process); not verified against
+these operations.
 
 ## Edge and node types the harness would use (first cut)
 
