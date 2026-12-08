@@ -10,6 +10,7 @@ from urllib.parse import quote
 import yaml
 
 import graphboard
+import sealing
 import storage
 
 NS = "urn:graphboard:"
@@ -60,10 +61,18 @@ def iri(term):
     return NS + "term:" + quote(term, safe=":-_.")
 
 
+def unsealed(folder):
+    """Refuse to hand out a sealed graph that holds evaluation material."""
+    bad = sealing.in_items(Path(folder).resolve(), graphboard.build(folder)["items"])
+    if bad:
+        raise ValueError("; ".join(bad[:5]))
+
+
 def rdf(folder):
     """The map as an rdflib graph. Items are item:<name>; mk:type and mk:<relation> use the map's own words, and
     rdf:type and the relation's term use the adopted ones."""
     from rdflib import RDF, RDFS, Graph, Literal, Namespace, URIRef
+    unsealed(folder)
     data, nodes, edges = load(folder)
     g, mk, item = Graph(), Namespace(NS), Namespace(NS + "item:")
     g.bind("mk", mk)
@@ -109,6 +118,12 @@ def export(folder):
     """Write FOLDER/graph/: nodes.jsonl, edges.jsonl and, where rdflib is there, graph.ttl."""
     out = Path(folder) / "graph"
     out.mkdir(exist_ok=True)
+    try:
+        unsealed(folder)
+    except ValueError:                      # nothing is handed out, and an earlier export does not stay
+        for name in ("nodes.jsonl", "edges.jsonl", "graph.ttl"):
+            (out / name).unlink(missing_ok=True)
+        return []
     _, nodes, edges = load(folder)
     written = []
     for name, rows in (("nodes.jsonl", nodes), ("edges.jsonl", edges)):

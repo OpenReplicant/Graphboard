@@ -32,6 +32,7 @@ from urllib.parse import quote
 import yaml
 
 import graph
+import sealing
 import storage
 
 
@@ -143,6 +144,7 @@ def answer(folder, request):
     started = time.monotonic()
     if not isinstance(request, dict) or not isinstance(request.get("questions"), dict):
         raise ValueError("a request has state and questions")
+    sealing.refuse_request(folder, request.get("state") or {})
     known = registered(folder)
     wanted = {n: q for n, q in request["questions"].items()
               if n in known and isinstance(q, dict) and q.get("type") == known[n].get("type")}

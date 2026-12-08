@@ -59,6 +59,7 @@ import yaml
 
 import history
 import reshape
+import sealing
 import sources
 import storage
 
@@ -388,6 +389,7 @@ def build(folder, doc=None):
         bad, gaps = run(seen)
         problems.extend(bad)
         found += gaps
+    problems.extend(sealing.in_items(folder, data["items"]))
     data["gaps"] = found + pack["gaps"](data["items"])
     data["inferred"] = sum(any(e["trust"] == "inferred" for e in i["evidence"]) for i in data["items"])
     data["numbers"] = pack["numbers"](data["items"])
@@ -886,6 +888,7 @@ def main(argv=None):
             elif args.command == "query":
                 print(Board(args.folder).query(args.sparql))
             else:
+                graph.unsealed(args.folder)
                 print("\n".join(str(p) for p in graph.export(args.folder)))
         except ValueError as e:
             print(e, file=sys.stderr)

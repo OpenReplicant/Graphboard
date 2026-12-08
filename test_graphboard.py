@@ -527,6 +527,30 @@ class AppearanceTest(unittest.TestCase):
             self.assertEqual(found, [{'absent -> "pending"': 7}])
 
 
+class SealingTest(unittest.TestCase):
+    def test_a_sealed_graph_holds_and_takes_no_evaluation_names(self):
+        import answers, graph
+        with tempfile.TemporaryDirectory() as d:
+            folder = graphboard.new_client(d, "x", pack="general")
+            item = {"set": "a", "type": "thing", "reward": 1, "return_policy": "30 days", "evidence": ["recalled | model | t"]}
+            graphboard.edit_map(folder, [{"define_type": "thing"}, item])
+            self.assertEqual(len(graph.export(folder)), 3)
+            with (folder / "client.yaml").open("a") as f:
+                f.write("sealed: true\n")
+            self.assertEqual([p for p in graphboard.build(folder)["problems"] if "sealed" in p],
+                             ["a: sealed, and reward names evaluation material"])
+            self.assertEqual(graph.export(folder), [])
+            self.assertFalse((folder / "graph/nodes.jsonl").exists())
+            with self.assertRaises(ValueError):
+                graph.query(folder, "ASK { ?s ?p ?o }")
+            self.assertEqual(graphboard.edit_map(folder, [{"set": "a", "reward": None}])[1], [])
+            self.assertTrue(graphboard.edit_map(folder, [{"set": "a", "Gold-Label": "x"}])[1])
+            for state in ({"gold": 1}, {"facts": {"nodes": [{"id": "n", "fields": {"success": True}}]}},
+                          {"facts": {"edges": [{"source": "n", "relation": "reward", "target": "a"}]}}):
+                with self.assertRaises(ValueError):
+                    answers.answer(folder, {"state": state, "questions": {}})
+
+
 class ExperienceTest(unittest.TestCase):
     """A made-up world: a thing seen at (right, forward), turning, and picking up a named item."""
 

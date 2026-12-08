@@ -23,6 +23,8 @@ It replaces the old Knowledge Kernel in Substrate. Apache-2.0 (LICENSE still has
   `transition` links with counts; `engine.py` (reference in memory, Postgres + pgvector); `answers.py` (`queries.yaml`,
   MCP `answer`, `graphboard.py answer`, `POST /c/<map>/v1/systemone`; a request's `state.facts` joins the map for that
   call; a query's `known:` says what must be there before it answers).
+- `sealed: true` in `client.yaml` (`sealing.py`): no evaluation names in the graph or a request; check, export, query
+  and answers only. The owner is retiring the word "map" for a graph instance; no new name chosen.
 - Outside sources: `sources:` in `client.yaml`, `sources.py` (locator with fingerprint, stale, `graphboard.py watch`).
 - Postgres is the engine of choice (owner, 2026-12-07). Test it: run the `pgvector/pgvector:0.8.7-pg17-bookworm` image,
   then `GRAPHBOARD_PG=postgresql://... ./test.sh`.

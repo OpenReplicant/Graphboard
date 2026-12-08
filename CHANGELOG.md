@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (2026-12-07)
+- `sealed: true`: a graph and requests to it may not name evaluation material. Fixed: the agent's memory map on a folder holding only skills; a second agent folder.
 - Fields on links; learned transitions as links with counts; graph engine operations (Postgres + pgvector);
   registered queries answering on the decision wire; outside sources cited in place, `watch`, stale claims.
 - `board.py`: the first slice of the board interface (observe, decide, ask) over the file store; the MCP server, interfaces and command line use it.
