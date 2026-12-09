@@ -3,7 +3,7 @@
 Status: a proposal, written after the owner saw that the two projects' work now lines up. Not built. The projects stay
 separate and meet only through the contracts below (files and one HTTP wire), never by importing each other. Read from
 the harness on 2026-12-06: `README.md`, `CLAUDE.md`, `s1-specs/architecture.md`, `modules.md`, the start of `plan.md`.
-Not read: `contracts.md`, `s1pair/` code, the calibration module. Check those before building any row marked [check].
+Not read: `contracts.md`, `cascode/` code, the calibration module. Check those before building any row marked [check].
 
 ## The idea
 
@@ -18,10 +18,10 @@ is also an environment in the harness's sense (it is observed, acted on, and gra
 |---|---|---|---|---|
 | **proposer** | `propose(text, labels) -> [(span, label, score)]`, pure | spaCy, regex, GLiNER in `extract.py` | Observer (`observe(raw, goal, prev)`; candidates are the environment's obligation) | both have it, differently shaped [check] |
 | **decider** | the wire: `POST /v1/systemone {model, state, questions} -> {answers, model}`, question types `noul`, `choice`, `score` | `same.py`, `extract.py` already speak it | Decider (`decide(state, questions)`; same wire, byte-compatible) | **already the same** |
-| **lines** (gate + calibration) | a record per (kind, wording id, model): `yes_above`, `no_below`, the data it was fitted on and its error bound | `calibrate.py`, `ROOT/*-lines.yaml` | `s1pair/calibration/`, `calibration.json` bound to model, config and observer hashes, thresholds per risk | **duplicated** [check] |
+| **lines** (gate + calibration) | a record per (kind, wording id, model): `yes_above`, `no_below`, the data it was fitted on and its error bound | `calibrate.py`, `ROOT/*-lines.yaml` | `cascode/calibration/`, `calibration.json` bound to model, config and observer hashes, thresholds per risk | **duplicated** [check] |
 | **escalation** (System 2) | a packet `{state, question, options, reason}` in, a choice out; `reason` typed: `gate`, `tie`, `low`, `disagree`, `novel` | the unsure queue (`approval.py`), no reason kept | System 2 (`respond(packet, skill_md)`), handoff reasons | graphboard lacks typed reasons |
 | **actuator** | `execute(action, params)`, each action with a risk: `read`, `write`, `destructive` | `edit_map` and the approval kinds (add, change, inferred, ontology) | Actuator and action space (params must be enumerated, no free text) | maps cleanly: item titles come from the candidate list, types and relations from the ontology |
-| **evaluator** | sealed: the agent cannot read gold, labels or held-out items; writes outcomes and labels | `bench/redocred*.py`, `bench/pet_gliner.py` | `s1pair/evaluator/`, `label` | harness is stricter |
+| **evaluator** | sealed: the agent cannot read gold, labels or held-out items; writes outcomes and labels | `bench/redocred*.py`, `bench/pet_gliner.py` | `cascode/evaluator/`, `label` | harness is stricter |
 | **trace** | one record per decision, with enough to label and refit it later | `calibrate.decided` lines in `.graphboard/*.jsonl` | `Step`/`Run` (c0) | different fields [check] |
 | **knowledge** | query / assert / retract, with provenance | the board itself, over MCP (`find`, `recall`, `edit`) | the harness's missing Knowledge module | graphboard fills it |
 
@@ -61,7 +61,7 @@ gold set (Re-DocRED, PET) that neither side can read at run time.
 
 ## The first check
 
-Read `contracts.md` and `s1pair/calibration/`, then run graphboard's `.graphboard/extract.jsonl` plus Re-DocRED gold labels
+Read `contracts.md` and `cascode/calibration/`, then run graphboard's `.graphboard/extract.jsonl` plus Re-DocRED gold labels
 through the harness's fit, and see whether it finds the same lines as `calibrate.widest`. If it does, delete the
 duplicate. If it does not, find out why before choosing.
 
@@ -137,7 +137,7 @@ Limits, to settle before relying on it:
 
 ## Second reading (2026-12-06): calibration, promotion, and Morphogen's whole role
 
-Read this time: harness `s1pair/calibration/` (module docs, not the logic), `contracts.md` headings; standard sections 5
+Read this time: harness `cascode/calibration/` (module docs, not the logic), `contracts.md` headings; standard sections 5
 and 9; Morphogen `README.md`, `BRIEF.md`, `PLAN.md` (head and tail), `judge.py`, `request.py`, `optimize.py`
 (module docs), `agents/`, `skills/morphogen/SKILL.md`, `demos/entity-resolution/README.md`. Not read: the code bodies, the
 rest of the standard (sections 6-8, 10), `contracts.md` section 5 in full.
@@ -330,9 +330,9 @@ Its order for Morphogen: per-case test, then budget, then the overlap warning.
 
 ### Answers from the Dual-Process Harness session (2026-12-06; full text in `../Dual-Process Harness/s1-specs/graphboard-answers.md`, its file references, not checked here)
 
-1. **Calibration input.** `s1pair calibrate` needs run directories today. `record.build(rows, bound_to)` reads only `risk`,
+1. **Calibration input.** `cascode calibrate` needs run directories today. `record.build(rows, bound_to)` reads only `risk`,
    `wrong` and `scores{confidence, p_choice}` per row; below 200 labels per risk level it gives the identity curve and no
-   threshold. Proposed, awaiting its owner's go-ahead: `s1pair calibrate --decisions FILE.jsonl --bound-to BOUND.json`,
+   threshold. Proposed, awaiting its owner's go-ahead: `cascode calibrate --decisions FILE.jsonl --bound-to BOUND.json`,
    lines `{risk, label, label_source, scores, split?, situation?}`. Then graphboard's adapter writes that file and
    `calibrate.py`'s fit can go. **Its own `choose_threshold` has the same in-sample flaw** (scans cut-offs on the rows the
    curve was fitted on, so `error_upper95` is optimistic); fix planned. Its arm results use separate test seeds, so they
