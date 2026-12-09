@@ -12,6 +12,7 @@ import yaml
 import approval
 import chat
 import cms
+import enginewire
 import graphboard
 from board import Board
 
@@ -298,6 +299,12 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OSError) as error:
                 return self.send(str(error), 400, "text/plain")
             return self.send(json.dumps(found), kind="application/json")
+        if len(parts) == 4 and parts[0] == "engine" and parts[2] == "v1":       # the engine's operations (enginewire.py)
+            try:
+                return self.send(json.dumps(enginewire.serve_op(self.root, parts[1], parts[3], self.rfile.read(length))),
+                                 kind="application/json")
+            except (ValueError, OSError) as error:
+                return self.send(str(error), 400, "text/plain")
         if len(parts) == 4 and parts[0] == "c" and parts[2] == "chat":
             return self.chat(parts[1], parts[3], length)
         form = {k: v[0] for k, v in parse_qs(self.rfile.read(length).decode(), keep_blank_values=True).items()}

@@ -452,6 +452,12 @@ class EngineTest(unittest.TestCase):
     def exercise(self, one, other):
         one.upsert_node("a", {"type": "fact"})
         one.upsert_node("a", {"title": "A"})
+        self.assertEqual((one.get_node("a"), one.get_node("zz")), ({"type": "fact", "title": "A"}, None))
+        for child, parent in (("door-red", "door"), ("door", "thing"), ("door-blue", "door")):
+            one.upsert_edge(child, "parent", parent)
+        one.upsert_edge("thing", "parent", "door-red")                   # a cycle ends
+        self.assertEqual(one.ancestors("door-red", "parent"), [("door", 1), ("thing", 2)])
+        self.assertEqual((one.ancestors("door-blue", "parent", 1), one.ancestors("door-red", "other")), ([("door", 1)], []))
         one.upsert_edge("a", "transition", "b", {"prior": 1})
         self.assertEqual((one.count("a", "transition", "b", "turn"), one.count("a", "transition", "b", "turn", 2)), (1, 3))
         self.assertEqual(one.neighbours("a"), [{"source": "a", "relation": "transition", "target": "b",
@@ -475,6 +481,58 @@ class EngineTest(unittest.TestCase):
         import engine, uuid
         url = os.environ["GRAPHBOARD_PG"]
         self.exercise(engine.Postgres(url, uuid.uuid4().hex), engine.Postgres(url, uuid.uuid4().hex))
+
+
+class EngineWireTest(unittest.TestCase):
+    """The engine's operations over HTTP (enginewire.py), on the reference engine: a caller that may not import graphboard."""
+
+    def setUp(self):
+        import enginewire
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        enginewire._open.clear()
+        self.addCleanup(enginewire._open.clear)
+        self.env = unittest.mock.patch.dict(os.environ)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        os.environ.pop("GRAPHBOARD_PG", None)
+        httpd = dashboard.server(self.tmp.name, 0)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        self.base = f"http://127.0.0.1:{httpd.server_address[1]}/engine/ledger/v1/"
+
+    def call(self, op, body):
+        request = urllib.request.Request(self.base + op, json.dumps(body).encode(), {"content-type": "application/json"})
+        with urllib.request.urlopen(request) as r:
+            return json.loads(r.read())["ok"]
+
+    def test_operations_and_a_reopened_engine_keeps_what_was_written(self):
+        import enginewire
+        self.call("node", {"id": "cache:1", "data": {"answers": {"x": 1}, "source": "s2"}})
+        self.assertEqual(self.call("get", {"id": "cache:1"}), {"answers": {"x": 1}, "source": "s2"})
+        self.assertIsNone(self.call("get", {"id": "cache:none"}))
+        edge = {"source": "situation:lookup", "relation": "tier", "target": "cache", "name": "right"}
+        self.assertEqual((self.call("count", edge), self.call("count", {**edge, "by": 2})), (1, 3))
+        self.assertEqual(self.call("neighbours", {"id": "situation:lookup"})[0]["fields"], {"right": 3})
+        self.call("edge", {"source": "door-red", "relation": "parent", "target": "door"})
+        self.assertEqual(self.call("ancestors", {"id": "door-red", "relation": "parent"}), [["door", 1]])
+        self.call("vector", {"id": "a", "model": "m/1", "vector": [1, 0]})
+        self.assertEqual(self.call("nearest", {"model": "m/1", "vector": [1, 0], "k": 1})[0][0], "a")
+        enginewire._open.clear()                                     # a new process opens the files again
+        self.assertEqual(self.call("get", {"id": "cache:1"})["source"], "s2")
+        self.assertEqual(self.call("neighbours", {"id": "situation:lookup"})[0]["fields"], {"right": 3})
+
+    def test_bad_requests_are_refused_and_nothing_runs_arbitrary_sql(self):
+        for op, body in (("get", {}), ("count", {"source": "a", "relation": "r", "target": "t", "name": "n", "by": "x"}),
+                         ("nearest", {"model": "m", "vector": [], "k": 1}), ("ancestors", {"id": "a", "relation": "r", "limit": 99}),
+                         ("sql", {"query": "select 1"}), ("node", {"id": "a", "data": []})):
+            with self.assertRaises(urllib.error.HTTPError, msg=op) as raised:
+                self.call(op, body)
+            self.assertEqual(raised.exception.code, 400)
+        bad = urllib.request.Request(self.base.replace("/ledger/", "/..%2Fx/") + "get", b"{}", {})
+        with self.assertRaises(urllib.error.HTTPError):
+            urllib.request.urlopen(bad)
 
 
 class OutsideSourceTest(unittest.TestCase):

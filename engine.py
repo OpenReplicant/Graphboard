@@ -1,6 +1,6 @@
 """The graph as operations, for a caller that writes and counts at run time, such as the harness's engine:
 
-    upsert_node, upsert_edge, count, neighbours, put (a vector), nearest, export, load
+    upsert_node, get_node, upsert_edge, count, neighbours, ancestors, put (a vector), nearest, export, load
 
 Postgres (with pgvector) is the engine; Files is the reference, in memory, and says what each operation means. JSON
 lines are the interchange, rows as `graphboard.py export` writes them, plus embeddings/<model>.jsonl {id, vector}.
@@ -54,9 +54,25 @@ class Files(Engine):
     def upsert_node(self, id, data):
         self.nodes[id] = {**self.nodes.get(id, {}), **data}
 
+    def get_node(self, id):
+        """The node's data, or None."""
+        return self.nodes.get(id)
+
     def upsert_edge(self, source, relation, target, fields=None):
         key = source, relation, target
         self.edges[key] = {**self.edges.get(key, {}), **(fields or {})}
+
+    def ancestors(self, id, relation, limit=32):
+        """[(id, depth)] reached by following RELATION edges from ID, nearest first (a situation's parents, then theirs).
+        Each id once, at its shortest depth; stops at LIMIT levels, so a cycle ends."""
+        seen, found, level = {id}, [], [id]
+        for depth in range(1, limit + 1):
+            level = sorted({e["target"] for i in level for e in self.neighbours(i, relation)} - seen)
+            if not level:
+                break
+            seen.update(level)
+            found += [(i, depth) for i in level]
+        return found
 
     def count(self, source, relation, target, name, by=1):
         """Add BY to a number on an edge, making both if new. Returns the number now."""
@@ -112,6 +128,17 @@ class Postgres(Engine):
     def upsert_node(self, id, data):
         self.db.execute("INSERT INTO gb_node VALUES (%s, %s, %s) ON CONFLICT (graph, id) DO UPDATE SET data = gb_node.data || excluded.data",
                         (self.graph, id, self.json(data)))
+
+    def get_node(self, id):
+        found = self.db.execute("SELECT data FROM gb_node WHERE graph = %s AND id = %s", (self.graph, id)).fetchone()
+        return found[0] if found else None
+
+    def ancestors(self, id, relation, limit=32):
+        return [(i, d) for i, d in self.db.execute(
+            "WITH RECURSIVE up(id, depth) AS (SELECT %(i)s::text, 0 UNION "
+            "SELECT e.target, up.depth + 1 FROM up JOIN gb_edge e ON e.graph = %(g)s AND e.source = up.id AND e.relation = %(r)s "
+            "WHERE up.depth < %(l)s) SELECT id, min(depth) FROM up WHERE id <> %(i)s GROUP BY id "
+            'ORDER BY min(depth), id COLLATE "C"', dict(i=id, g=self.graph, r=relation, l=limit))]
 
     def upsert_edge(self, source, relation, target, fields=None):
         self.db.execute("INSERT INTO gb_edge VALUES (%s, %s, %s, %s, %s) ON CONFLICT (graph, source, relation, target) "

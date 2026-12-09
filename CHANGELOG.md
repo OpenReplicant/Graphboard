@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (2026-12-07)
+- The engine over HTTP: `POST /engine/<graph>/v1/<op>` (`enginewire.py`): node, get, edge, count, neighbours, ancestors, vector, nearest. New engine operations `get_node` and `ancestors` (a situation's parents, nearest first; a cycle ends). The reference engine is kept in files under the root; Postgres when `GRAPHBOARD_PG` is set (its `get_node` and `ancestors` are written but not yet run against a database).
 - A graph instance is now a board (was map); `board.yaml`, with old `map.yaml` folders still read.
 - `sealed: true`: a graph and requests to it may not name evaluation material. Fixed: the agent's memory map on a folder holding only skills; a second agent folder.
 - Fields on links; learned transitions as links with counts; graph engine operations (Postgres + pgvector);
