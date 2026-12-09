@@ -9,12 +9,10 @@ The record, shared in shape with anything else that asks a decision model (read(
 value null: the user acted on it without saying what the answer was. On disk it is append-only JSON lines: the
 decision, then {format, record: "label", of: id, ...}, and {format, record: "retract", save} when an answer is undone.
 
-Lines belong to one kind, wording and model. The method is the one in the owner's Dual-Process Harness
-(cascode/calibration/fit.py), copied: an isotonic curve, then the widest region whose Wilson 95% upper bound on the
-error is within the target. With no errors at all that takes 73 answers for a target of 5%. One thing is added: the
-region never reaches where the curve says the other answer is as likely, however many easy cases lie beyond."""
+Lines belong to one kind, wording and model. The method is Cascode's (cascode/calibration/fit.py, imported): an isotonic
+curve, then the widest region whose Wilson 95% upper bound on the error is within the target, never reaching where the
+curve says the other answer is as likely. With no errors at all that takes 73 answers for a target of 5%."""
 
-import bisect
 import datetime
 import json
 import math
@@ -23,49 +21,14 @@ from pathlib import Path
 
 import yaml
 
+from cascode.calibration.fit import wilson_upper, widest   # noqa: F401  the method is the harness's (Cascode)
+
 FORMAT = "decision/1"
 TARGET = 0.05
 Z = 1.959964
 
 
 # --- the method
-
-def isotonic(xs, ys):
-    """Non-decreasing least-squares fit of YS on XS: a function, linear between its knots and flat outside."""
-    blocks = []                                             # [sum_y, n, x_lo, x_hi]
-    for x, y in sorted(zip(xs, ys)):
-        if blocks and blocks[-1][3] == x:                   # ties share one value
-            blocks[-1][0] += y
-            blocks[-1][1] += 1
-        else:
-            blocks.append([y, 1, x, x])
-        while len(blocks) > 1 and blocks[-2][0] / blocks[-2][1] > blocks[-1][0] / blocks[-1][1]:
-            s, n, _, hi = blocks.pop()
-            blocks[-1][0] += s
-            blocks[-1][1] += n
-            blocks[-1][3] = hi
-    knots = [(x, s / n) for s, n, lo, hi in blocks for x in ((lo,) if lo == hi else (lo, hi))]
-
-    def curve(x):
-        at = [k[0] for k in knots]
-        if x <= at[0]:
-            return knots[0][1]
-        if x >= at[-1]:
-            return knots[-1][1]
-        i = bisect.bisect_right(at, x)
-        (x0, y0), (x1, y1) = knots[i - 1], knots[i]
-        return y0 if x1 == x0 else y0 + (y1 - y0) * (x - x0) / (x1 - x0)
-    return curve
-
-
-def wilson_upper(errors, n, z=Z):
-    if n == 0:
-        return 1.0
-    p = errors / n
-    den = 1 + z * z / n
-    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
-    return min(1.0, (p + z * z / (2 * n) + half) / den)
-
 
 def needed(target=TARGET):
     """How many answers without one error it takes to claim an error within TARGET."""
@@ -79,20 +42,6 @@ def bound(points):
     """What can be said of POINTS, [(score, right)], all accepted: {accepted, errors, upper}."""
     errors = sum(not right for _, right in points)
     return {"accepted": len(points), "errors": errors, "upper": wilson_upper(errors, len(points))}
-
-
-def widest(points, target=TARGET):
-    """The lowest score from which up POINTS can be accepted within TARGET, with its bound(); None if there is none."""
-    if not points:
-        return None
-    curve = isotonic([s for s, _ in points], [float(r) for _, r in points])
-    fitted = [(curve(s), s, r) for s, r in points]
-    for cut in sorted({f for f, _, _ in fitted if f > 0.5}):
-        taken = [(s, r) for f, s, r in fitted if f >= cut]
-        found = bound(taken)
-        if found["upper"] <= target:
-            return {"at": min(s for s, _ in taken), **found}
-    return None
 
 
 # --- the record

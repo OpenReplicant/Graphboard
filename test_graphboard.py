@@ -1234,10 +1234,11 @@ class CalibrationTest(unittest.TestCase):
 
     def test_the_method(self):
         import calibrate
+        from cascode.calibration.fit import isotonic
         self.assertEqual(calibrate.needed(0.05), 73)
         self.assertGreater(calibrate.wilson_upper(0, 72), 0.05)
         self.assertLess(calibrate.wilson_upper(0, 73), 0.05)
-        curve = calibrate.isotonic([1, 2, 3, 4], [0, 1, 0, 1])
+        curve = isotonic([1, 2, 3, 4], [0, 1, 0, 1])
         self.assertEqual([curve(x) for x in (1, 2, 3, 4)], [0, 0.5, 0.5, 1])
         points = [(0.5 + i / 1000, True) for i in range(73)] + [(0.1, False)] * 20
         self.assertEqual(calibrate.widest(points, 0.05)["at"], 0.5)
