@@ -5,6 +5,8 @@
       name: lmstudio/k2-horizon-3.7b             as the gateway names it
       upstream: http://127.0.0.1:1234            optional: where the gateway made by `gateway` sends requests
       token_env: GRAPHBOARD_GATEWAY_KEY              optional: the variable holding the gateway's key
+      small: nim/thinkingmachines/inkling-2-mini  optional: the model Claude Code uses for its small, background work
+                                                   (titles, summaries, the "haiku" slot); the rest uses `name`
       max_output: 4096
 
 Claude Code is run with its own config folder (ROOT/.claude-home) and the gateway's key, so it holds no claude.ai
@@ -76,7 +78,8 @@ def environment(root, cfg, base=None):
     name = str(cfg["name"])
     env.update({"CLAUDE_CONFIG_DIR": str(Path(root).resolve() / ".claude-home"), "ANTHROPIC_BASE_URL": str(cfg["gateway"]),
                 "ANTHROPIC_AUTH_TOKEN": token(cfg), "ANTHROPIC_MODEL": name,
-                **{f"ANTHROPIC_DEFAULT_{size}_MODEL": name for size in ("HAIKU", "SONNET", "OPUS")},
+                **{f"ANTHROPIC_DEFAULT_{size}_MODEL": (str(cfg["small"]) if size == "HAIKU" and cfg.get("small") else name)
+                   for size in ("HAIKU", "SONNET", "OPUS")},
                 "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(cfg.get("max_output", 4096)),
                 "GRAPHBOARD_NO_WEB": "1"})
     return env

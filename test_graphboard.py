@@ -888,6 +888,12 @@ class LocalInstanceTest(unittest.TestCase):
         self.assertEqual(args[args.index("--tools") + 1], "")
         self.assertIn("--system-prompt", args)
 
+    def test_a_small_model_may_take_the_background_slot_only(self):
+        import local
+        env = local.environment(self.root, {**self.cfg, "small": "gw/mini"}, {"PATH": "p"})
+        self.assertEqual((env["ANTHROPIC_DEFAULT_HAIKU_MODEL"], env["ANTHROPIC_DEFAULT_SONNET_MODEL"], env["ANTHROPIC_DEFAULT_OPUS_MODEL"],
+                          env["ANTHROPIC_MODEL"]), ("gw/mini", "lmstudio/tiny", "lmstudio/tiny", "lmstudio/tiny"))
+
     def test_small_models_get_ready_evidence_and_a_bare_line_reference_waits(self):
         import approval, local
         note = graphboard.save_note(self.folder, "My workshop has a laser.", "the user").relative_to(self.folder).as_posix()
