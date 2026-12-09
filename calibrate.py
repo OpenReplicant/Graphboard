@@ -10,7 +10,7 @@ value null: the user acted on it without saying what the answer was. On disk it 
 decision, then {format, record: "label", of: id, ...}, and {format, record: "retract", save} when an answer is undone.
 
 Lines belong to one kind, wording and model. The method is the one in the owner's Dual-Process Harness
-(s1pair/calibration/fit.py), copied: an isotonic curve, then the widest region whose Wilson 95% upper bound on the
+(cascode/calibration/fit.py), copied: an isotonic curve, then the widest region whose Wilson 95% upper bound on the
 error is within the target. With no errors at all that takes 73 answers for a target of 5%. One thing is added: the
 region never reaches where the curve says the other answer is as likely, however many easy cases lie beyond."""
 

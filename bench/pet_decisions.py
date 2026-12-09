@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write labelled decisions for the harness's `s1pair calibrate --decisions` from the recorded PET answers.
+"""Write labelled decisions for the harness's `cascode calibrate --decisions` from the recorded PET answers.
 
     python3 bench/pet_decisions.py bench/data/pet
 

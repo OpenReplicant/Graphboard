@@ -1576,13 +1576,13 @@ class AgentTest(unittest.TestCase):
     def test_the_agent_takes_extra_servers_from_a_file_and_allows_only_what_is_listed(self):
         import agent
         (self.root / "agent-servers.json").write_text(json.dumps(
-            {"mcpServers": {"s1pair": {"command": "s1pair", "args": ["mcp"]}}, "allow": {"s1pair": ["skills", "decide"]}, "plugins": ["/x/morphogen"]}))
+            {"mcpServers": {"cascode": {"command": "cascode", "args": ["mcp"]}}, "allow": {"cascode": ["skills", "decide"]}, "plugins": ["/x/morphogen"]}))
         with unittest.mock.patch.object(agent, "workspace", lambda root: root / "work"):
             args, work = agent.command(self.root, "claude")
-        self.assertEqual(sorted(json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]), ["memory", "s1pair", "self"])
+        self.assertEqual(sorted(json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]), ["cascode", "memory", "self"])
         allowed = args[args.index("--allowedTools") + 1:]
-        self.assertIn("mcp__s1pair__decide", allowed)
-        self.assertNotIn("mcp__s1pair__refit", allowed)
+        self.assertIn("mcp__cascode__decide", allowed)
+        self.assertNotIn("mcp__cascode__refit", allowed)
         self.assertEqual(args[args.index("--plugin-dir") + 1], "/x/morphogen")
         (self.root / "agent-servers.json").write_text(json.dumps({"mcpServers": {"memory": {"command": "x"}}}))
         with unittest.mock.patch.object(agent, "workspace", lambda root: root / "work"), self.assertRaises(ValueError):

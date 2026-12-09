@@ -59,7 +59,7 @@ The current file store is the first. Postgres is the intended serious one (open 
 it, and RDF stays an export (`graph.py` writes Turtle). Two backends keep the interface honest; a third only on demand.
 
 ## The other parts
-- **Harness (s1pair):** fast calibrated decisions inside processors (typing, same-or-new); held cases go to a person.
+- **Harness (cascode):** fast calibrated decisions inside processors (typing, same-or-new); held cases go to a person.
 - **Morphogen:** judges a change to a module or setting before it is kept.
 - **Substrate:** runs models, gateway and parts together.
 - **Idea, untested:** learn structure apart from content (Tolman-Eichenbaum Machine, recalled, not read). First check: do a

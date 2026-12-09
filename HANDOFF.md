@@ -56,7 +56,7 @@ Rewrite the README opening.
   log and undo.
 
 ## The other parts
-- **Dual-Process Harness** (`../Dual-Process Harness`): s1pair decisions, calibration, `s1pair mcp`. Its session was last
+- **Dual-Process Harness** (`../Dual-Process Harness`): Cascode (formerly s1pair): decisions, calibration, `cascode mcp`. Its session was last
   listed as "Feelings about this project". Rules and cache tiers belong there.
 - **Morphogen** (`../Morphogen`, session `morphogen-4b`): the judge; pin 7447696. Draft PET cell: `docs/morphogen-cell-draft.md`.
   A person marks cells. The owner creates the judge user, `morphogen.local.yaml` and the sandbox image.
@@ -70,7 +70,7 @@ Rewrite the README opening.
 - Data, git-ignored: `bench/data/pet`, `pet-spacy`, `redocred/dev_revised.json`.
 
 ## Not proven
-The agent has never run end to end with a model, nor with s1pair and Morphogen. No Morphogen verdict yet. No recall
+The agent has never run end to end with a model, nor with Cascode and Morphogen. No Morphogen verdict yet. No recall
 benchmark run (`docs/recall-plan.md`). The Tolman-Eichenbaum idea is recalled, not read; its first check is whether a
 mention's graph neighbours prevent wrong merges on Re-DocRED.
 
