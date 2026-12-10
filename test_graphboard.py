@@ -671,6 +671,25 @@ class ExperienceTest(unittest.TestCase):
         self.assertTrue(any(" -> " in move for f in light for by in f["changes"].values() for u in by.values() for move in u))
 
 
+class McpHttpTest(unittest.TestCase):
+    def test_http_flag_parses_and_the_streamable_app_answers_initialize(self):
+        import mcp_server
+        from starlette.testclient import TestClient
+        self.assertEqual(mcp_server.parse_args(["f"]), ("f", None))
+        self.assertEqual(mcp_server.parse_args(["f", "--http", "8801"]), ("f", ("127.0.0.1", 8801)))
+        self.assertEqual(mcp_server.parse_args(["f", "--http", "0.0.0.0:9"]), ("f", ("0.0.0.0", 9)))
+        with self.assertRaises(SystemExit):
+            mcp_server.parse_args(["f", "--http", "nope"])
+        app = mcp_server.server(HERE / "examples/gears").streamable_http_app()
+        hdr = {"accept": "application/json, text/event-stream", "content-type": "application/json"}
+        body = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}}
+        with TestClient(app, base_url="http://127.0.0.1:8801") as c:
+            r = c.post("/mcp", json=body, headers=hdr)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("graphboard", r.text)
+
+
 class ToolsOverMcpTest(unittest.TestCase):
     """What a model would call, called without one."""
 

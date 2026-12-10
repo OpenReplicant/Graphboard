@@ -6,7 +6,9 @@
 """An MCP server over one board folder, and the catalog beside it: any harness that speaks MCP can read, query and
 change the board. Every change goes through the same checks as the command line.
 
-    mcp_server.py FOLDER        (stdio)
+    mcp_server.py FOLDER                    (stdio)
+    mcp_server.py FOLDER --http HOST:PORT   (Streamable HTTP at /mcp; a bare PORT binds 127.0.0.1;
+                                             no authentication here: a reverse proxy in front owns it)
 """
 
 import contextlib
@@ -239,7 +241,21 @@ def server(folder):
     return mcp
 
 
-if __name__ == "__main__":
-    if len(sys.argv) != 2:
+def parse_args(argv):
+    """[FOLDER] or [FOLDER, --http, HOST:PORT] to (folder, (host, port) or None)."""
+    if len(argv) == 3 and argv[1] == "--http":
+        host, _, port = argv[2].rpartition(":")
+        if not port.isdigit() or not 0 < int(port) < 65536:
+            raise SystemExit(f"--http wants HOST:PORT or PORT, not {argv[2]!r}")
+        return argv[0], (host or "127.0.0.1", int(port))
+    if len(argv) != 1:
         raise SystemExit(__doc__)
-    server(sys.argv[1]).run()
+    return argv[0], None
+
+
+if __name__ == "__main__":
+    folder, http = parse_args(sys.argv[1:])
+    if http:
+        server(folder).run("streamable-http", host=http[0], port=http[1])
+    else:
+        server(folder).run()
