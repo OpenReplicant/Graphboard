@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (2026-12-07)
+- Cascode is optional: `calibrate.py` imports `cascode.calibration.fit` when a line is first fitted (`needed`, `bound`, `wilson_upper`, `widest`), not at import, so graphboard, its MCP server and the agent run without it. Fitting without it raises an error naming Cascode and `PYTHONPATH`. Supply it with `PYTHONPATH=<Cascode folder>` (`./test.sh` uses `$CASCODE`, default `../Dual-Process Harness`). A test imports the main modules with Cascode blocked.
 - Calibration: the method (isotonic curve, Wilson bound, widest region) is imported from Cascode (`cascode.calibration.fit`), not copied; `calibrate.py` keeps the decision record and the lines file. `test.sh` puts `../Dual-Process Harness` (or `$CASCODE`) on the path; anything that runs `calibrate`, `same` or `extract` needs Cascode importable (Substrate sets the pinned Cascode on `PYTHONPATH`; `cascode.calibration.fit` needs no other package).
 - The engine over HTTP: `POST /engine/<graph>/v1/<op>` (`enginewire.py`): node, get, edge, count, neighbours, ancestors, vector, nearest. New engine operations `get_node` and `ancestors` (a situation's parents, nearest first; a cycle ends). The reference engine is kept in files under the root; Postgres when `GRAPHBOARD_PG` is set (its `get_node` and `ancestors` are written but not yet run against a database).
 - A graph instance is now a board (was map); `board.yaml`, with old `map.yaml` folders still read.

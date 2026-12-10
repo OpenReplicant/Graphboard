@@ -101,7 +101,9 @@ answers "same"; anything else proposed is dropped and listed) and Reject (no ans
 `./graphboard.py calibrate ~/Clients` shows the answers, what they support and the lines they would set, per question
 wording and model; `--apply`, which you run yourself at a terminal, writes `~/Clients/same-lines.yaml`. A side keeps
 its shipped line until the answers set one (that takes 73 without an error to claim under 5%). `--records` prints each
-question with its answer as one JSON line (the shape is at the top of `calibrate.py`).
+question with its answer as one JSON line (the shape is at the top of `calibrate.py`). Fitting lines needs Cascode's
+`cascode.calibration.fit` importable (`PYTHONPATH="../Dual-Process Harness"`); nothing else in graphboard does, and without it the
+command stops with an error saying so.
 
 **Recall:** which few items bear on a message (`recall.py`): by words, along links and past links, from the cited
 lines and those beside them, with the user's and the mind's own item for "I" and "you", and the last turns for "it".

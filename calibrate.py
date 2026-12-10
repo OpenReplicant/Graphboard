@@ -21,7 +21,25 @@ from pathlib import Path
 
 import yaml
 
-from cascode.calibration.fit import wilson_upper, widest   # noqa: F401  the method is the harness's (Cascode)
+
+
+def _fit():
+    """Cascode's fitting module, imported when a line is first fitted, so graphboard runs without Cascode."""
+    try:
+        from cascode.calibration import fit
+    except ImportError as e:
+        raise ImportError("calibration needs Cascode (cascode.calibration.fit): put the Cascode folder on PYTHONPATH "
+                          "(for example ../Dual-Process Harness, or CASCODE=<folder> with ./test.sh); "
+                          f"nothing else in graphboard needs it ({e})") from e
+    return fit
+
+
+def wilson_upper(*args, **kwargs):
+    return _fit().wilson_upper(*args, **kwargs)
+
+
+def widest(*args, **kwargs):
+    return _fit().widest(*args, **kwargs)
 
 FORMAT = "decision/1"
 TARGET = 0.05

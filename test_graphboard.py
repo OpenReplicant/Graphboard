@@ -1997,5 +1997,22 @@ class ReshapeTest(unittest.TestCase):
         self.assertIn("co2-laser", self.items())
 
 
+class WithoutCascodeTest(unittest.TestCase):
+    """graphboard runs without Cascode; only fitting calibration lines needs it, and says so."""
+
+    def test_modules_import_and_calibration_names_cascode(self):
+        import subprocess
+        here = Path(__file__).resolve().parent
+        code = ("import sys; sys.modules['cascode'] = None\n"
+                "import calibrate, same, approval, extract, graphboard, agent, mcp_server\n"
+                "try:\n    calibrate.needed()\nexcept ImportError as e:\n    print(e)\n"
+                "else:\n    raise SystemExit('calibration ran without Cascode')\n")
+        done = subprocess.run([sys.executable, "-c", code], cwd=here, env={"PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(here)},
+                              capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("Cascode", done.stdout)
+        self.assertIn("PYTHONPATH", done.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
