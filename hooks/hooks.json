@@ -1,0 +1,11 @@
+{
+  "description": "graphboard: a summary of long-term memory at session start; the user's words saved as a citable note on each prompt",
+  "hooks": {
+    "SessionStart": [
+      {"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/plugin.sh\" hook session", "timeout": 20}]}
+    ],
+    "UserPromptSubmit": [
+      {"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/plugin.sh\" hook prompt", "timeout": 20}]}
+    ]
+  }
+}

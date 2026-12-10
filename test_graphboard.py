@@ -1,4 +1,4 @@
-import asyncio, contextlib, http.server, io, unittest.mock, json, os, re, shutil, sys, time, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
+import asyncio, subprocess, contextlib, http.server, io, unittest.mock, json, os, re, shutil, sys, time, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 import yaml
@@ -1995,6 +1995,31 @@ class ReshapeTest(unittest.TestCase):
                 cms.act(self.folder, bad)
         approval.undo(self.folder)
         self.assertIn("co2-laser", self.items())
+
+
+class PluginManifestTest(unittest.TestCase):
+    def test_manifest_hooks_and_launcher(self):
+        here = Path(__file__).resolve().parent
+        manifest = json.loads((here / ".claude-plugin" / "plugin.json").read_text())
+        hooks = json.loads((here / "hooks" / "hooks.json").read_text())["hooks"]
+        self.assertEqual(manifest["name"], "graphboard")
+        self.assertIn("Apache License", (here / "LICENSE").read_text()[:200])
+        self.assertEqual(manifest["license"], "Apache-2.0")
+        self.assertTrue((here / manifest["skills"]).is_dir())
+        self.assertEqual(set(hooks), {"SessionStart", "UserPromptSubmit"})
+        commands = [manifest["mcpServers"]["memory"]["command"]] + [h["command"] for v in hooks.values() for g in v for h in g["hooks"]]
+        for command in commands:
+            self.assertIn("${CLAUDE_PLUGIN_ROOT}/scripts/plugin.sh", command)
+        self.assertTrue(os.access(here / "scripts" / "plugin.sh", os.X_OK))
+
+    def test_launcher_makes_the_memory_board(self):
+        here = Path(__file__).resolve().parent
+        with tempfile.TemporaryDirectory() as root:
+            done = subprocess.run([str(here / "scripts" / "plugin.sh"), "hook", "session"], capture_output=True, text=True, timeout=120,
+                                  env={**os.environ, "GRAPHBOARD_ROOT": root})
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn("Long-term memory: 0 items", done.stdout)
+            self.assertTrue((Path(root) / "memory" / "client.yaml").is_file())
 
 
 class WithoutCascodeTest(unittest.TestCase):

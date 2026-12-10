@@ -1,0 +1,20 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "graphboard",
+  "version": "0.1.0",
+  "description": "A typed graph with cited sources as long-term memory: skills for mapping and learning concepts, an MCP server over a memory board (default ~/.graphboard/memory, or $GRAPHBOARD_ROOT/memory), and hooks that recall the board and keep the user's words citable.",
+  "author": {
+    "name": "OpenReplicant"
+  },
+  "homepage": "https://github.com/OpenReplicant/Graphboard",
+  "repository": "https://github.com/OpenReplicant/Graphboard",
+  "license": "Apache-2.0",
+  "keywords": ["memory", "graph", "knowledge-graph", "mcp"],
+  "skills": "./skills",
+  "mcpServers": {
+    "memory": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/scripts/plugin.sh",
+      "args": ["mcp"]
+    }
+  }
+}

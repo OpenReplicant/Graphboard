@@ -22,6 +22,7 @@ What a board may contain comes from a pack under packs/ (client.yaml names it) a
     graphboard.py review FOLDER              changes waiting for approval; --approve ID|all, --reject ID|all, --same ID
     graphboard.py calibrate ROOT             what your answers support for the same-or-new lines; --apply (you, at a
                                          terminal), --target 0.05, --records
+    graphboard.py memory ROOT                make (if need be) and print ROOT/memory, the agent's memory board (the plugin uses it)
     graphboard.py undo FOLDER                put the board back as it was before the last approved or automatic save
     graphboard.py self [CLIENTS]             build or refresh graphboard's board of its own code
     graphboard.py agent [CLIENTS]            turn it on: Claude Code with a long-term memory board and the self board
@@ -853,6 +854,8 @@ def main(argv=None):
         s.add_argument("clients", type=Path, nargs="?", default=CLIENTS)
         if name == "agent":
             s.add_argument("--model")
+    s = sub.add_parser("memory")
+    s.add_argument("root", type=Path)
     s = sub.add_parser("hook")
     s.add_argument("what", choices=["session", "prompt"])
     s.add_argument("folder", type=Path)
@@ -945,6 +948,10 @@ def main(argv=None):
         except (ValueError, OSError, EOFError) as e:
             print(e, file=sys.stderr)
             return 1
+        return 0
+    if args.command == "memory":
+        import agent
+        print(agent.memory(args.root.expanduser()))
         return 0
     if args.command in ("review", "undo", "self", "agent", "hook"):
         import agent
