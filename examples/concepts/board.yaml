@@ -1,0 +1,67 @@
+domain: concepts
+items:
+  topic:
+    system-one-decision-model:
+      title: System One decision model
+      evidence:
+      - 'stated | cascode:s1-specs/methodology.md:L3-L5 | "Decision models (pplx-decider Flash v1.3 and the rest of the System
+        One category) do not write text. Given a state and typed questions, they return probabilities: a `choice` over named
+        options, or a `noul` (yes/no)."'
+    cascode:
+      title: Cascode
+      evidence:
+      - stated | cascode:CLAUDE.md:L3-L4 | "a cascode is a two-stage amplifier, a fast stage feeding a stable one"
+    morphogen:
+      title: Morphogen
+      evidence:
+      - 'stated | cascode:CLAUDE.md:L64-L66 | "Morphogen is the full MAPE-K system around a cell (the user, 2026-12-08): Improver
+        (monitor, analyse, plan, execute), Adversary and a segregated, deterministic Judge, each its own user."'
+    substrate:
+      title: Substrate
+      evidence:
+      - stated | cascode:CLAUDE.md:L67-L68 | "Substrate is the package that wires Morphogen, graphboard and the agents into
+        one stack"
+  hypothesis:
+    b-system-one-decision-model:
+      title: A System One decision model is a model that returns probabilities over named options or a yes/no for a typed
+        question, not text; it is not a chat LLM
+      about: system-one-decision-model
+      status: supported
+      confidence: 0.9
+      date: '2026-12-10'
+      open_weight_examples: pplx-decider Flash v1.3
+      evidence:
+      - 'stated | cascode:s1-specs/methodology.md:L3-L5 | "Decision models (pplx-decider Flash v1.3 and the rest of the System
+        One category) do not write text. Given a state and typed questions, they return probabilities: a `choice` over named
+        options, or a `noul` (yes/no)."'
+      - stated | cascode:CLAUDE.md:L24 | "System 1 is a decision model"
+      - recalled | model | the category began in September 2026 with Jev; no file in the Cascode repo states that date, so
+        only the category and the example above are cited
+    b-cascode:
+      title: Cascode is a two-stage harness, a fast System 1 decision model that escalates to a slower System 2 LLM
+      about: cascode
+      status: supported
+      confidence: 0.9
+      date: '2026-12-10'
+      evidence:
+      - stated | cascode:CLAUDE.md:L3-L4 | "a cascode is a two-stage amplifier, a fast stage feeding a stable one"
+      - stated | cascode:s1-specs/README.md:L13 | "An LLM (System 2) paired with a fast decision loop (System 1)"
+    b-morphogen:
+      title: Morphogen is a MAPE-K system around a cell, with an Improver, an Adversary and a segregated, deterministic Judge,
+        each its own user
+      about: morphogen
+      status: supported
+      confidence: 0.9
+      date: '2026-12-10'
+      evidence:
+      - 'stated | cascode:CLAUDE.md:L64-L66 | "Morphogen is the full MAPE-K system around a cell (the user, 2026-12-08): Improver
+        (monitor, analyse, plan, execute), Adversary and a segregated, deterministic Judge, each its own user."'
+    b-substrate:
+      title: Substrate is the package that wires Morphogen, graphboard and the agents into one stack
+      about: substrate
+      status: supported
+      confidence: 0.9
+      date: '2026-12-10'
+      evidence:
+      - stated | cascode:CLAUDE.md:L67-L68 | "Substrate is the package that wires Morphogen, graphboard and the agents into
+        one stack"

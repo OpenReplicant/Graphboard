@@ -1,0 +1,5 @@
+name: Concepts (seed beliefs)
+pack: memory
+web: false
+# The sources are on the author's machine; point these at your own Cascode checkout to have the quotes checked.
+sources: {cascode: "/home/pete/Projects/Dual-Process Harness"}

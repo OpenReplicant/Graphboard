@@ -2022,6 +2022,35 @@ class PluginManifestTest(unittest.TestCase):
             self.assertTrue((Path(root) / "memory" / "client.yaml").is_file())
 
 
+class BeliefTest(unittest.TestCase):
+    """The memory pack's hypothesis type: a status, a confidence, a date, and 'supported' needs a source or a test."""
+
+    def test_seed_beliefs_are_clean(self):
+        data = graphboard.build(Path(__file__).resolve().parent / "examples" / "concepts")
+        self.assertEqual(data["problems"], [])
+        self.assertEqual(data["gaps"], [])
+        self.assertEqual({i["fields"]["status"] for i in data["items"] if i["type"] == "hypothesis"}, {"supported"})
+
+    def test_gaps_name_what_a_belief_lacks(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = graphboard.new_client(d, "Beliefs", pack="memory")
+            recalled = "recalled | model | I think so"
+            graphboard.edit_map(folder, [
+                {"set": "h1", "type": "hypothesis", "title": "H1", "status": "supported", "confidence": 0.8, "date": "2026-12-10", "evidence": [recalled]},
+                {"set": "h2", "type": "hypothesis", "title": "H2", "status": "maybe", "evidence": [recalled]},
+                {"set": "h3", "type": "hypothesis", "title": "H3", "status": "superseded", "confidence": 0.2, "date": "2026-12-10", "evidence": [recalled]}])
+            said = " ".join(t for _, t in graphboard.build(folder)["gaps"])
+            self.assertIn("recalled only", said)
+            self.assertIn("status should be one of", said)
+            self.assertIn("confidence should be a number", said)
+            self.assertIn("nothing supersedes it", said)
+            graphboard.edit_map(folder, [
+                {"set": "result", "type": "fact", "title": "A test result", "tests": "h1", "evidence": [recalled]},
+                {"set": "h4", "type": "hypothesis", "title": "H4", "status": "proposed", "confidence": 0.5, "date": "2026-12-10", "supersedes": "h3", "evidence": [recalled]}])
+            said = " ".join(t for i, t in graphboard.build(folder)["gaps"] if i in ("h1", "h3"))
+            self.assertEqual(said, "")
+
+
 class WithoutCascodeTest(unittest.TestCase):
     """graphboard runs without Cascode; only fitting calibration lines needs it, and says so."""
 

@@ -8,10 +8,12 @@ types:
   decision:   {note: "something settled, and why"}
   preference: {note: "how someone wants things done"}
   goal:       {note: "something wanted"}
+  hypothesis: {note: "a belief about a concept, held until a test or a source settles it: title is the statement; status proposed, supported, refuted or superseded; confidence 0 to 1; date it was last assessed; evidence cites the source; tests links from the observation or result that bears on it", color: "#a855f7"}
 relations:
   about:      {labels: [About, Learned about it]}
   partOf:     {labels: [Part of, Contains], affects: target}
   ownedBy:    {labels: [Owned by, Owns]}
   serves:     {labels: [Serves, Served by]}
   supersedes: {labels: [Replaces, Replaced by]}
+  tests:      {labels: [Tests, Tested by]}
   relatedTo:  {labels: [Related to, Related to]}
