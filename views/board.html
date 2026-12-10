@@ -31,6 +31,7 @@ button,input{font:inherit;color:inherit}
 #q{flex:1;min-width:120px;max-width:360px;height:32px;padding:0 10px;border:1px solid var(--color-border-primary);border-radius:var(--border-radius-md);background:var(--color-background-primary)}
 .btn{height:32px;padding:0 12px;border:1px solid var(--color-border-primary);border-radius:var(--border-radius-md);background:var(--color-background-primary);font-weight:var(--font-weight-medium);cursor:pointer}
 .btn:hover{background:var(--color-background-tertiary)}
+.btn:disabled,#q:disabled{opacity:.55;cursor:default}.btn:disabled:hover{background:var(--color-background-primary)}
 #note{color:var(--color-text-secondary);font-size:var(--font-text-sm-size);white-space:nowrap;margin-left:auto}
 #main{flex:1;display:flex;min-height:0;position:relative}
 #stage{flex:1;min-width:0;position:relative;background:var(--color-background-secondary)}
@@ -41,6 +42,12 @@ svg#g.panning{cursor:grabbing}
 #legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 #legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
 #side{flex:none;width:340px;max-width:45%;overflow:auto;padding:16px;border-left:1px solid var(--color-border-secondary)}
+#side[hidden],#hint[hidden],#msg[hidden]{display:none}
+#side .top{display:flex;align-items:flex-start;gap:8px}
+#side .top h2{flex:1;min-width:0}
+#close{flex:none;width:28px;height:28px;padding:0;border:0;border-radius:var(--border-radius-md);background:none;color:var(--color-text-secondary);font-size:18px;line-height:1;cursor:pointer}
+#close:hover{background:var(--color-background-tertiary);color:var(--color-text-primary)}
+#hint{position:absolute;left:12px;top:12px;max-width:calc(100% - 24px);margin:0;padding:6px 10px;border-radius:var(--border-radius-md);background:var(--color-background-primary);border:1px solid var(--color-border-secondary);font-size:var(--font-text-sm-size);color:var(--color-text-secondary);pointer-events:none}
 #side h2{margin:0 0 4px;font-size:var(--font-heading-md-size);font-weight:var(--font-weight-semibold);overflow-wrap:anywhere}
 #side h3{margin:18px 0 6px;font-size:var(--font-text-sm-size);font-weight:var(--font-weight-semibold);color:var(--color-text-secondary)}
 #side p{margin:6px 0}
@@ -71,8 +78,8 @@ text.rel{font-family:var(--font-sans);fill:var(--color-text-info);pointer-events
 </style></head><body>
 <div id="bar"><span id="title">Graph</span><input id="q" type="search" placeholder="Search items" autocomplete="off" aria-label="Search items"><button id="fit" class="btn" type="button" title="Fit the whole graph in view">Fit</button><span id="note"></span></div>
 <div id="main">
-  <div id="stage"><svg id="g" role="img" aria-label="The items and their links"></svg><div id="legend" aria-label="Item types"></div><div id="msg" class="overlay"><p class="muted">Loading the graph…</p></div></div>
-  <aside id="side" aria-live="polite"></aside>
+  <div id="stage"><svg id="g" role="img" aria-label="The items and their links"></svg><div id="legend" aria-label="Item types"></div><p id="hint" hidden>Select an item to see what it says and what it is linked to. Scroll to zoom, drag to move around.</p><div id="msg" class="overlay"><p class="muted">Loading the graph…</p></div></div>
+  <aside id="side" aria-live="polite" aria-label="Details" hidden></aside>
 </div>
 <script>
 "use strict";
@@ -110,26 +117,29 @@ function errorCard(e) {
   return h("div", {class: "card bad", role: "alert"}, [h("h2", {}, "Could not load the graph"), h("p", {}, e && e.message || String(e)),
     h("p", {class: "muted"}, ["Check that graphboard's MCP server is running (", h("code", {}, "mcp_server.py FOLDER --http"), "), then try again."]), b]);
 }
+// Nothing selected: no details panel (it would only squeeze the graph), a one-line hint over the graph instead.
 function sidePrompt() {
-  $("side").replaceChildren(h("h2", {}, "Details"), h("p", {class: "muted"}, data.nodes.length
-    ? "Select an item to see what it says and what it is linked to. Scroll to zoom, drag to move around."
-    : "Items appear here once the agent remembers something."));
+  picked = null; $("side").replaceChildren(); showSide(false);
+  $("hint").hidden = !data.nodes.length;
 }
+function unpick() { const was = picked; sidePrompt(); draw(); if (was) { const c = svg.querySelector(`[data-id="${CSS.escape(was)}"]`); c && c.focus(); } }
 
 function layout(nodes, edges) {           // a small force layout, run once, in a 1000 x 700 box
   const n = nodes.length, p = {}, W = 1000, H = 700, k = Math.sqrt(W * H / Math.max(n, 1)) * 0.6;
   nodes.forEach((d, i) => { const a = 2 * Math.PI * i / Math.max(n, 1), r = 80 + 18 * Math.sqrt(n); p[d.id] = {x: W / 2 + r * Math.cos(a), y: H / 2 + r * Math.sin(a), vx: 0, vy: 0}; });
-  const steps = n > 400 ? 80 : 200;
+  const steps = n > 400 ? 80 : 200, far = (3 * k) * (3 * k);
   for (let step = 0; step < steps; step++) {
     const t = 1 - step / steps;
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-      const A = p[nodes[i].id], B = p[nodes[j].id]; const dx = A.x - B.x, dy = A.y - B.y, d2 = dx * dx + dy * dy + 0.01, f = k * k / d2 * 0.05;
+      const A = p[nodes[i].id], B = p[nodes[j].id]; const dx = A.x - B.x, dy = A.y - B.y, d2 = dx * dx + dy * dy + 0.01;
+      if (d2 > far) continue;     // repulsion is local: an unlinked item is not pushed far away from the rest
+      const f = k * k / d2 * 0.05;
       A.vx += dx * f; A.vy += dy * f; B.vx -= dx * f; B.vy -= dy * f;
     }
     for (const e of edges) { const A = p[e.source], B = p[e.target]; if (!A || !B) continue;
       const dx = B.x - A.x, dy = B.y - A.y, d = Math.sqrt(dx * dx + dy * dy) + 0.01, f = (d - k) / d * 0.06;
       A.vx += dx * f; A.vy += dy * f; B.vx -= dx * f; B.vy -= dy * f; }
-    for (const id in p) { const q = p[id]; q.vx += (W / 2 - q.x) * 0.002; q.vy += (H / 2 - q.y) * 0.002;
+    for (const id in p) { const q = p[id]; q.vx += (W / 2 - q.x) * 0.01; q.vy += (H / 2 - q.y) * 0.01;
       const sp = Math.hypot(q.vx, q.vy), cap = 30 * t + 1; if (sp > cap) { q.vx *= cap / sp; q.vy *= cap / sp; }
       q.x += q.vx; q.y += q.vy; q.vx *= 0.5; q.vy *= 0.5; }
   }
@@ -137,15 +147,39 @@ function layout(nodes, edges) {           // a small force layout, run once, in 
 }
 
 function setView(v) { view = v; svg.setAttribute("viewBox", `${v.x} ${v.y} ${v.w} ${v.h}`); }
-// Fit every item in view, keeping the stage's aspect ratio, with room for labels.
+// Fit every item in view, keeping the stage's aspect ratio, with room for labels, and clear of the hint (top) and
+// the legend (bottom) laid over the stage.
 function fit() {
   const pts = Object.values(pos); if (!pts.length) return;
   let x0 = Math.min(...pts.map(p => p.x)), x1 = Math.max(...pts.map(p => p.x)), y0 = Math.min(...pts.map(p => p.y)), y1 = Math.max(...pts.map(p => p.y));
-  const pad = 60; x0 -= pad; y0 -= pad; x1 += pad + 80; y1 += pad;
-  const r = svg.getBoundingClientRect(), aspect = (r.width || 4) / (r.height || 3);
-  let w = Math.max(x1 - x0, 200), hh = Math.max(y1 - y0, 150);
-  if (w / hh < aspect) { const nw = hh * aspect; x0 -= (nw - w) / 2; w = nw; } else { const nh = w / aspect; y0 -= (nh - hh) / 2; hh = nh; }
-  setView({x: x0, y: y0, w, h: hh}); draw();
+  const r = svg.getBoundingClientRect(), W = r.width || 400, H = r.height || 300, hint = $("hint"), lg = $("legend");
+  // labels are drawn at a fixed screen size to the right of their item: keep screen room for the rightmost ones
+  const edge = x1 - (x1 - x0) * 0.15, chars = Math.max(0, ...data.nodes.filter(d => pos[d.id] && pos[d.id].x >= edge).map(d => Math.min(d.title.length, 36)));
+  const R = Math.min(chars * 6.6 + 20, W * 0.4);
+  const pad = 40; x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+  const top = hint.hidden ? 0 : hint.offsetTop + hint.offsetHeight, bottom = lg.offsetHeight ? H - lg.offsetTop : 0;
+  const free = H - top - bottom, avail = free >= H / 2 ? free : H, mid = free >= H / 2 ? top + free / 2 : H / 2;
+  const w = Math.max(x1 - x0, 200), hh = Math.max(y1 - y0, 150), s = Math.min((W - R) / w, avail / hh);   // screen px per graph unit
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  setView({x: cx - (W - R) / 2 / s, y: cy - mid / s, w: W / s, h: H / s}); fitted = true; stageW = W; stageH = H; draw();
+}
+// The stage changed size. The details panel opening or closing: keep the zoom and the left edge, so nothing on screen
+// moves, and bring the selected item out from under the panel. The pane itself: refit, unless the person has zoomed
+// or moved (then keep their zoom).
+let fitted = true, stageW = 0, stageH = 0, panelToggled = false, fitOnClose = false;
+function showSide(on) { if ($("side").hidden === on) { $("side").hidden = !on; panelToggled = true; } }
+function resized() {
+  const r = svg.getBoundingClientRect(); if (!r.width || !r.height) return;
+  const closed = panelToggled && $("side").hidden;
+  if (!stageW || (fitted && !panelToggled) || (closed && fitOnClose)) { fit(); fitOnClose = false; }
+  else {
+    if (panelToggled && !closed) fitOnClose = fitted;
+    const w = view.w * r.width / stageW, hh = view.h * r.height / stageH; let x = view.x;
+    const p = picked && pos[picked], m = 48 * w / r.width;
+    if (p && p.x > x + w - m) x = p.x - w + m;
+    setView({x, y: view.y, w, h: hh}); fitted = false; draw();
+  }
+  stageW = r.width; stageH = r.height; panelToggled = false;
 }
 const scale = () => { const r = svg.getBoundingClientRect(); return (r.width || 1) / view.w; };   // screen px per graph unit
 
@@ -166,7 +200,7 @@ function draw() {
   for (const d of data.nodes) {
     const q = pos[d.id], match = hit(d), close = !near || near.has(d.id), r = (6 + Math.min(8, Math.sqrt(degree[d.id] || 0) * 2)) * Math.max(u, 0.6);
     const c = sv("circle", {cx: q.x, cy: q.y, r, fill: typeColor[d.type], class: "node" + (d.id === picked ? " on" : "") + (match && close ? "" : " dim"),
-                            "stroke-width": (d.id === picked ? 3 : 2) * u, tabindex: "0", role: "button", "aria-label": `${d.title} (${d.type})`}, g);
+                            "stroke-width": (d.id === picked ? 3 : 2) * u, tabindex: "0", role: "button", "aria-label": `${d.title} (${d.type})`, "data-id": d.id}, g);
     sv("title", {}, c).textContent = d.title + " (" + d.type + ")";
     c.addEventListener("click", ev => { ev.stopPropagation(); pick(d); });
     c.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(d); } });
@@ -182,9 +216,15 @@ function legend() {
 }
 
 async function pick(d) {
+  const kb = svg.contains(document.activeElement);     // picked from the keyboard: keep the focus on the item (draw() rebuilds it)
+  const inSide = $("side").contains(document.activeElement);   // a linked item picked in the panel: focus stays in the panel
   picked = d.id; draw();
+  if (kb) { const c = svg.querySelector(`[data-id="${CSS.escape(d.id)}"]`); c && c.focus(); }
   const side = $("side"), dot = h("i", {}); dot.style.background = typeColor[d.type];
-  side.replaceChildren(h("h2", {}, d.title), h("span", {class: "chip"}, [dot, d.type]));
+  const close = h("button", {id: "close", type: "button", title: "Close the details (Esc)", "aria-label": "Close the details"}, "×");
+  close.addEventListener("click", unpick);
+  side.replaceChildren(h("div", {class: "top"}, [h("h2", {}, d.title), close]), h("span", {class: "chip"}, [dot, d.type]));
+  showSide(true); $("hint").hidden = true; if (inSide) close.focus();
   if (d.type === "hypothesis") {
     const f = d.hypothesis || {}, dl = h("dl", {class: "facts"});
     for (const [k, label] of [["status", "Status"], ["confidence", "Confidence"], ["date", "Last checked"]]) dl.append(h("dt", {}, label), h("dd", {}, f[k] == null ? "not set" : String(f[k])));
@@ -216,7 +256,7 @@ function load(result) {
   for (const n of data.nodes) if (n.color && /^#[0-9a-fA-F]{3,8}$|^[a-z]+$/.test(n.color)) typeColor[n.type] = n.color;
   $("title").textContent = v.title || "Graph";
   $("note").textContent = v.truncated ? `Showing the ${v.nodes.length} most linked of ${v.total} items` : `${v.nodes.length} items, ${v.edges.length} links`;
-  legend(); sidePrompt();
+  legend(); sidePrompt(); $("q").disabled = $("fit").disabled = !data.nodes.length;
   if (!data.nodes.length) { svg.replaceChildren(); overlay(emptyCard()); return; }
   overlay(null); pos = layout(data.nodes, data.edges); fit();
 }
@@ -227,15 +267,16 @@ svg.addEventListener("wheel", ev => {
   ev.preventDefault(); const r = svg.getBoundingClientRect(), k = Math.exp(ev.deltaY * 0.0015);
   const mx = view.x + (ev.clientX - r.left) / r.width * view.w, my = view.y + (ev.clientY - r.top) / r.height * view.h;
   const w = Math.min(Math.max(view.w * k, 80), 20000), hh = w * view.h / view.w;
-  setView({x: mx - (mx - view.x) * w / view.w, y: my - (my - view.y) * hh / view.h, w, h: hh}); draw();
+  setView({x: mx - (mx - view.x) * w / view.w, y: my - (my - view.y) * hh / view.h, w, h: hh}); fitted = fitOnClose = false; draw();
 }, {passive: false});
 let drag = null;
 svg.addEventListener("pointerdown", ev => { if (ev.target !== svg && ev.target.tagName !== "line") return; drag = {x: ev.clientX, y: ev.clientY, v: {...view}, moved: false}; svg.setPointerCapture(ev.pointerId); svg.classList.add("panning"); });
 svg.addEventListener("pointermove", ev => { if (!drag) return; const k = view.w / (svg.getBoundingClientRect().width || 1);
-  const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+  const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; fitted = fitOnClose = false; }
   setView({...drag.v, x: drag.v.x - dx * k, y: drag.v.y - dy * k}); });
-svg.addEventListener("pointerup", () => { if (drag && !drag.moved && picked) { picked = null; draw(); sidePrompt(); } drag = null; svg.classList.remove("panning"); });
-new ResizeObserver(() => { if (data.nodes.length) fit(); }).observe($("stage"));
+svg.addEventListener("pointerup", () => { if (drag && !drag.moved && picked) { sidePrompt(); draw(); } drag = null; svg.classList.remove("panning"); });
+new ResizeObserver(() => { if (data.nodes.length) resized(); }).observe($("stage"));
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && picked) { ev.preventDefault(); unpick(); } });
 $("fit").addEventListener("click", fit);
 $("q").addEventListener("input", e => { query = e.target.value.trim().toLowerCase(); draw(); });
 window.addEventListener("message", ev => {
