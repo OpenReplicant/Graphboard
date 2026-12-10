@@ -14,12 +14,12 @@ items:
     morphogen:
       title: Morphogen
       evidence:
-      - 'stated | cascode:CLAUDE.md:L64-L66 | "Morphogen is the full MAPE-K system around a cell (the user, 2026-12-08): Improver
+      - 'stated | cascode:CLAUDE.md:L67-L69 | "Morphogen is the full MAPE-K system around a cell (the user, 2026-12-08): Improver
         (monitor, analyse, plan, execute), Adversary and a segregated, deterministic Judge, each its own user."'
     substrate:
       title: Substrate
       evidence:
-      - stated | cascode:CLAUDE.md:L67-L68 | "Substrate is the package that wires Morphogen, graphboard and the agents into
+      - stated | cascode:CLAUDE.md:L70-L71 | "Substrate is the package that wires Morphogen, graphboard and the agents into
         one stack"
   hypothesis:
     b-system-one-decision-model:
@@ -54,7 +54,7 @@ items:
       confidence: 0.9
       date: '2026-12-10'
       evidence:
-      - 'stated | cascode:CLAUDE.md:L64-L66 | "Morphogen is the full MAPE-K system around a cell (the user, 2026-12-08): Improver
+      - 'stated | cascode:CLAUDE.md:L67-L69 | "Morphogen is the full MAPE-K system around a cell (the user, 2026-12-08): Improver
         (monitor, analyse, plan, execute), Adversary and a segregated, deterministic Judge, each its own user."'
     b-substrate:
       title: Substrate is the package that wires Morphogen, graphboard and the agents into one stack
@@ -63,5 +63,5 @@ items:
       confidence: 0.9
       date: '2026-12-10'
       evidence:
-      - stated | cascode:CLAUDE.md:L67-L68 | "Substrate is the package that wires Morphogen, graphboard and the agents into
+      - stated | cascode:CLAUDE.md:L70-L71 | "Substrate is the package that wires Morphogen, graphboard and the agents into
         one stack"
