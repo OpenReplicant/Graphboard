@@ -689,6 +689,36 @@ class McpHttpTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("graphboard", r.text)
 
+    def test_the_board_view_is_declared_and_served(self):
+        import mcp_server
+        from starlette.testclient import TestClient
+        app = mcp_server.server(HERE / "examples/gears").streamable_http_app()
+        hdr = {"accept": "application/json, text/event-stream", "content-type": "application/json"}
+        with TestClient(app, base_url="http://127.0.0.1:8801") as c:
+            r = c.post("/mcp", headers=hdr, json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+                "protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}})
+            hdr = {**hdr, "mcp-session-id": r.headers["mcp-session-id"], "mcp-protocol-version": "2025-03-26"}
+            c.post("/mcp", headers=hdr, json={"jsonrpc": "2.0", "method": "notifications/initialized"})
+            def ask(i, method, params=None):
+                got = c.post("/mcp", headers=hdr, json={"jsonrpc": "2.0", "id": i, "method": method, "params": params or {}})
+                return json.loads(next(l[5:] for l in got.text.splitlines() if l.startswith("data:")))["result"]
+            listed = ask(2, "resources/list")["resources"]
+            view = next(x for x in listed if x["uri"] == "ui://graphboard/board")
+            self.assertEqual(view["mimeType"], "text/html;profile=mcp-app")
+            html = ask(3, "resources/read", {"uri": "ui://graphboard/board"})["contents"][0]
+            self.assertEqual(html["mimeType"], "text/html;profile=mcp-app")
+            self.assertIn("ui/initialize", html["text"])
+            self.assertNotIn("http://", html["text"].replace("http://www.w3.org/2000/svg", ""))
+            tools = {t["name"]: t for t in ask(4, "tools/list")["tools"]}
+            self.assertEqual(tools["graph_view"]["_meta"]["ui"]["resourceUri"], "ui://graphboard/board")
+            self.assertNotIn("ui", tools["context"].get("_meta") or {})
+            shown = json.loads(ask(5, "tools/call", {"name": "graph_view", "arguments": {"limit": 3}})["content"][0]["text"])
+            self.assertEqual(len(shown["nodes"]), 3)
+            self.assertTrue(shown["truncated"])
+            self.assertTrue(all(e["source"] in {n["id"] for n in shown["nodes"]} for e in shown["edges"]))
+            full = json.loads(ask(6, "tools/call", {"name": "graph_view", "arguments": {}})["content"][0]["text"])
+            self.assertTrue(full["edges"] and not full["truncated"] and full["nodes"][0]["color"])
+
 
 class ToolsOverMcpTest(unittest.TestCase):
     """What a model would call, called without one."""

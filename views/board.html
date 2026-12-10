@@ -1,0 +1,95 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>graphboard</title>
+<style>
+:root{color-scheme:light dark;font:13px system-ui,sans-serif}
+body{margin:0;display:flex;flex-direction:column;height:100vh}
+#bar{padding:6px;display:flex;gap:6px;align-items:center;border-bottom:1px solid #8884}
+#bar input{flex:1;padding:4px}
+#main{flex:1;display:flex;min-height:0}
+svg{flex:2;min-width:0;background:#8881}
+#side{flex:1;min-width:200px;max-width:380px;overflow:auto;padding:8px;border-left:1px solid #8884}
+pre{white-space:pre-wrap;word-break:break-word;margin:6px 0}
+.badge{display:inline-block;padding:1px 6px;border-radius:8px;background:#8884;margin-right:4px}
+text{font-size:10px;fill:currentColor;pointer-events:none}
+circle{cursor:pointer;stroke:#0008}
+circle.on{stroke-width:3;stroke:#f80}
+line{stroke:#888;stroke-opacity:.6}
+</style></head><body>
+<div id="bar"><b id="title">board</b><input id="q" placeholder="search items" autocomplete="off"><span id="note"></span></div>
+<div id="main"><svg id="g" viewBox="0 0 600 450"></svg><div id="side">Click an item.</div></div>
+<script>
+"use strict";
+// The MCP Apps bridge: JSON-RPC over postMessage to the host. No network, no external assets.
+let nextId = 1; const waiting = new Map();
+const send = m => parent.postMessage({jsonrpc: "2.0", ...m}, "*");
+const request = (method, params) => new Promise((ok, no) => { const id = nextId++; waiting.set(id, {ok, no}); send({id, method, params}); });
+const text = r => (r && r.content || []).map(c => c.text || "").join("\n");
+let data = {nodes: [], edges: []}, query = "", picked = null, pos = {};
+const NS = "http://www.w3.org/2000/svg", svg = document.getElementById("g");
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.append(e); return e; };
+
+function layout(nodes, edges) {           // a small force layout, run once
+  const n = nodes.length, p = {};
+  nodes.forEach((d, i) => { const a = 2 * Math.PI * i / Math.max(n, 1), r = 60 + 14 * Math.sqrt(n); p[d.id] = {x: 300 + r * Math.cos(a), y: 225 + r * Math.sin(a), vx: 0, vy: 0}; });
+  for (let step = 0; step < 150; step++) {
+    for (const a of nodes) for (const b of nodes) if (a.id < b.id) {
+      const A = p[a.id], B = p[b.id]; let dx = A.x - B.x, dy = A.y - B.y, d2 = dx * dx + dy * dy + 1, f = 900 / d2;
+      A.vx += dx * f; A.vy += dy * f; B.vx -= dx * f; B.vy -= dy * f;
+    }
+    for (const e of edges) { const A = p[e.source], B = p[e.target]; if (!A || !B) continue;
+      const dx = B.x - A.x, dy = B.y - A.y, f = 0.02; A.vx += dx * f; A.vy += dy * f; B.vx -= dx * f; B.vy -= dy * f; }
+    for (const id in p) { const q = p[id]; q.vx += (300 - q.x) * 0.004; q.vy += (225 - q.y) * 0.004;
+      q.x = Math.min(580, Math.max(20, q.x + q.vx * 0.5)); q.y = Math.min(430, Math.max(20, q.y + q.vy * 0.5)); q.vx *= 0.6; q.vy *= 0.6; }
+  }
+  return p;
+}
+
+function draw() {
+  svg.replaceChildren();
+  const hit = d => !query || (d.id + " " + d.title + " " + d.type).toLowerCase().includes(query);
+  for (const e of data.edges) { const A = pos[e.source], B = pos[e.target]; if (A && B) { const l = el("line", {x1: A.x, y1: A.y, x2: B.x, y2: B.y}, svg); el("title", {}, l).textContent = e.relation; } }
+  for (const d of data.nodes) {
+    const q = pos[d.id], c = el("circle", {cx: q.x, cy: q.y, r: 9, fill: d.color || "#64748b", opacity: hit(d) ? 1 : 0.18, class: d.id === picked ? "on" : ""}, svg);
+    el("title", {}, c).textContent = d.title + " (" + d.type + ")";
+    c.addEventListener("click", () => pick(d));
+    if (hit(d)) el("text", {x: q.x + 11, y: q.y + 3}, svg).textContent = d.title.slice(0, 24);
+  }
+}
+
+async function pick(d) {
+  picked = d.id; draw();
+  const side = document.getElementById("side"); side.replaceChildren();
+  const h = document.createElement("b"); h.textContent = d.title + " (" + d.type + ")"; side.append(h);
+  if (d.type === "hypothesis") {
+    const f = d.hypothesis || {}, b = document.createElement("div");
+    for (const k of ["status", "confidence", "date"]) { const s = document.createElement("span"); s.className = "badge"; s.textContent = k + ": " + (f[k] ?? "?"); b.append(s); }
+    side.append(b);
+  }
+  const pre = document.createElement("pre"); pre.textContent = "loading..."; side.append(pre);
+  try { pre.textContent = text(await request("tools/call", {name: "context", arguments: {item: d.id, hops: 1}})); }
+  catch (e) { pre.textContent = "could not read: " + (e.message || JSON.stringify(e)); }
+}
+
+function load(result) {
+  const s = result && result.structuredContent; let v = s;
+  if (!v || !v.nodes) { try { v = JSON.parse(text(result)); } catch (e) { v = null; } }
+  if (!v || !v.nodes) return;
+  data = v; pos = layout(data.nodes, data.edges); draw();
+  document.getElementById("title").textContent = v.title || "board";
+  document.getElementById("note").textContent = v.truncated ? "showing " + v.nodes.length + " of " + v.total + " items" : "";
+}
+async function reload() { try { load(await request("tools/call", {name: "graph_view", arguments: {}})); } catch (e) { document.getElementById("note").textContent = "could not load"; } }
+
+document.getElementById("q").addEventListener("input", e => { query = e.target.value.trim().toLowerCase(); draw(); });
+window.addEventListener("message", ev => {
+  const m = ev.data; if (!m || m.jsonrpc !== "2.0") return;
+  if (m.method === undefined && waiting.has(m.id)) { const w = waiting.get(m.id); waiting.delete(m.id); m.error ? w.no(m.error) : w.ok(m.result); return; }
+  if (m.method === "ui/notifications/tool-result") load(m.params);
+  else if (m.method === "ui/resource-teardown") send({id: m.id, result: {}});
+  else if (m.id !== undefined && m.method) send({id: m.id, error: {code: -32601, message: "not supported"}});
+});
+(async () => {
+  try { await request("ui/initialize", {protocolVersion: "2026-01-26", appCapabilities: {}, clientInfo: {name: "graphboard-board", version: "1"}}); } catch (e) {}
+  send({method: "ui/notifications/initialized", params: {}});
+})();
+</script></body></html>

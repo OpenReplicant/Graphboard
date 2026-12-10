@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
+from mcp.server.apps import Apps, ResourceCsp
 from mcp.server.mcpserver.exceptions import ToolError
 
 import approval
@@ -52,12 +53,44 @@ def told(run):
     return functools.wraps(run)(wrapped)
 
 
+VIEW = "ui://graphboard/board"
+
+
 def server(folder):
     folder = Path(folder).resolve()
     if not (folder / "client.yaml").is_file():
         raise SystemExit(f"{folder} is not a board folder (no client.yaml)")
-    mcp = MCPServer("graphboard")
+    apps = Apps()
     here = Board(folder)
+
+    @apps.tool(resource_uri=VIEW, annotations={"readOnlyHint": True})
+    @told
+    def graph_view(limit: int = 300) -> str:
+        """The board as a graph, for the board view: JSON {title, nodes: [{id, type, title, color}], edges: [{source,
+        relation, target}], total, truncated}. At most `limit` items (the most linked first), up to 1000."""
+        data, nodes, edges = graph.load(folder)
+        limit = max(1, min(int(limit), 1000))
+        degree = {}
+        for e in edges:
+            for end in (e["source"], e["target"]):
+                degree[end] = degree.get(end, 0) + 1
+        kept = sorted(nodes, key=lambda n: (-degree.get(n["id"], 0), n["id"]))[:limit]
+        ids = {n["id"] for n in kept}
+        colors = {k: v.get("color") for k, v in data.get("style", {}).get("types", {}).items()}
+        out = []
+        for n in kept:
+            one = {"id": n["id"], "type": n["type"], "title": n["title"], "color": colors.get(n["type"])}
+            if n["type"] == "hypothesis":
+                one["hypothesis"] = {k: n["fields"].get(k) for k in ("status", "confidence", "date")}
+            out.append(one)
+        return json.dumps({"title": data["title"], "nodes": out, "total": len(nodes), "truncated": len(nodes) > len(kept),
+                           "edges": [{k: e[k] for k in ("source", "relation", "target")} for e in edges
+                                     if e["source"] in ids and e["target"] in ids][:5 * limit]}, ensure_ascii=False, default=str)
+
+    apps.add_html_resource(VIEW, (Path(__file__).resolve().parent / "views" / "board.html").read_text(), name="board",
+                           title="Board graph", description="The board as a graph with search; click an item for its context.",
+                           csp=ResourceCsp(connect_domains=[]))
+    mcp = MCPServer("graphboard", extensions=[apps])
     catalog = lambda: graphboard.shared_catalog(folder.parent)
 
     def inside(path):
