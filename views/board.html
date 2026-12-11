@@ -1,95 +1,297 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>graphboard</title>
+<html lang="en"><head><meta charset="utf-8"><title>Graph</title>
 <style>
-:root{color-scheme:light dark;font:13px system-ui,sans-serif}
-body{margin:0;display:flex;flex-direction:column;height:100vh}
-#bar{padding:6px;display:flex;gap:6px;align-items:center;border-bottom:1px solid #8884}
-#bar input{flex:1;padding:4px}
-#main{flex:1;display:flex;min-height:0}
-svg{flex:2;min-width:0;background:#8881}
-#side{flex:1;min-width:200px;max-width:380px;overflow:auto;padding:8px;border-left:1px solid #8884}
-pre{white-space:pre-wrap;word-break:break-word;margin:6px 0}
-.badge{display:inline-block;padding:1px 6px;border-radius:8px;background:#8884;margin-right:4px}
-text{font-size:10px;fill:currentColor;pointer-events:none}
-circle{cursor:pointer;stroke:#0008}
-circle.on{stroke-width:3;stroke:#f80}
-line{stroke:#888;stroke-opacity:.6}
+/* Colours and type come from the host (MCP Apps hostContext.styles.variables, the standard names); these are the
+   fallbacks for a host that sends none. */
+:root{color-scheme:light;
+--color-background-primary:#fff;--color-background-secondary:#f5f6f7;--color-background-tertiary:#eceef1;
+--color-text-primary:#1f2328;--color-text-secondary:#4a525c;--color-text-tertiary:#636c76;--color-text-info:#0c6b66;
+--color-text-danger:#b42318;--color-background-danger:#fdecea;
+--color-border-primary:#c9cfd6;--color-border-secondary:#dde1e6;--color-ring-primary:#0c6b66;
+--font-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+--font-text-xs-size:12px;--font-text-sm-size:13px;--font-text-md-size:14px;--font-heading-sm-size:16px;--font-heading-md-size:18px;
+--font-weight-medium:500;--font-weight-semibold:600;--border-radius-sm:4px;--border-radius-md:6px;--border-radius-lg:10px}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;
+--color-background-primary:#181b1f;--color-background-secondary:#111316;--color-background-tertiary:#23272d;
+--color-text-primary:#e6e8eb;--color-text-secondary:#bcc3cc;--color-text-tertiary:#969fa9;--color-text-info:#5cc8bd;
+--color-text-danger:#ff8a80;--color-background-danger:#3a1714;
+--color-border-primary:#3d444c;--color-border-secondary:#2c3238;--color-ring-primary:#5cc8bd}}
+:root[data-theme=dark]{color-scheme:dark;
+--color-background-primary:#181b1f;--color-background-secondary:#111316;--color-background-tertiary:#23272d;
+--color-text-primary:#e6e8eb;--color-text-secondary:#bcc3cc;--color-text-tertiary:#969fa9;--color-text-info:#5cc8bd;
+--color-text-danger:#ff8a80;--color-background-danger:#3a1714;
+--color-border-primary:#3d444c;--color-border-secondary:#2c3238;--color-ring-primary:#5cc8bd}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;overflow:hidden;font-family:var(--font-sans);font-size:var(--font-text-md-size);line-height:1.45;color:var(--color-text-primary);background:var(--color-background-primary)}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--color-ring-primary);outline-offset:2px}
+#bar{flex:none;display:flex;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--color-border-secondary)}
+#title{font-size:var(--font-heading-sm-size);font-weight:var(--font-weight-semibold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:30ch}
+#q{flex:1;min-width:120px;max-width:360px;height:32px;padding:0 10px;border:1px solid var(--color-border-primary);border-radius:var(--border-radius-md);background:var(--color-background-primary)}
+.btn{height:32px;padding:0 12px;border:1px solid var(--color-border-primary);border-radius:var(--border-radius-md);background:var(--color-background-primary);font-weight:var(--font-weight-medium);cursor:pointer}
+.btn:hover{background:var(--color-background-tertiary)}
+.btn:disabled,#q:disabled{opacity:.55;cursor:default}.btn:disabled:hover{background:var(--color-background-primary)}
+#note{color:var(--color-text-secondary);font-size:var(--font-text-sm-size);white-space:nowrap;margin-left:auto}
+#main{flex:1;display:flex;min-height:0;position:relative}
+#stage{flex:1;min-width:0;position:relative;background:var(--color-background-secondary)}
+svg#g{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+svg#g.panning{cursor:grabbing}
+#legend{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 24px);display:flex;flex-wrap:wrap;gap:4px 12px;padding:8px 12px;border-radius:var(--border-radius-md);background:var(--color-background-primary);border:1px solid var(--color-border-secondary);font-size:var(--font-text-sm-size);color:var(--color-text-secondary)}
+#legend:empty{display:none}
+#legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+#legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
+#side{flex:none;width:340px;max-width:45%;overflow:auto;padding:16px;border-left:1px solid var(--color-border-secondary)}
+#side[hidden],#hint[hidden],#msg[hidden]{display:none}
+#side .top{display:flex;align-items:flex-start;gap:8px}
+#side .top h2{flex:1;min-width:0}
+#close{flex:none;width:28px;height:28px;padding:0;border:0;border-radius:var(--border-radius-md);background:none;color:var(--color-text-secondary);font-size:18px;line-height:1;cursor:pointer}
+#close:hover{background:var(--color-background-tertiary);color:var(--color-text-primary)}
+#hint{position:absolute;left:12px;top:12px;max-width:calc(100% - 24px);margin:0;padding:6px 10px;border-radius:var(--border-radius-md);background:var(--color-background-primary);border:1px solid var(--color-border-secondary);font-size:var(--font-text-sm-size);color:var(--color-text-secondary);pointer-events:none}
+#side h2{margin:0 0 4px;font-size:var(--font-heading-md-size);font-weight:var(--font-weight-semibold);overflow-wrap:anywhere}
+#side h3{margin:18px 0 6px;font-size:var(--font-text-sm-size);font-weight:var(--font-weight-semibold);color:var(--color-text-secondary)}
+#side p{margin:6px 0}
+.muted{color:var(--color-text-secondary)}.small{font-size:var(--font-text-sm-size)}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:var(--font-text-xs-size);padding:2px 8px;border-radius:999px;background:var(--color-background-tertiary);color:var(--color-text-secondary);margin:4px 6px 0 0}
+.chip i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.facts{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:8px 0;font-size:var(--font-text-sm-size)}
+.facts dt{color:var(--color-text-secondary)}.facts dd{margin:0}
+ul.links{list-style:none;margin:0;padding:0}
+ul.links li{padding:3px 0;font-size:var(--font-text-sm-size)}
+ul.links button{border:0;background:none;padding:0;cursor:pointer;color:var(--color-text-info);text-align:left}
+ul.links .rel{color:var(--color-text-tertiary)}
+pre{white-space:pre-wrap;word-break:break-word;margin:6px 0;font-family:var(--font-mono);font-size:12px;line-height:1.5;background:var(--color-background-secondary);padding:10px 12px;border-radius:var(--border-radius-md)}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px}
+.card{max-width:60ch;padding:20px 24px;border-radius:var(--border-radius-lg);background:var(--color-background-primary);border:1px solid var(--color-border-secondary)}
+.card h2{margin:0 0 6px;font-size:var(--font-heading-md-size)}
+.card.bad{background:var(--color-background-danger)}
+code{font-family:var(--font-mono);font-size:.92em;background:var(--color-background-tertiary);padding:1px 5px;border-radius:var(--border-radius-sm)}
+.edge{stroke:var(--color-text-tertiary);stroke-opacity:.35}
+.edge.on{stroke:var(--color-text-info);stroke-opacity:.9}
+.node{cursor:pointer;stroke:var(--color-background-primary)}
+.node.on{stroke:var(--color-text-primary)}
+.dim{opacity:.18}
+.label{font-family:var(--font-sans);fill:var(--color-text-primary);pointer-events:none;paint-order:stroke;stroke:var(--color-background-secondary);stroke-linejoin:round}
+.label.on{font-weight:var(--font-weight-semibold)}
+text.rel{font-family:var(--font-sans);fill:var(--color-text-info);pointer-events:none;paint-order:stroke;stroke:var(--color-background-secondary)}
+@media (max-width:720px){#side{width:260px}#note{display:none}}
 </style></head><body>
-<div id="bar"><b id="title">board</b><input id="q" placeholder="search items" autocomplete="off"><span id="note"></span></div>
-<div id="main"><svg id="g" viewBox="0 0 600 450"></svg><div id="side">Click an item.</div></div>
+<div id="bar"><span id="title">Graph</span><input id="q" type="search" placeholder="Search items" autocomplete="off" aria-label="Search items"><button id="fit" class="btn" type="button" title="Fit the whole graph in view">Fit</button><span id="note"></span></div>
+<div id="main">
+  <div id="stage"><svg id="g" role="img" aria-label="The items and their links"></svg><div id="legend" aria-label="Item types"></div><p id="hint" hidden>Select an item to see what it says and what it is linked to. Scroll to zoom, drag to move around.</p><div id="msg" class="overlay"><p class="muted">Loading the graph…</p></div></div>
+  <aside id="side" aria-live="polite" aria-label="Details" hidden></aside>
+</div>
 <script>
 "use strict";
-// The MCP Apps bridge: JSON-RPC over postMessage to the host. No network, no external assets.
+// An MCP Apps view (SEP-1865): JSON-RPC over postMessage to the host. No network, no external assets.
 let nextId = 1; const waiting = new Map();
 const send = m => parent.postMessage({jsonrpc: "2.0", ...m}, "*");
 const request = (method, params) => new Promise((ok, no) => { const id = nextId++; waiting.set(id, {ok, no}); send({id, method, params}); });
 const text = r => (r && r.content || []).map(c => c.text || "").join("\n");
-let data = {nodes: [], edges: []}, query = "", picked = null, pos = {};
-const NS = "http://www.w3.org/2000/svg", svg = document.getElementById("g");
-const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.append(e); return e; };
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg", svg = $("g");
+const sv = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.append(e); return e; };
+const h = (tag, attrs, kids) => { const e = document.createElement(tag); for (const k in attrs || {}) k === "class" ? e.className = attrs[k] : e.setAttribute(k, attrs[k]);
+  for (const c of [].concat(kids ?? [])) if (c != null) e.append(c); return e; };
+// Colours for types the board gives none: readable on light and dark backgrounds.
+const PALETTE = ["#2f7fc1", "#c2572b", "#2e8b57", "#8e5cc6", "#b8860b", "#c23b72", "#1f9aa0", "#6b7a8f"];
+let data = {nodes: [], edges: []}, query = "", picked = null, pos = {}, view = {x: 0, y: 0, w: 1000, h: 700}, typeColor = {}, degree = {};
 
-function layout(nodes, edges) {           // a small force layout, run once
-  const n = nodes.length, p = {};
-  nodes.forEach((d, i) => { const a = 2 * Math.PI * i / Math.max(n, 1), r = 60 + 14 * Math.sqrt(n); p[d.id] = {x: 300 + r * Math.cos(a), y: 225 + r * Math.sin(a), vx: 0, vy: 0}; });
-  for (let step = 0; step < 150; step++) {
-    for (const a of nodes) for (const b of nodes) if (a.id < b.id) {
-      const A = p[a.id], B = p[b.id]; let dx = A.x - B.x, dy = A.y - B.y, d2 = dx * dx + dy * dy + 1, f = 900 / d2;
+// The host's theme: hostContext.theme and styles.variables (standard names only, plain values).
+function applyContext(ctx) {
+  if (!ctx) return; const root = document.documentElement;
+  if (ctx.theme === "dark" || ctx.theme === "light") root.setAttribute("data-theme", ctx.theme);
+  const v = ctx.styles && ctx.styles.variables;
+  if (v && typeof v === "object") for (const k of Object.keys(v))
+    if (/^--[a-z0-9-]+$/.test(k) && typeof v[k] === "string" && !/[<>{};]/.test(v[k])) root.style.setProperty(k, v[k]);
+}
+
+function overlay(node) { const m = $("msg"); m.replaceChildren(); if (node) { m.append(node); m.hidden = false; } else m.hidden = true; }
+function emptyCard() {
+  return h("div", {class: "card"}, [h("h2", {}, "Nothing remembered yet"),
+    h("p", {}, "The agent adds items as you talk; hypotheses show their status and confidence."),
+    h("p", {class: "muted"}, "What to do next: tell the agent something worth keeping, such as a decision and why you made it, and ask it to remember it. It appears here as an item, linked to what it relates to.")]);
+}
+function errorCard(e) {
+  const b = h("button", {class: "btn", type: "button"}, "Try again"); b.addEventListener("click", reload);
+  return h("div", {class: "card bad", role: "alert"}, [h("h2", {}, "Could not load the graph"), h("p", {}, e && e.message || String(e)),
+    h("p", {class: "muted"}, ["Check that graphboard's MCP server is running (", h("code", {}, "mcp_server.py FOLDER --http"), "), then try again."]), b]);
+}
+// Nothing selected: no details panel (it would only squeeze the graph), a one-line hint over the graph instead.
+function sidePrompt() {
+  picked = null; $("side").replaceChildren(); showSide(false);
+  $("hint").hidden = !data.nodes.length;
+}
+function unpick() { const was = picked; sidePrompt(); draw(); if (was) { const c = svg.querySelector(`[data-id="${CSS.escape(was)}"]`); c && c.focus(); } }
+
+function layout(nodes, edges) {           // a small force layout, run once, in a 1000 x 700 box
+  const n = nodes.length, p = {}, W = 1000, H = 700, k = Math.sqrt(W * H / Math.max(n, 1)) * 0.6;
+  nodes.forEach((d, i) => { const a = 2 * Math.PI * i / Math.max(n, 1), r = 80 + 18 * Math.sqrt(n); p[d.id] = {x: W / 2 + r * Math.cos(a), y: H / 2 + r * Math.sin(a), vx: 0, vy: 0}; });
+  const steps = n > 400 ? 80 : 200, far = (3 * k) * (3 * k);
+  for (let step = 0; step < steps; step++) {
+    const t = 1 - step / steps;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const A = p[nodes[i].id], B = p[nodes[j].id]; const dx = A.x - B.x, dy = A.y - B.y, d2 = dx * dx + dy * dy + 0.01;
+      if (d2 > far) continue;     // repulsion is local: an unlinked item is not pushed far away from the rest
+      const f = k * k / d2 * 0.05;
       A.vx += dx * f; A.vy += dy * f; B.vx -= dx * f; B.vy -= dy * f;
     }
     for (const e of edges) { const A = p[e.source], B = p[e.target]; if (!A || !B) continue;
-      const dx = B.x - A.x, dy = B.y - A.y, f = 0.02; A.vx += dx * f; A.vy += dy * f; B.vx -= dx * f; B.vy -= dy * f; }
-    for (const id in p) { const q = p[id]; q.vx += (300 - q.x) * 0.004; q.vy += (225 - q.y) * 0.004;
-      q.x = Math.min(580, Math.max(20, q.x + q.vx * 0.5)); q.y = Math.min(430, Math.max(20, q.y + q.vy * 0.5)); q.vx *= 0.6; q.vy *= 0.6; }
+      const dx = B.x - A.x, dy = B.y - A.y, d = Math.sqrt(dx * dx + dy * dy) + 0.01, f = (d - k) / d * 0.06;
+      A.vx += dx * f; A.vy += dy * f; B.vx -= dx * f; B.vy -= dy * f; }
+    for (const id in p) { const q = p[id]; q.vx += (W / 2 - q.x) * 0.01; q.vy += (H / 2 - q.y) * 0.01;
+      const sp = Math.hypot(q.vx, q.vy), cap = 30 * t + 1; if (sp > cap) { q.vx *= cap / sp; q.vy *= cap / sp; }
+      q.x += q.vx; q.y += q.vy; q.vx *= 0.5; q.vy *= 0.5; }
   }
   return p;
 }
 
+function setView(v) { view = v; svg.setAttribute("viewBox", `${v.x} ${v.y} ${v.w} ${v.h}`); }
+// Fit every item in view, keeping the stage's aspect ratio, with room for labels, and clear of the hint (top) and
+// the legend (bottom) laid over the stage.
+function fit() {
+  const pts = Object.values(pos); if (!pts.length) return;
+  let x0 = Math.min(...pts.map(p => p.x)), x1 = Math.max(...pts.map(p => p.x)), y0 = Math.min(...pts.map(p => p.y)), y1 = Math.max(...pts.map(p => p.y));
+  const r = svg.getBoundingClientRect(), W = r.width || 400, H = r.height || 300, hint = $("hint"), lg = $("legend");
+  // labels are drawn at a fixed screen size to the right of their item: keep screen room for the rightmost ones
+  const edge = x1 - (x1 - x0) * 0.15, chars = Math.max(0, ...data.nodes.filter(d => pos[d.id] && pos[d.id].x >= edge).map(d => Math.min(d.title.length, 36)));
+  const R = Math.min(chars * 6.6 + 20, W * 0.4);
+  const pad = 40; x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+  const top = hint.hidden ? 0 : hint.offsetTop + hint.offsetHeight, bottom = lg.offsetHeight ? H - lg.offsetTop : 0;
+  const free = H - top - bottom, avail = free >= H / 2 ? free : H, mid = free >= H / 2 ? top + free / 2 : H / 2;
+  const w = Math.max(x1 - x0, 200), hh = Math.max(y1 - y0, 150), s = Math.min((W - R) / w, avail / hh);   // screen px per graph unit
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  setView({x: cx - (W - R) / 2 / s, y: cy - mid / s, w: W / s, h: H / s}); fitted = true; stageW = W; stageH = H; draw();
+}
+// The stage changed size. The details panel opening or closing: keep the zoom and the left edge, so nothing on screen
+// moves, and bring the selected item out from under the panel. The pane itself: refit, unless the person has zoomed
+// or moved (then keep their zoom).
+let fitted = true, stageW = 0, stageH = 0, panelToggled = false, fitOnClose = false;
+function showSide(on) { if ($("side").hidden === on) { $("side").hidden = !on; panelToggled = true; } }
+function resized() {
+  const r = svg.getBoundingClientRect(); if (!r.width || !r.height) return;
+  const closed = panelToggled && $("side").hidden;
+  if (!stageW || (fitted && !panelToggled) || (closed && fitOnClose)) { fit(); fitOnClose = false; }
+  else {
+    if (panelToggled && !closed) fitOnClose = fitted;
+    const w = view.w * r.width / stageW, hh = view.h * r.height / stageH; let x = view.x;
+    const p = picked && pos[picked], m = 48 * w / r.width;
+    if (p && p.x > x + w - m) x = p.x - w + m;
+    setView({x, y: view.y, w, h: hh}); fitted = false; draw();
+  }
+  stageW = r.width; stageH = r.height; panelToggled = false;
+}
+const scale = () => { const r = svg.getBoundingClientRect(); return (r.width || 1) / view.w; };   // screen px per graph unit
+
+function neighbours(id) { const s = new Set([id]); for (const e of data.edges) { if (e.source === id) s.add(e.target); if (e.target === id) s.add(e.source); } return s; }
 function draw() {
   svg.replaceChildren();
   const hit = d => !query || (d.id + " " + d.title + " " + d.type).toLowerCase().includes(query);
-  for (const e of data.edges) { const A = pos[e.source], B = pos[e.target]; if (A && B) { const l = el("line", {x1: A.x, y1: A.y, x2: B.x, y2: B.y}, svg); el("title", {}, l).textContent = e.relation; } }
+  const near = picked ? neighbours(picked) : null, px = scale(), u = 1 / px;   // u: one screen pixel in graph units
+  const g = sv("g", {}, svg);
+  for (const e of data.edges) {
+    const A = pos[e.source], B = pos[e.target]; if (!A || !B) continue;
+    const on = picked && (e.source === picked || e.target === picked);
+    const l = sv("line", {x1: A.x, y1: A.y, x2: B.x, y2: B.y, class: "edge" + (on ? " on" : "") + (near && !on ? " dim" : ""), "stroke-width": (on ? 2 : 1.2) * u}, g);
+    sv("title", {}, l).textContent = e.relation;
+    if (on) { const t = sv("text", {x: (A.x + B.x) / 2, y: (A.y + B.y) / 2, class: "rel", "text-anchor": "middle", "font-size": 11 * u, "stroke-width": 3 * u}, g); t.textContent = e.relation; }
+  }
+  const many = data.nodes.length > 60 && px < 1.2;
   for (const d of data.nodes) {
-    const q = pos[d.id], c = el("circle", {cx: q.x, cy: q.y, r: 9, fill: d.color || "#64748b", opacity: hit(d) ? 1 : 0.18, class: d.id === picked ? "on" : ""}, svg);
-    el("title", {}, c).textContent = d.title + " (" + d.type + ")";
-    c.addEventListener("click", () => pick(d));
-    if (hit(d)) el("text", {x: q.x + 11, y: q.y + 3}, svg).textContent = d.title.slice(0, 24);
+    const q = pos[d.id], match = hit(d), close = !near || near.has(d.id), r = (6 + Math.min(8, Math.sqrt(degree[d.id] || 0) * 2)) * Math.max(u, 0.6);
+    const c = sv("circle", {cx: q.x, cy: q.y, r, fill: typeColor[d.type], class: "node" + (d.id === picked ? " on" : "") + (match && close ? "" : " dim"),
+                            "stroke-width": (d.id === picked ? 3 : 2) * u, tabindex: "0", role: "button", "aria-label": `${d.title} (${d.type})`, "data-id": d.id}, g);
+    sv("title", {}, c).textContent = d.title + " (" + d.type + ")";
+    c.addEventListener("click", ev => { ev.stopPropagation(); pick(d); });
+    c.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(d); } });
+    const showLabel = d.id === picked || (near ? near.has(d.id) : (query ? match : !many || (degree[d.id] || 0) >= 3));
+    if (showLabel && match) { const t = sv("text", {x: q.x + r + 4 * u, y: q.y + 4 * u, class: "label" + (d.id === picked ? " on" : ""), "font-size": 12 * u, "stroke-width": 3 * u}, g);
+      t.textContent = d.title.length > 36 ? d.title.slice(0, 35) + "…" : d.title; }
   }
 }
 
+function legend() {
+  const counts = {}; for (const d of data.nodes) counts[d.type] = (counts[d.type] || 0) + 1;
+  $("legend").replaceChildren(...Object.keys(counts).sort().map(t => { const i = h("i", {}); i.style.background = typeColor[t]; return h("span", {}, [i, `${t} (${counts[t]})`]); }));
+}
+
 async function pick(d) {
+  const kb = svg.contains(document.activeElement);     // picked from the keyboard: keep the focus on the item (draw() rebuilds it)
+  const inSide = $("side").contains(document.activeElement);   // a linked item picked in the panel: focus stays in the panel
   picked = d.id; draw();
-  const side = document.getElementById("side"); side.replaceChildren();
-  const h = document.createElement("b"); h.textContent = d.title + " (" + d.type + ")"; side.append(h);
+  if (kb) { const c = svg.querySelector(`[data-id="${CSS.escape(d.id)}"]`); c && c.focus(); }
+  const side = $("side"), dot = h("i", {}); dot.style.background = typeColor[d.type];
+  const close = h("button", {id: "close", type: "button", title: "Close the details (Esc)", "aria-label": "Close the details"}, "×");
+  close.addEventListener("click", unpick);
+  side.replaceChildren(h("div", {class: "top"}, [h("h2", {}, d.title), close]), h("span", {class: "chip"}, [dot, d.type]));
+  showSide(true); $("hint").hidden = true; if (inSide) close.focus();
   if (d.type === "hypothesis") {
-    const f = d.hypothesis || {}, b = document.createElement("div");
-    for (const k of ["status", "confidence", "date"]) { const s = document.createElement("span"); s.className = "badge"; s.textContent = k + ": " + (f[k] ?? "?"); b.append(s); }
-    side.append(b);
+    const f = d.hypothesis || {}, dl = h("dl", {class: "facts"});
+    for (const [k, label] of [["status", "Status"], ["confidence", "Confidence"], ["date", "Last checked"]]) dl.append(h("dt", {}, label), h("dd", {}, f[k] == null ? "not set" : String(f[k])));
+    side.append(dl);
   }
-  const pre = document.createElement("pre"); pre.textContent = "loading..."; side.append(pre);
-  try { pre.textContent = text(await request("tools/call", {name: "context", arguments: {item: d.id, hops: 1}})); }
-  catch (e) { pre.textContent = "could not read: " + (e.message || JSON.stringify(e)); }
+  const links = data.edges.filter(e => e.source === d.id || e.target === d.id);
+  if (links.length) {
+    const ul = h("ul", {class: "links"});
+    for (const e of links) {
+      const other = data.nodes.find(n => n.id === (e.source === d.id ? e.target : e.source)); if (!other) continue;
+      const b = h("button", {type: "button"}, other.title); b.addEventListener("click", () => pick(other));
+      ul.append(h("li", {}, e.source === d.id ? [h("span", {class: "rel"}, e.relation + " → "), b] : [b, h("span", {class: "rel"}, " → " + e.relation)]));
+    }
+    side.append(h("h3", {}, `Linked items (${links.length})`), ul);
+  }
+  const pre = h("pre", {}, "Loading…"); side.append(h("h3", {}, "What the board says about it"), pre);
+  try { const r = await request("tools/call", {name: "context", arguments: {item: d.id, hops: 1}}); if (picked === d.id) pre.textContent = text(r) || "(nothing more)"; }
+  catch (e) { if (picked === d.id) pre.textContent = "Could not read it: " + (e.message || JSON.stringify(e)); }
 }
 
 function load(result) {
   const s = result && result.structuredContent; let v = s;
   if (!v || !v.nodes) { try { v = JSON.parse(text(result)); } catch (e) { v = null; } }
-  if (!v || !v.nodes) return;
-  data = v; pos = layout(data.nodes, data.edges); draw();
-  document.getElementById("title").textContent = v.title || "board";
-  document.getElementById("note").textContent = v.truncated ? "showing " + v.nodes.length + " of " + v.total + " items" : "";
+  if (!v || !v.nodes) { if (result && result.isError) overlay(errorCard(new Error(text(result) || "the tool failed"))); return; }
+  data = v; picked = null; degree = {};
+  for (const e of data.edges) for (const end of [e.source, e.target]) degree[end] = (degree[end] || 0) + 1;
+  typeColor = {}; let i = 0;
+  for (const t of [...new Set(data.nodes.map(n => n.type))].sort()) typeColor[t] = PALETTE[i++ % PALETTE.length];
+  for (const n of data.nodes) if (n.color && /^#[0-9a-fA-F]{3,8}$|^[a-z]+$/.test(n.color)) typeColor[n.type] = n.color;
+  $("title").textContent = v.title || "Graph";
+  $("note").textContent = v.truncated ? `Showing the ${v.nodes.length} most linked of ${v.total} items` : `${v.nodes.length} items, ${v.edges.length} links`;
+  legend(); sidePrompt(); $("q").disabled = $("fit").disabled = !data.nodes.length;
+  if (!data.nodes.length) { svg.replaceChildren(); overlay(emptyCard()); return; }
+  overlay(null); pos = layout(data.nodes, data.edges); fit();
 }
-async function reload() { try { load(await request("tools/call", {name: "graph_view", arguments: {}})); } catch (e) { document.getElementById("note").textContent = "could not load"; } }
+async function reload() { overlay(h("p", {class: "muted"}, "Loading the graph…")); try { load(await request("tools/call", {name: "graph_view", arguments: {}})); } catch (e) { overlay(errorCard(e)); } }
 
-document.getElementById("q").addEventListener("input", e => { query = e.target.value.trim().toLowerCase(); draw(); });
+// zoom with the wheel around the pointer; drag the background to move around
+svg.addEventListener("wheel", ev => {
+  ev.preventDefault(); const r = svg.getBoundingClientRect(), k = Math.exp(ev.deltaY * 0.0015);
+  const mx = view.x + (ev.clientX - r.left) / r.width * view.w, my = view.y + (ev.clientY - r.top) / r.height * view.h;
+  const w = Math.min(Math.max(view.w * k, 80), 20000), hh = w * view.h / view.w;
+  setView({x: mx - (mx - view.x) * w / view.w, y: my - (my - view.y) * hh / view.h, w, h: hh}); fitted = fitOnClose = false; draw();
+}, {passive: false});
+let drag = null;
+svg.addEventListener("pointerdown", ev => { if (ev.target !== svg && ev.target.tagName !== "line") return; drag = {x: ev.clientX, y: ev.clientY, v: {...view}, moved: false}; svg.setPointerCapture(ev.pointerId); svg.classList.add("panning"); });
+svg.addEventListener("pointermove", ev => { if (!drag) return; const k = view.w / (svg.getBoundingClientRect().width || 1);
+  const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; fitted = fitOnClose = false; }
+  setView({...drag.v, x: drag.v.x - dx * k, y: drag.v.y - dy * k}); });
+svg.addEventListener("pointerup", () => { if (drag && !drag.moved && picked) { sidePrompt(); draw(); } drag = null; svg.classList.remove("panning"); });
+new ResizeObserver(() => { if (data.nodes.length) resized(); }).observe($("stage"));
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && picked) { ev.preventDefault(); unpick(); } });
+$("fit").addEventListener("click", fit);
+$("q").addEventListener("input", e => { query = e.target.value.trim().toLowerCase(); draw(); });
 window.addEventListener("message", ev => {
   const m = ev.data; if (!m || m.jsonrpc !== "2.0") return;
   if (m.method === undefined && waiting.has(m.id)) { const w = waiting.get(m.id); waiting.delete(m.id); m.error ? w.no(m.error) : w.ok(m.result); return; }
   if (m.method === "ui/notifications/tool-result") load(m.params);
+  else if (m.method === "ui/notifications/host-context-changed") applyContext(m.params);
   else if (m.method === "ui/resource-teardown") send({id: m.id, result: {}});
   else if (m.id !== undefined && m.method) send({id: m.id, error: {code: -32601, message: "not supported"}});
 });
+sidePrompt();
 (async () => {
-  try { await request("ui/initialize", {protocolVersion: "2026-01-26", appCapabilities: {}, clientInfo: {name: "graphboard-board", version: "1"}}); } catch (e) {}
+  try { const r = await request("ui/initialize", {protocolVersion: "2026-01-26", appCapabilities: {}, clientInfo: {name: "graphboard-board", version: "2"}}); applyContext(r && r.hostContext); } catch (e) {}
   send({method: "ui/notifications/initialized", params: {}});
+  // a host that does not send the opening tool's result: ask for the graph ourselves
+  setTimeout(() => { if (!data.nodes.length && !$("msg").hidden && $("msg").textContent.startsWith("Loading")) reload(); }, 1500);
 })();
 </script></body></html>

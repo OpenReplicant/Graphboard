@@ -88,7 +88,7 @@ def server(folder):
                                      if e["source"] in ids and e["target"] in ids][:5 * limit]}, ensure_ascii=False, default=str)
 
     apps.add_html_resource(VIEW, (Path(__file__).resolve().parent / "views" / "board.html").read_text(), name="board",
-                           title="Board graph", description="The board as a graph with search; click an item for its context.",
+                           title="Graph", description="The board as a graph: items coloured by type, search, and each item's links and context.",
                            csp=ResourceCsp(connect_domains=[]))
     mcp = MCPServer("graphboard", extensions=[apps])
     catalog = lambda: graphboard.shared_catalog(folder.parent)
