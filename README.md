@@ -12,7 +12,12 @@ see it, compute over it, and hand a slice of it to a model. One folder per board
     ./graphboard.py edit   ~/Clients/<name> # apply changes (YAML on stdin): all, or none if any adds a problem
     ./graphboard.py find|context|impact|query|export ~/Clients/<name> ...   # search, a slice, what a change reaches, SPARQL
     ./graphboard.py render ~/Clients/<name> # the board as one file you can send (it includes the quotes)
+    ./graphboard.py review|undo ~/Clients/<name>  # what waits for approval; revert the last save
     ./test.sh                           # offline, from the local package cache
+
+`./test.sh` needs `uv` and the packages in its cache. The calibration tests import Cascode from `../Dual-Process Harness`
+(or `CASCODE=<folder> ./test.sh`); without it they fail with an error saying so. One test is skipped unless
+`GRAPHBOARD_PG=postgresql://...` names a Postgres with pgvector.
 
 **General boards:** "Start a new board" opens a blank graph beside a chat (`skills/graph/SKILL.md`). The ontology starts
 nearly empty and grows inside the map (`ontology:` in `board.yaml`). A shared catalog board,
@@ -45,7 +50,7 @@ in `docs/theory.md`.
 Pack code runs with your permissions.
 
 **Experience:** the `experience` pack takes what an agent saw, did and got back. Put harness traces in
-`material/traces`, then `./graphboard.py run FOLDER traces`, `learn`, `score`. Rules (what each action changes, and when)
+`material/traces`, then `./graphboard.py run FOLDER traces`, then `learn`, then `score`. Rules (what each action changes, and when)
 are learned by counting, with no model, and scored on held-back episodes. In the default approval setting, learned
 rules wait for you in Review.
 
@@ -58,8 +63,27 @@ they start "off the record" or look like they hold a secret. Hooks and rules app
 wait on the board's Review page, or `./graphboard.py review FOLDER --approve ID|all`; `undo` reverts the last save.
 
 **MCP:** `mcp_server.py FOLDER` serves one board and the catalog beside it (overview, search, recall, context, impact, rollup,
-query, read, note, fetch, edit, remember, pack_tools, run_tool, catalog_find, catalog_add; with the design module,
-candidates and connections). New board folders have a `.mcp.json`, so Claude Code opened there can use it.
+query, answer, read, note, fetch, edit, remember, pack_tools, run_tool, catalog_find, catalog_add; with the design module,
+candidates and connections), over stdio. `mcp_server.py FOLDER --http HOST:PORT` serves Streamable HTTP at `/mcp`
+instead (a bare PORT binds 127.0.0.1; there is no authentication, so put a reverse proxy in front for anything else).
+A host that shows MCP Apps gets the board as a graph with search (`graph_view`, `ui://graphboard/board`,
+`views/board.html`). New board folders have a `.mcp.json`, so Claude Code opened there can use it.
+
+**Claude Code plugin:** `claude --plugin-dir <this folder>` adds the skills, an MCP server `memory` over one memory board,
+and hooks (`hooks/hooks.json`): at the start of a session a summary of the board, and each prompt saved as a note it can
+cite. The board is `$GRAPHBOARD_ROOT/memory` (default `~/.graphboard/memory`), made on first use with `approve: add`;
+`./graphboard.py memory ROOT` makes and prints it. The memory pack has `hypothesis` items (status, confidence, date) and
+`tests` links; `skills/concepts` learns concepts with them, and `examples/concepts` holds seed beliefs.
+
+**Outside sources:** `sources: {name: folder}` in `client.yaml` lets a board cite files where they live
+(`stated | name:path:L3-L5 | "words"`), with a fingerprint of the lines; when they change the claim is shown as stale.
+`./graphboard.py watch FOLDER [--once]` notices changes and encodes them again (`sources.py`).
+
+**Answers:** questions registered in a board's `queries.yaml` are answered by SPARQL instead of a model, in the decision
+wire's shape: `./graphboard.py answer FOLDER JSON`, MCP `answer`, or `POST /c/<board>/v1/systemone` on the dashboard
+(`answers.py`). `sealed: true` in `client.yaml` keeps evaluation names out of the graph and its requests (`sealing.py`).
+The graph engine's operations (`engine.py`: files for reference, Postgres + pgvector when `GRAPHBOARD_PG` is set) are at
+`POST /engine/<graph>/v1/<op>` (`enginewire.py`).
 
 **Graph files:** each save writes `graph/nodes.jsonl`, `graph/edges.jsonl` and `graph/graph.ttl`. `board.yaml` is the
 original. Traversal is NetworkX, SPARQL is rdflib. `impact` follows only relations that declare `affects:`.
