@@ -2334,7 +2334,22 @@ class BeliefTest(unittest.TestCase):
     """The memory pack's hypothesis type: a status, a confidence, a date, and 'supported' needs a source or a test."""
 
     def test_seed_beliefs_are_clean(self):
-        data = graphboard.build(Path(__file__).resolve().parent / "examples" / "concepts")
+        board = Path(__file__).resolve().parent / "examples" / "concepts"
+        with tempfile.TemporaryDirectory() as d:
+            # The board names Cascode's checkout as it sits on the owner's machine; elsewhere use the one on the path.
+            named = Path((yaml.safe_load((board / "client.yaml").read_text())["sources"]["cascode"])).expanduser()
+            if not named.is_dir():
+                try:
+                    import cascode
+                except ImportError:
+                    self.skipTest("no Cascode checkout: set CASCODE for ./test.sh")
+                copy = Path(d) / "concepts"
+                shutil.copytree(board, copy, ignore=shutil.ignore_patterns(".graphboard"))
+                settings = yaml.safe_load((copy / "client.yaml").read_text())
+                settings["sources"]["cascode"] = str(Path(cascode.__file__).resolve().parent.parent)
+                (copy / "client.yaml").write_text(yaml.safe_dump(settings, sort_keys=False))
+                board = copy
+            data = graphboard.build(board)
         self.assertEqual(data["problems"], [])
         self.assertEqual(data["gaps"], [])
         self.assertEqual({i["fields"]["status"] for i in data["items"] if i["type"] == "hypothesis"}, {"supported"})
