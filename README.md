@@ -58,7 +58,9 @@ rules wait for you in Review.
 **Agent:** `./graphboard.py agent` starts Claude Code with a long-term memory board (`~/Clients/memory`), a board of
 graphboard's own code (`~/Clients/self`, rebuilt each start) and a git worktree (`~/Clients/agent-workspace`, branch
 `self/workspace`) where it may change itself; a person merges. Your words in that session are saved to memory unless
-they start "off the record" or look like they hold a secret. Hooks and rules apply to that launch only.
+they start "off the record" or look like they hold a secret. Hooks and rules apply to that launch only. In Substrate,
+a manager agent is to load graphboard's skills and tools instead of running this agent (Substrate S-239; until then
+Substrate's `start.sh` runs `graphboard.py agent`).
 
 **Approval:** each board has `approve: review|add|auto` (default add). Through MCP, changes the setting does not allow
 wait on the board's Review page, or `./graphboard.py review FOLDER --approve ID|all`; `undo` reverts the last save.
