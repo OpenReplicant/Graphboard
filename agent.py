@@ -66,18 +66,26 @@ def workspace(root, source=graphboard.HERE):
 
 
 def extras(root):
-    """Servers the operator adds in <root>/agent-servers.json: {"mcpServers": {name: {command, args, env}}, "allow": {name: [tools]}, "plugins": [folders]}.
-    Each plugin folder is passed to Claude Code as --plugin-dir for this launch only.
-    Only the tools listed under allow run without asking; the rest follow the manual permission mode. memory and self are reserved."""
+    """What the operator adds in <root>/agent-servers.json: {"mcpServers": {name: {command, args, env}}, "allow": {name: [tools]},
+    "plugins": [folders], "dirs": [folders], "tools": [permission rules]}.
+    Each plugin folder is passed to Claude Code as --plugin-dir and each of dirs as --add-dir, for this launch only.
+    Only the MCP tools listed under allow, and the rules under tools (Claude Code's, such as "Edit(/x/**)"), run without
+    asking; the rest follow the manual permission mode. memory and self are reserved, as names and as folders: the boards
+    change only through their servers, so a folder inside them cannot be added."""
     path = Path(root) / "agent-servers.json"
     if not path.exists():
-        return {}, [], []
+        return {}, [], [], []
     data = json.loads(path.read_text())
     servers = data.get("mcpServers", {})
     if {"memory", "self"} & set(servers):
         raise ValueError(f"{path}: the names memory and self are reserved")
+    dirs = [Path(d).expanduser().resolve() for d in data.get("dirs", [])]
+    boards = [(Path(root) / name).resolve() for name in ("memory", "self")]
+    if inside := [str(d) for d in dirs if any(d.is_relative_to(b) for b in boards)]:
+        raise ValueError(f"{path}: dirs inside the memory or self board cannot be added: {', '.join(inside)}")
     allow = [f"mcp__{name}__{tool}" for name, tools in data.get("allow", {}).items() if name in servers for tool in tools]
-    return servers, allow, [str(Path(p).expanduser()) for p in data.get("plugins", [])]
+    allow += [str(rule) for rule in data.get("tools", [])]
+    return servers, allow, [str(Path(p).expanduser()) for p in data.get("plugins", [])], [str(d) for d in dirs]
 
 
 def branch_of(work):
@@ -92,7 +100,7 @@ def command(root, claude, model=None):
     selfmap.refresh(own)
     graphboard.shared_catalog(root)
     servers = {name: graphboard.mcp_config(folder)["mcpServers"]["graphboard"] for name, folder in (("memory", remembers), ("self", own))}
-    added, allowed, plugins = extras(root)
+    added, allowed, plugins, dirs = extras(root)
     servers.update(added)
     run = f"UV_OFFLINE=1 {shlex.quote(str(graphboard.HERE / 'graphboard.py'))} hook"
     hook = lambda what: [{"hooks": [{"type": "command", "command": f"{run} {what} {shlex.quote(str(remembers))}"}]}]
@@ -105,7 +113,7 @@ def command(root, claude, model=None):
              f"The memory board: {remembers}. The self board: {own.resolve()}.")
     args = [claude, "--permission-mode", "manual", "--setting-sources", "project", "--strict-mcp-config",
             "--mcp-config", json.dumps({"mcpServers": servers}), "--settings", json.dumps(settings),
-            "--append-system-prompt", about, "--add-dir", str(graphboard.HERE),
+            "--append-system-prompt", about, "--add-dir", str(graphboard.HERE), *[a for d in dirs for a in ("--add-dir", d)],
             *(["--model", model] if model else []), *[a for p in plugins for a in ("--plugin-dir", p)], "--allowedTools", "mcp__memory", "mcp__self", *allowed]
     return args, work
 

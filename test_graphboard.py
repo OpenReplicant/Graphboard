@@ -1707,6 +1707,21 @@ class AgentTest(unittest.TestCase):
         with unittest.mock.patch.object(agent, "workspace", lambda root: root / "work"), self.assertRaises(ValueError):
             agent.command(self.root, "claude")
 
+    def test_the_operator_can_add_folders_and_allow_tools_there_but_not_inside_the_boards(self):
+        import agent
+        skills = self.root / "skills"
+        (self.root / "agent-servers.json").write_text(json.dumps(
+            {"dirs": [str(skills)], "tools": [f"Edit({skills}/**)", f"Bash(git -C {skills} *)"]}))
+        with unittest.mock.patch.object(agent, "workspace", lambda root: root / "work"):
+            args, work = agent.command(self.root, "claude")
+        self.assertIn(str(skills), [args[i + 1] for i, a in enumerate(args) if a == "--add-dir"])
+        allowed = args[args.index("--allowedTools") + 1:]
+        self.assertIn(f"Edit({skills}/**)", allowed)
+        self.assertIn(f"Bash(git -C {skills} *)", allowed)
+        (self.root / "agent-servers.json").write_text(json.dumps({"dirs": [str(self.root / "memory" / "skills")]}))
+        with unittest.mock.patch.object(agent, "workspace", lambda root: root / "work"), self.assertRaises(ValueError):
+            agent.command(self.root, "claude")
+
 
 class BoardTest(unittest.TestCase):
     def test_what_waits_is_seen_only_after_a_decision(self):
