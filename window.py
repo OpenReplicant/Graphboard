@@ -201,17 +201,20 @@ def tokens(text):
 
 # ---- ranking
 
-def scored(folder, message, data=None, prefix="", salience=None):
-    """[(sort key, ref, item, board folder)] for every unexpired item, best first."""
+def scored(folder, message, data=None, prefix="", salience=None, said=()):
+    """[(sort key, ref, item, board folder)] for every unexpired item that bears on MESSAGE (recall scores it above 0),
+    best first. SAID: earlier turns, oldest first, as recall takes them. Small talk brings nothing."""
     folder = Path(folder).resolve()
     data = data or graphboard.build(folder)
     today = datetime.date.today()
-    found = recalling.recall(folder, message, limit=len(data["items"]) + 1, data=data) if str(message).strip() else None
+    found = recalling.recall(folder, message, list(said), limit=len(data["items"]) + 1, data=data) if str(message).strip() else None
     scores = {e["id"]: e["score"] for e in (found or {}).get("items", [])}
     salience = salience or {}
     out = []
     for item in data["items"]:
         if expired(item, today):
+            continue
+        if scores.get(item["id"], 0) <= 0:
             continue
         ref = prefix + item["id"]
         weight = float(salience.get(ref, 1))
@@ -235,23 +238,24 @@ def mounted(folder, config):
     return out
 
 
-def ranked(folder, message, data=None, agent="agent", config=None):
+def ranked(folder, message, data=None, agent="agent", config=None, said=()):
     config = config or settings(folder)
     salience = load_state(folder, agent)["salience"]
-    rows = scored(folder, message, data, "", salience)
+    rows = scored(folder, message, data, "", salience, said)
     for name, path in mounted(folder, config):
-        rows += scored(path, message, None, f"{name}:", salience)
+        rows += scored(path, message, None, f"{name}:", salience, said)
     return sorted(rows, key=lambda r: r[0])
 
 
-def rank(folder, message, claims=40, data=None, agent="agent"):
-    """The ranked part: the best CLAIMS item ids (mounted ones as board:item) for MESSAGE. Deterministic."""
-    return [ref for _, ref, _, _ in ranked(folder, message, data, agent)[:max(0, int(claims))]]
+def rank(folder, message, claims=40, data=None, agent="agent", said=()):
+    """The ranked part: the best CLAIMS item ids (mounted ones as board:item) for MESSAGE, given the earlier turns
+    SAID. Deterministic."""
+    return [ref for _, ref, _, _ in ranked(folder, message, data, agent, said=said)[:max(0, int(claims))]]
 
 
 # ---- the window
 
-def window(folder, agent="agent", message="", budget=None, record=True):
+def window(folder, agent="agent", message="", budget=None, record=True, said=()):
     folder = Path(folder).resolve()
     config = settings(folder)
     limits = {**config["budget"], **(budget or {})}
@@ -288,7 +292,7 @@ def window(folder, agent="agent", message="", budget=None, record=True):
         [f"{n}({', '.join(a['params'])})" for n, a in actions_of(raws[""]).items()])
     used += tokens(footer) + 1
     shown = {c["id"] for c in claims}
-    for _, ref, item, board_folder in ranked(folder, message, data, agent, config):
+    for _, ref, item, board_folder in ranked(folder, message, data, agent, config, said):
         if len(claims) >= limits["claims"]:
             break
         if ref in shown:

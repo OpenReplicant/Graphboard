@@ -31,3 +31,12 @@ Where they differ:
   undated, so by id, and `biscuit` sorts early. Luck, not ranking.
 - **quiet**: for small talk recall sends nothing; the window fills the budget (20 items). The full `window()` sends
   what the budget allows too; whether that matters for small talk is not measured here.
+
+## After the ranking fix (2026-12-12, same day)
+
+`window.rank` now takes the earlier turns (`said`) as recall does, and an item recall scores at 0 no longer enters the
+ranked part, so small talk brings nothing. On both halves the window's ranking is now identical to recall's
+(tune: @5 0.86, @10 0.87, @20 0.87, whole 27/31; held: @5 0.81, @10 0.85, @20 0.87, whole 26/30; quiet 0; 0 cases
+differ). It ties: with no salience set, the window's ranked part is recall's. It does not beat recall, and nothing here
+is a published benchmark. What the window adds over recall (always-in goals, tasks and pinned claims, the budget,
+untrusted marking, the see line) is not what these cases measure.

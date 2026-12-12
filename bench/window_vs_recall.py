@@ -38,9 +38,9 @@ KS = (5, 10, 20)
 def order(arm, folder, case, data):
     said = [t for _, t in case.get("said", [])]
     if arm == "window":
-        got = window.rank(folder, case["say"], claims=max(KS), data=data)
+        got = window.rank(folder, case["say"], claims=max(KS), data=data, said=said)
         for k in KS[:-1]:       # budget k is the prefix of budget 20
-            assert window.rank(folder, case["say"], claims=k, data=data) == got[:k], case["id"]
+            assert window.rank(folder, case["say"], claims=k, data=data, said=said) == got[:k], case["id"]
         return got
     found = recall.recall(folder, case["say"], said if arm != "recall-nosaid" else [], recall.LIMIT, data)
     return [e["id"] for e in found["items"]][:max(KS)]

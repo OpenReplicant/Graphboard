@@ -158,8 +158,7 @@ items:
         first = window.rank(self.folder, "plumber leak")
         self.assertEqual(first, window.rank(self.folder, "plumber leak"))
         self.assertNotIn("stale", first)
-        quiet = window.rank(self.folder, "")                                       # no scores: newer first
-        self.assertLess(quiet.index("lakeview"), quiet.index("ortiz"))
+        self.assertEqual([], window.rank(self.folder, ""))                        # small talk brings nothing
         state = self.folder / ".graphboard" / "windows"
         state.mkdir(parents=True)
         (state / "agent.json").write_text(json.dumps({"salience": {first[0]: 0.0}}))
