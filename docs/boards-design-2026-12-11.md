@@ -282,7 +282,7 @@ into six sets. A board declares only what it uses; every set has a default.
 | `sources` | what feeds it: folders, repos, databases, APIs, other boards, streams | none |
 | `actors` | who works on it, human or not, in which role, and what each may read and write (section 7) | the person, and the pack's tools |
 | `actions` | what it can do in the world | none |
-| `keeps` | the window, retention, archive, forgetting, the ledger | everything stays; no window |
+| `keeps` | the window, optional retention habits, the ledger | everything stays, forever; no window |
 | `decides` | approval, sealing, who sees it | `approve: add` |
 
 Every board has all six sets. A board read only as a knowledge graph usually leaves `actions` empty and has no
@@ -324,6 +324,7 @@ and an override in a board's settings. The defaults are the answers proposed on 
 | `ledger.chain` | `on`, `off`, `auto` (on when the board is shared or leaves this machine) | `auto` |
 | `forget.mode` | `stub` (body gone, line and hash stay), `erase` (the line goes too and the chain is resealed from there, with a note) | `stub`; `erase` allowed for personal data, and always by a person |
 | `window.budget` | `{claims: N}`, `{tokens: N}`, or both | `{claims: 40, tokens: 8000}`: counted in claims, with a rough token estimate as a cap |
+| `keeps.retention` | rules (habits), or none | none: keep everything, forever |
 | `finished` (a working board's end) | `archive` (whole, with its ledger), `summarize` (summary into a mounted board, then discard), `keep` | `archive` |
 | `approve` | `review`, `add`, `auto` | `add` (as today) |
 | `exports.backstage` | `true`, `false` | `true` for boards that speak `backstage` |
@@ -529,15 +530,17 @@ decides: {approve: add, actions: {book: ask}}
 ### 5.7 A working board's life
 
 Some boards are made for one conversation, task or run (a working board) and live as long as it. When it closes,
-retention runs:
-events are summarized into the mounted memory board (a reviewed step, as `theory.md` asks for moving client lessons
+the `finished` setting applies (default `archive`). With `summarize`, events are summarized into the mounted memory
+board (a reviewed step, as `theory.md` asks for moving client lessons
 into `mine`), and the working board is archived whole. Its ledger stays, so the run can be replayed or audited. A
-long-lived board with the `agent` pack, such as the memory board or a systems map its agent maintains, has no end; its
-retention rules run on a schedule instead.
+long-lived board with the `agent` pack, such as the memory board or a systems map its agent maintains, has no end and keeps
+everything unless it has retention habits (section 6).
 
 ## 6. Forgetting and archiving, as operations
 
-Five operations, all ledgered, all available on the CLI, MCP and HTTP, all subject to the approval setting:
+Nothing about retention has to be defined up front: by default a board keeps everything, forever (decided with the
+owner, 2026-12-12). What an agent must manage is its window, because a model's context is limited; the board itself
+is not. Five operations, all ledgered, all available on the CLI, MCP and HTTP:
 
 | Operation | What it does | Undo | Ledger |
 |---|---|---|---|
@@ -553,8 +556,30 @@ Five operations, all ledgered, all available on the CLI, MCP and HTTP, all subje
   board's approval setting, because after an erase the chain can no longer prove that nothing else was removed.
 - A claim that cites an archived claim still resolves; one that cites a forgotten claim becomes a question ("this rested
   on something that was forgotten").
-- Retention rules (`keeps.retention`) are the automatic form: `match` (type, age, stale, unused for, a flag) and `do`
-  (one of the five). Rules run on a schedule or at board close, and say what they did in the ledger.
+
+### Who may do which: split by whether it can be undone
+
+| Operation | An agent | A person |
+|---|---|---|
+| window: `evict`, ranking, salience | freely; attention changes nothing on the board | can pin, unpin and evict too |
+| `supersede` | under the board's approval setting, as any change today | yes |
+| `archive`, `summarize` | on its own, whatever the approval setting, because `restore` brings it back; the ledger and the Archive section show it | yes |
+| `forget` | may only propose; the proposal waits in Review under the board's approval setting | yes |
+| `erase` (`forget.mode: erase`) | never | always, and only a person |
+
+### Retention rules are optional habits
+
+A board needs no retention rules. A rule (`keeps.retention`: `match` on type, age, stale, unused for, a flag; `do` one
+of the operations) is a habit, written by the person, or proposed by an agent when it notices a pattern, such as old
+drafts it never reads. A proposed rule goes through Review like any change; once accepted it runs on a schedule or at
+board close and writes what it did to the ledger. A rule acts with the authority of whoever accepted it, within the
+table above: a rule that forgets runs only once a person has accepted it, and no rule can erase.
+
+```yaml
+keeps:
+  retention:          # optional; none means keep everything
+    - {match: {type: draft, unused_for: 60d}, do: archive, proposed_by: librarian, accepted_by: pete}
+```
 
 ## 7. Actors: an actor network
 
@@ -739,7 +764,8 @@ Each step leaves the tests passing and is useful alone.
    `architecture.md` step 2 and everything else writes into it.
 2. **Core anchors and `speaks`.** `core.yaml` with the six anchors and the shared relations; `is:` on the existing
    packs' types; `check` lists unanchored words and unused vocabularies. No item changes type.
-3. **Archive, restore, summarize, forget.** With retention rules and the Archive section.
+3. **Archive, restore, summarize, forget.** Who may do which, by reversibility; proposed forgets and proposed
+   retention rules in Review; the Archive section.
 4. **The `agent` pack, first the window.** The pack card; `pinned`, `expires`, `salience`, `seen`; the budget and
    ranking over `recall.py`; mounted boards; the `see` ledger line; `window` on CLI, MCP and HTTP; the session hook uses it; the Window section.
 5. **Actions and the environment wire.** Action items, `act` with approval by risk, predicted against observed, and the
@@ -767,6 +793,7 @@ The owner's answers, as settings with defaults (section 4): "make anything that 
 | Hash chain | a setting | `auto`: on for boards that are shared or leave this machine |
 | Forget | a setting | `stub` (body gone, line and hash stay); `erase` for personal data that must go, always by a person |
 | The settings file | `settings.yaml` in place of `client.yaml` | |
+| Retention | nothing up front; keep everything by default; an agent manages its window freely, archives on its own, proposes forgets; erase is a person's; rules are optional habits, proposed rules go through Review | no rules |
 | The window's budget | a setting | counted in claims, with a token estimate as a cap |
 | A working board's end | a setting | archived whole, with its ledger |
 | "Interchange operations" | named **adapters**, for encoding, decoding and formatting | |
