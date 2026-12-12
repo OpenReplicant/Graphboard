@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased (2026-12-12)
+- Window extras (`docs/boards-design-2026-12-11.md` §5.3, §5.5, §6): per-agent settings under `keeps: {window: {<agent>:
+  {budget, always, mounts, trusted}}}` in `client.yaml` or `graphboard.yaml`, over the flat `window:` keys for that agent
+  (`always:` takes goals, my tasks, open tasks, pinned). Salience now defaults to 0.5 (neutral; ranks without window state
+  are unchanged); `window.score_salience` and the agent pack's `salience` processor set it from the ledger: +0.1 per turn
+  an item was used (a line caused by that turn's see line names it), -0.1 per turn past 2 of its latest run shown and
+  unused, kept in 0.1..1; `seen` moves to the last turn it was cited. `window.evict` leaves items out of the next recorded
+  window. `window.archive` / `window.restore` (ledger ops `archive` and `restore`; replay already follows both) and the
+  `retention` processor for `keeps.retention` rules (`evict`, `archive`; none by default; other operations skipped);
+  an agent may not archive a pinned item or a goal or task it has not taken.
 - The ledger (`ledger.py`), step 1 of `docs/boards-build-plan-2026-12-12.md` in part: one line per operation on a board in
   `.graphboard/ledger/` (seq, at, op, agent, activity, cause, board, changes, body_hash, and prev when the chain is on),
   replacing `.graphboard/log.jsonl` (old folders still show it). Saves, queued changes, approvals, rejections, "it is the

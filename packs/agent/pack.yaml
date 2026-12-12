@@ -18,3 +18,5 @@ relations:
   addressedTo: {labels: [Addressed to, Received]}
 processors:
   window:      {run: scripts/window.py, does: "what one agent sees now, under its budget (the agent named 'agent'; not recorded)"}
+  salience:    {run: scripts/salience.py, does: "salience in the agent's window state from the ledger: used items up, items shown and never used down (no board change)"}
+  retention:   {run: scripts/retention.py, does: "the board's keeps.retention rules (evict, archive), if it declares any; archived items come back with restore"}

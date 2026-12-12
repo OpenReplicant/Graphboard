@@ -11,7 +11,7 @@ Maps are built by recall_score.seed (the same padding, shuffle and halves); case
 Arms:
     recall          recall.recall(folder, say, said, LIMIT): what recall_score's `recall` arm sends
     recall-nosaid   the same without the earlier turns (window.rank takes only the message)
-    window          window.rank(folder, say, claims=20): recall's score times salience (1 here: no window state),
+    window          window.rank(folder, say, claims=20): recall's score times salience (the same for every item here: no window state),
                     ties to the newer item, then the id; items recall gives no score fill the rest of the budget
     A/A             recall against itself, run twice: the numbers must be identical
 Budget k: both rankings are deterministic sorts cut at the budget, so the first k of the 20-long list is what budget k

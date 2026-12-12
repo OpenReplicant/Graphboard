@@ -79,6 +79,15 @@ as stale. Segments rotate (`ledger: {rotate: 50 MB}`) and close gzipped; `see` l
 `graphboard.py ledger FOLDER [--since N] [--see] [--verify]`, MCP `ledger`, `GET /c/<board>/ledger` on the dashboard, or
 the content screen's History. `--verify` checks the chain and that replaying the ledger onto an empty board gives
 `board.yaml` back.
+
+**Window (the `agent` module):** `graphboard.py window FOLDER` (MCP `window`) is what one agent sees now, under a budget
+(`window.py`): always its goals, its open tasks and pinned items, then what bears on the message, times salience.
+Settings are `window:` in `client.yaml` (or `graphboard.yaml`), and one agent's own under `keeps: {window: {<agent>:
+{budget, always, mounts, trusted}}}`. Window state (`turn`, `seen`, `salience`, `evicted`) is per agent in
+`.graphboard/windows/`, never on the board. The pack's processors: `salience` (used items up, items shown and never used
+down; no board change, no ledger line) and `retention` (the board's `keeps.retention` rules, only if it declares any:
+`evict` from the next window, `archive` to `.graphboard/archive/<id>.yaml` with an `archive` ledger line, undone by
+`window.restore`; an agent cannot archive a pinned item or a goal or task it has not taken).
 A host that shows MCP Apps gets the board as a graph with search (`graph_view`, `ui://graphboard/board`,
 `views/board.html`). New board folders have a `.mcp.json`, so Claude Code opened there can use it.
 
