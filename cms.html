@@ -49,7 +49,7 @@ const BASE = __BASE__, $ = id => document.getElementById(id);
 const KEY = 'graphboard-hidden:' + BASE;
 let hidden; try { hidden = new Set(JSON.parse(localStorage.getItem(KEY))); } catch { hidden = new Set(); }
 const keep = () => localStorage.setItem(KEY, JSON.stringify([...hidden]));
-let D, I = {}, selected = null, filter = '', frame = null, seen = 0, shape = 'Table';
+let D, I = {}, selected = null, filter = '', frame = null, seen = 0, shape = 'Table', byAgent = '', byOp = '';
 // Everything shown comes from files that may hold other people's text: it is only ever set as text.
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.flat().filter(k => k != null && k !== false)); return e; };
 const card = (title, ...kids) => el('div', {className: 'card'}, title && el('h3', {textContent: title}), ...kids);
@@ -101,7 +101,18 @@ const SECTIONS = {
       D.waiting.map(w => card(null, el('div', {className: 'why small', textContent: `waits: ${w.why}`}), el('h3', {textContent: w.what}), w.evidence.map(e => el('blockquote', {textContent: e})),
         el('div', {className: 'row'}, el('button', {className: 'go', textContent: 'Approve', onclick: () => act({do: 'approve', id: w.id})}), el('button', {textContent: 'Reject', onclick: () => act({do: 'reject', id: w.id})}),
           w.same_as && el('button', {textContent: `It is ${w.same_as}`, onclick: async () => { const text = await act({do: 'same', id: w.id}); if (text) note(text); }})))),
-      card('Recent', el('button', {textContent: 'Undo the last save', onclick: () => act({do: 'undo'})}), D.recent.map(r => el('div', {className: 'small'}, el('span', {className: 'dim', textContent: `${r.at} · ${r.action} · `}), r.what)))];
+      card('Recent', el('button', {textContent: 'Undo the last save', onclick: () => act({do: 'undo'})}), D.history.lines.slice(0, 10).map(r => el('div', {className: 'small'}, el('span', {className: 'dim', textContent: `${r.at} · ${r.agent} · ${r.activity || r.op} · `}), r.what)), link('All of it in History', '/history'))];
+  }},
+  // The ledger, newest first: who did what, filtered by agent and operation; the chain's check on top.
+  history: {label: 'History', count: () => D.history.lines.length, show() {
+    const H = D.history, pick = (all, now, label, set) => el('select', {onchange: e => { set(e.target.value); draw(); }}, el('option', {value: '', textContent: label}), [...new Set(all)].sort().map(v => el('option', {value: v, textContent: v, selected: v === now})));
+    const rows = H.lines.filter(r => (!byAgent || r.agent === byAgent) && (!byOp || r.op === byOp) && (!filter || `${r.what} ${r.activity}`.toLowerCase().includes(filter.toLowerCase())));
+    const check = H.ok ? el('p', {className: 'fits', textContent: H.chained ? '✓ The chain is whole: no line was changed or taken out.' : '✓ Every line matches its hash (the chain is off for this board).'})
+      : card('The ledger does not check out', H.problems.map(p => el('div', {className: 'fails', textContent: p})));
+    const opened = r => el('details', {}, el('summary', {className: 'small dim', textContent: 'the whole line'}), el('pre', {}, el('div', {textContent: JSON.stringify(r, null, 1)})));
+    return [check, el('div', {className: 'row'}, pick(H.lines.map(r => r.agent), byAgent, 'every agent', v => byAgent = v), pick(H.lines.map(r => r.op), byOp, 'every operation', v => byOp = v)), el('p'),
+      table(['#', 'When', 'Who', 'What'], rows.map(r => [null, r.seq ?? '', el('span', {className: 'small'}, r.at), r.agent, el('div', {}, el('b', {textContent: `${r.op}${r.activity ? ' · ' + r.activity : ''}`}), r.cause != null && el('span', {className: 'dim small', textContent: `  because of #${r.cause}`}), el('div', {textContent: r.what}), opened(r))])),
+      !H.lines.length && dim('Nothing recorded yet.'), !rows.length && H.lines.length && dim('Nothing matches.')];
   }},
   questions: {label: 'Questions', count: () => D.questions.length + D.gaps.length, show() {
     const rows = list => list.map(([about, text]) => el('div', {}, text, ' ', I[about] && itemLink(about)));

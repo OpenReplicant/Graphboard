@@ -14,6 +14,7 @@ import chat
 import cms
 import enginewire
 import graphboard
+import ledger
 from board import Board
 
 STAGES = ["prospect", "consultation booked", "consulted", "proposal sent", "client", "not now"]
@@ -76,8 +77,8 @@ def review(folder, message=""):
         f"<pre>{e(chr(10).join(graphboard.many(w['change'].get('evidence')) + graphboard.many(w['change'].get('add_evidence'))))}</pre>"
         f"{button('approve', w['id'], 'Approve')}{button('reject', w['id'], 'Reject')}"
         f"{button('same', w['id'], e('It is ' + w['same']['item'])) if w.get('same') else ''}</div>" for w in Board(folder).waiting())
-    recent = "".join(f"<li><span class=dim>{e(r['at'])} · {e(r['action'])}</span> "
-                     f"{e(approval.describe(r['change']) if 'change' in r else '; '.join(r.get('done', [])))}</li>"
+    recent = "".join(f"<li><span class=dim>{e(str(r['at']))} · {e(ledger.kind(r))} · "
+                     f"{e(str(r['agent']))}</span> {e(ledger.summary(r))}</li>"
                      for r in reversed(Board(folder).log(25)))
     return page(f"Review · {name}", f"<a href='{base}'>← {e(name)}</a><h1>Review</h1><div class=card>Approve: {modes}"
                 f"<div class=dim>Auto-add saves sourced additions. Auto saves everything that passes the checks, before you see it.</div></div>"
@@ -271,6 +272,21 @@ class Handler(BaseHTTPRequestHandler):
                 entries, total = talk.since(int(after) if after.isdigit() else 0)
                 return self.send(json.dumps({"entries": entries, "total": total, "busy": talk.busy,
                                              "web": graphboard.web_allowed(folder)}), kind="application/json")
+            if len(parts) == 4 and parts[2] == "window":     # one agent's window: ?message=...
+                import window
+                said = parse_qs(urlsplit(self.path).query).get("message", [""])[0]
+                return self.send(json.dumps(window.window(folder, parts[3], said), ensure_ascii=False), kind="application/json")
+            if parts[2:] == ["ledger"]:            # the board's ledger, read only: ?since=N, ?see=1, ?limit=N
+                asked = parse_qs(urlsplit(self.path).query)
+                since, limit = asked.get("since", [""])[0], asked.get("limit", ["500"])[0]
+                try:
+                    rows = ledger.lines(folder, int(since) if since.isdigit() else None, asked.get("see", [""])[0] == "1")
+                    ok, problems = ledger.verify(folder)
+                except (ValueError, OSError) as error:
+                    return self.send(str(error), 400, "text/plain")
+                rows = rows[-max(1, int(limit)):] if limit.isdigit() else rows
+                return self.send(json.dumps({"lines": [ledger.shown(r) for r in rows], "ok": ok, "problems": problems},
+                                            ensure_ascii=False), kind="application/json")
             if parts[2:] == ["map.json"]:
                 return self.send(json.dumps(Board(folder).items()), kind="application/json")
             if parts[2:] == ["events"]:
@@ -305,6 +321,18 @@ class Handler(BaseHTTPRequestHandler):
                                  kind="application/json")
             except (ValueError, OSError) as error:
                 return self.send(str(error), 400, "text/plain")
+        if len(parts) == 5 and parts[0] == "c" and parts[2:4] == ["v1", "env"] and parts[4] in ("observe", "execute"):
+            import boardenv                     # the board as an environment; the actor is fixed until keys exist
+            folder = self.folder(parts[1])
+            if not folder:
+                return self.send("not found", 404, "text/plain")
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}")
+                out = (boardenv.observe(folder, "agent", str(body.get("message", ""))) if parts[4] == "observe"
+                       else boardenv.execute(folder, "agent", str(body.get("action", "")), body.get("params") or {}))
+            except (ValueError, OSError) as error:
+                return self.send(str(error), 400, "text/plain")
+            return self.send(json.dumps(out, ensure_ascii=False), kind="application/json")
         if len(parts) == 4 and parts[0] == "c" and parts[2] == "chat":
             return self.chat(parts[1], parts[3], length)
         form = {k: v[0] for k, v in parse_qs(self.rfile.read(length).decode(), keep_blank_values=True).items()}

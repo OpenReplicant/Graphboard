@@ -27,8 +27,8 @@ sources -> observers -> encoders -> [ board interface ] <-> processors
 ## The interface
 | Operation | Means | Backend | Today |
 |---|---|---|---|
-| observe | add what was seen: reference, fingerprint, who, what caused it | required | part of `approval.submit`; no record of observations is kept |
-| decide | record a judgment: approve, reject, merge, correct, undo | required | `approval.decide`, `same_as`, `undo`, the log |
+| observe | add what was seen: reference, fingerprint, who, what caused it | required | `approval.submit`; each save and each wait is an `observe` line in the ledger |
+| decide | record a judgment: approve, reject, merge, correct, undo | required | `approval.decide`, `same_as`, `undo`; `decide` lines in the ledger |
 | ask | by type; walk links; search text; near a vector | declares which it can do | `graphboard.build`, `graph.py`, `recall.recall`, each reading a folder |
 | watch | run a module when a condition becomes true | may be polling | nothing |
 | allowed | may this caller see or do this | enforced in the interface | approval modes cover writes; nothing covers reads |
@@ -69,8 +69,12 @@ it, and RDF stays an export (`graph.py` writes Turtle). Two backends keep the in
 1. Done 2026-12-07: `board.py` (observe, decide, ask) over the file store, used by the MCP server, dashboard, content screen,
    chat, agent hooks, local mode and the command line. Inner modules (`approval`, `recall`, `graph`, `reshape`, `selfmap`,
    packs' own code, notes, fetch and file reads) still use the folder directly.
-2. The observation record, and a test that rebuilding from it gives the same board. To settle here: `board.yaml` is edited by
-   hand and by `reshape` today. Proposed: a hand edit is picked up as an observation.
+2. Done 2026-12-12 in a first form: the observation record is the ledger (`ledger.py`, `.graphboard/ledger/`), with
+   `observe` and `decide` lines naming agent, activity and cause, a hash chain (a setting), rotation and see-line
+   compaction, and a test that replaying it onto an empty board gives `board.yaml` back. Every change goes through one
+   writer under a lock; a hand edit is picked up at the next write as the person's observation; `based_on` refuses a
+   stale write. Left: `archive`, `restore`, `forget`, `settings` and `act` lines (a later step), `see` lines from the
+   window, and a ledger in a store that is not files.
 3. Done 2026-12-07 for folders and git repos: locators, fingerprints, stale (`sources.py`).
 4. Done 2026-12-07 in a first form: `watch` on one folder or repo, cause logged; the chain stops at one step because a
    source may not hold the board. Observers of the board, and so a real depth limit, are not built.

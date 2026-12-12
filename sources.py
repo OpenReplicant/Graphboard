@@ -112,9 +112,10 @@ def encode(folder):
     return changes
 
 
-def look(folder, seen=None):
-    """One look: if the sources differ from SEEN, encode them. Returns (mark, lines). The cause is logged, and the
-    chain ends here: a source may not hold the board, so what this writes cannot set it off again."""
+def look(folder, seen=None, agent=None):
+    """One look: if the sources differ from SEEN, encode them. Returns (mark, lines). What was seen is a ledger line,
+    and the changes it led to name it as their cause. The chain ends here: a source may not hold the board, so what
+    this writes cannot set it off again. AGENT: who started the watch."""
     import approval
     folder = Path(folder).resolve()
     held = named(folder)
@@ -129,11 +130,13 @@ def look(folder, seen=None):
     if mark == seen:
         return mark, []
     changes = encode(folder)
-    lines = approval.submit(folder, changes) if changes else []
     stale = stale_claims(folder)
+    lines = []
     if changes or stale:
-        approval.log(folder, "observed", done=[f"sources changed: {len(changes)} changes, {len(stale)} stale claims"],
-                     cause={"sources": sorted(held), "mark": mark})
+        saw = approval.log(folder, "observed", agent, done=[f"sources changed: {len(changes)} changes, {len(stale)} stale claims"],
+                           sources=sorted(held), mark=mark)
+        lines = approval.submit(folder, changes, agent=agent, activity="watch", cause=saw["seq"]) if changes else []
+        stale = stale_claims(folder)
     return mark, lines + [f"stale: {item} cites {source}" for item, source in stale]
 
 
@@ -144,10 +147,10 @@ def stale_claims(folder):
             for e in [*i["evidence"], *i["edge_proof"].values()] if e["status"] == "stale"]
 
 
-def watch(folder, every=2.0, once=False):
+def watch(folder, every=2.0, once=False, agent=None):
     seen = None
     while True:
-        seen, lines = look(folder, seen)
+        seen, lines = look(folder, seen, agent)
         for line in lines:
             print(line, flush=True)
         if once:

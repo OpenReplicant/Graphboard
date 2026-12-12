@@ -3,10 +3,11 @@
     observe, remember     propose changes; the checks and the board's approval setting decide what saves
     decide                a person's judgment on what waits, or an undo
     items, find, recall, context, impact, affected, rollup, query, answer      asking
-    waiting, mode, log, stamp      what waits, who may save, what was done, whether anything changed
+    waiting, mode, log, ledger, stamp      what waits, who may save, what was done, whether anything changed
 
-So far this stands in front of the file store and changes nothing about how it behaves. Not here yet: the record of
-observations, watch, and allowed (who may see or do what)."""
+A Board is opened for one actor: whoever connected (the person at the command line or the screen, the name an MCP
+server was started with). Every line it adds to the ledger names that actor; nothing in a request can. Not here yet:
+watch, and allowed (who may see or do what)."""
 
 from pathlib import Path
 
@@ -14,29 +15,32 @@ import answers
 import approval
 import graph
 import graphboard
+import ledger as ledgers
 import recall as recalling
 import storage
 
 
 class Board:
-    def __init__(self, folder):
+    def __init__(self, folder, actor=None):
         self.folder = Path(folder).resolve()
+        self.actor = actor or ledgers.person(self.folder)
 
     def observe(self, changes, dry_run=False, **how):
-        """Lines saying what saved, what waits and what was refused. HOW: as approval.submit takes it."""
-        return approval.submit(self.folder, changes, dry_run, **how)
+        """Lines saying what saved, what waits and what was refused. HOW: as approval.submit takes it (based_on,
+        setting...), but never who: that is the board's actor."""
+        return approval.submit(self.folder, changes, dry_run, agent=self.actor, **how)
 
     def remember(self, *one):
-        return approval.remember(self.folder, *one)
+        return approval.remember(self.folder, *one, agent=self.actor)
 
     def decide(self, verdict, which=None, who=None):
         """VERDICT: approve, reject, same (a held item is the one it was held against) or undo."""
         if verdict in ("approve", "reject"):
-            return approval.decide(self.folder, which, verdict == "approve", who)
+            return approval.decide(self.folder, which, verdict == "approve", who, self.actor)
         if verdict == "same":
-            return approval.same_as(self.folder, which, who)
+            return approval.same_as(self.folder, which, who, self.actor)
         if verdict == "undo":
-            return approval.undo(self.folder)
+            return approval.undo(self.folder, self.actor)
         raise ValueError(f"no such decision: {verdict!r}")
 
     def items(self):
@@ -76,7 +80,15 @@ class Board:
         return approval.mode(self.folder)
 
     def log(self, last):
-        return storage.of(self.folder).logged(last)
+        """The latest LAST ledger lines, oldest first; a folder from before the ledger shows its old log."""
+        found = ledgers.lines(self.folder)
+        if found:
+            return found[-last:]
+        old = getattr(storage.of(self.folder), "logged", None)
+        return [ledgers.from_old(e) for e in old(last)] if old else []
+
+    def ledger(self, since=None, see=False):
+        return ledgers.lines(self.folder, since, see)
 
     def stamp(self):
         return graphboard.stamp(self.folder)

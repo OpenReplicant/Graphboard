@@ -9,6 +9,9 @@ change the board. Every change goes through the same checks as the command line.
     mcp_server.py FOLDER                    (stdio)
     mcp_server.py FOLDER --http HOST:PORT   (Streamable HTTP at /mcp; a bare PORT binds 127.0.0.1;
                                              no authentication here: a reverse proxy in front owns it)
+    ... --actor NAME                        who this server's callers are, in the board's ledger (default: agent).
+                                             Fixed when it starts, in the MCP config the person writes; no tool call
+                                             can name another.
 """
 
 import contextlib
@@ -24,10 +27,12 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
 from mcp.server.apps import Apps, ResourceCsp
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
 
 import approval
 import graph
 import graphboard
+import ledger as ledgers
 import modules
 from board import Board
 
@@ -56,12 +61,12 @@ def told(run):
 VIEW = "ui://graphboard/board"
 
 
-def server(folder):
+def server(folder, actor="agent"):
     folder = Path(folder).resolve()
     if not (folder / "client.yaml").is_file():
         raise SystemExit(f"{folder} is not a board folder (no client.yaml)")
     apps = Apps()
-    here = Board(folder)
+    here = Board(folder, actor)
 
     @apps.tool(resource_uri=VIEW, annotations={"readOnlyHint": True})
     @told
@@ -182,7 +187,7 @@ def server(folder):
     @told
     def run_tool(name: str, dry_run: bool = False) -> str:
         """Run one of the pack's tools. Changes it makes go through the checks and the user's approval setting."""
-        return modules.run(folder, name, dry_run)
+        return modules.run(folder, name, dry_run, agent=actor)
 
     @mcp.tool()
     @told
@@ -220,7 +225,7 @@ def server(folder):
             raise ValueError("web research is off for this board")
         return f"{graphboard.fetch(folder, url).relative_to(folder)} (the text starts on line 5)"
 
-    async def edit(changes: list[dict], ctx: Context, dry_run: bool = False) -> str:
+    async def edit(changes: list[dict], ctx: Context, dry_run: bool = False, based_on: int | None = None) -> str:
         """Change the board. All changes are checked first: if any adds a problem, nothing happens. Then the user's
         approval setting decides which save now and which wait for them; the reply says which. Each is one of
         {set: name, type: t, title, description, <relation>: name or list, <field>: value, evidence: [..]}
@@ -230,8 +235,10 @@ def server(folder):
         {rename: item, to: new-name, title}  {merge: duplicate, into: the one to keep}  {retype: item, type}
         {rename_type: t, to: new}  {rename_relation: r, to: new}  (the board's own words). Use these, never drop and
         add again: links, questions, evidence and history follow, and the old name is kept as an alias.
-        Evidence: 'stated|inferred | <file>:L<n> | "<exact words>"', or 'recalled | model | <why you believe it>'."""
-        return "\n".join(here.observe(changes, dry_run)) + await taken_on(ctx)
+        Evidence: 'stated|inferred | <file>:L<n> | "<exact words>"', or 'recalled | model | <why you believe it>'.
+        based_on: the ledger seq of the board you read (a change may carry its own based_on). A change that would
+        replace a field changed after it is refused as stale, with the value now; the others still go."""
+        return "\n".join(here.observe(changes, dry_run, based_on=based_on)) + await taken_on(ctx)
 
     offer()
     for more in graphboard.hooks(offered, "EDIT"):
@@ -249,6 +256,37 @@ def server(folder):
         the old value is kept as history. A new part_of or property value replaces the old by itself. property and value: one detail about it. Use the types and link names your memory lists
         where they fit. The user's setting decides whether it saves now or waits for them."""
         return "\n".join(here.remember(name, type, evidence, title, part_of, needs, property, value, link, to, instead))
+
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    @told
+    def ledger(since: int | None = None, limit: int = 50) -> str:
+        """What has been done to this board, oldest first, one JSON line each: seq, at, op (observe, decide), agent,
+        activity, cause, changes and more. since: only lines after that seq. At most `limit` (the latest), up to 500.
+        Use the last seq as based_on when you change what you read."""
+        found = ledgers.lines(folder, since)[-max(1, min(int(limit), 500)):]
+        return "\n".join(json.dumps(ledgers.shown(r), ensure_ascii=False) for r in found) or "nothing yet"
+
+    @mcp.tool()
+    @told
+    def window(message: str = "") -> str:
+        """What you see on this board now, under your budget: goals, your tasks, pinned claims, then what bears on
+        MESSAGE. Claims from untrusted sources come quoted. Records what you saw in the ledger (a see line)."""
+        import window as windows
+        return json.dumps(windows.window(folder, actor, message), ensure_ascii=False)
+
+    @mcp.tool()
+    @told
+    def observe(message: str = "") -> str:
+        """The board as an environment (Cascode's contract): text, fields, candidates, terminal. Records what you saw."""
+        import boardenv
+        return json.dumps(boardenv.observe(folder, actor, message), ensure_ascii=False)
+
+    @mcp.tool()
+    @told
+    def execute(action: str, params: dict | None = None) -> str:
+        """One action on the board as an environment: note {words} (write), ask {question} (read), or finish."""
+        import boardenv
+        return json.dumps(boardenv.execute(folder, actor, action, params or {}), ensure_ascii=False)
 
     @mcp.tool()
     @told
@@ -269,13 +307,24 @@ def server(folder):
         target = catalog()
         if note_words and not changes:
             return f"{graphboard.save_note(target, note_words, note_source or 'research').relative_to(target)} (the words start on line 3)"
-        return "\n".join(Board(target).observe(changes, dry_run, to_catalog=True, setting=approval.mode(folder)))
+        return "\n".join(Board(target, actor).observe(changes, dry_run, to_catalog=True, setting=approval.mode(folder)))
 
     return mcp
 
 
 def parse_args(argv):
-    """[FOLDER] or [FOLDER, --http, HOST:PORT] to (folder, (host, port) or None)."""
+    """[FOLDER] or [FOLDER, --http, HOST:PORT], either with --actor NAME after, to (folder, (host, port) or None, actor)."""
+    argv, actor = list(argv), "agent"
+    if "--actor" in argv:
+        at = argv.index("--actor")
+        if at + 1 >= len(argv) or not argv[at + 1].strip() or argv[at + 1].startswith("-"):
+            raise SystemExit("--actor wants a name")
+        actor = argv[at + 1]
+        del argv[at:at + 2]
+    return (*hosting(argv), actor)
+
+
+def hosting(argv):
     if len(argv) == 3 and argv[1] == "--http":
         host, _, port = argv[2].rpartition(":")
         if not port.isdigit() or not 0 < int(port) < 65536:
@@ -287,8 +336,8 @@ def parse_args(argv):
 
 
 if __name__ == "__main__":
-    folder, http = parse_args(sys.argv[1:])
+    folder, http, actor = parse_args(sys.argv[1:])
     if http:
-        server(folder).run("streamable-http", host=http[0], port=http[1])
+        server(folder, actor).run("streamable-http", host=http[0], port=http[1])
     else:
-        server(folder).run()
+        server(folder, actor).run()

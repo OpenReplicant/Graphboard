@@ -24,6 +24,8 @@ What a board may contain comes from a pack under packs/ (client.yaml names it) a
                                          terminal), --target 0.05, --records
     graphboard.py memory ROOT                make (if need be) and print ROOT/memory, the agent's memory board (the plugin uses it)
     graphboard.py undo FOLDER                put the board back as it was before the last approved or automatic save
+    graphboard.py ledger FOLDER              what was done to the board, line by line (--since N, --see); --verify
+                                         checks the hash chain and that replaying the ledger gives board.yaml back
     graphboard.py self [CLIENTS]             build or refresh graphboard's board of its own code
     graphboard.py agent [CLIENTS]            turn it on: Claude Code with a long-term memory board and the self board
     graphboard.py instance ROOT --model NAME a blank mind on a local model (--gateway, --upstream, --token-env)
@@ -36,6 +38,9 @@ What a board may contain comes from a pack under packs/ (client.yaml names it) a
     graphboard.py answer FOLDER REQUEST      a decision request answered by the queries in queries.yaml
     graphboard.py export FOLDER              write graph/nodes.jsonl, graph/edges.jsonl and graph/graph.ttl
     graphboard.py candidates|connections     from the design module (packs/design): slots filled, ports joined
+
+Who did a change, in the board's ledger, is the person at this computer (named person, unless graphboard.yaml's
+people: maps the login to a name); --actor NAME on edit, review, undo, run, watch and self records NAME instead.
 """
 
 import argparse
@@ -531,8 +536,11 @@ class Written(yaml.SafeDumper):
         return True
 
 
-def edit_map(folder, changes, dry_run=False):
-    """Apply CHANGES to FOLDER/board.yaml if they add no problem. Returns (done, new problems, the checked board)."""
+def edit_map(folder, changes, dry_run=False, record=None, export=True):
+    """Apply CHANGES to FOLDER/board.yaml if they add no problem. Returns (done, new problems, the checked board).
+    RECORD(text), if given, is called with the new board just before it is written: the ledger line goes first. This
+    writes without a ledger line of its own; approval.save is the way in that records one. EXPORT: write graph/ after
+    (replaying the ledger does not)."""
     folder = Path(folder)
     kept = storage.of(folder)
     before = build(folder)
@@ -548,9 +556,13 @@ def edit_map(folder, changes, dry_run=False):
     new += [f"{source}: the lines there do not match this fingerprint; read them again and cite without @"
             for source, _ in sorted(stale(after) - stale(before))]
     if not new and not dry_run:
-        kept.write(yaml.dump(doc, Dumper=Written, sort_keys=False, allow_unicode=True, width=120))
-        import graph
-        graph.export(folder)
+        text = yaml.dump(doc, Dumper=Written, sort_keys=False, allow_unicode=True, width=120)
+        if record:
+            record(text)
+        kept.write(text)
+        if export:
+            import graph
+            graph.export(folder)
     return done, new, after
 
 
@@ -770,6 +782,33 @@ def new_client(clients, name, pack=DEFAULT_PACK, website="", into=False):
     return folder
 
 
+def ledger_command(folder, since=None, see=False, verify=False):
+    """Print the ledger, one line each; with VERIFY, the chain check and the replay against board.yaml. Returns the
+    exit status: 1 if either fails."""
+    import ledger
+    try:
+        for row in ledger.lines(folder, since, see):
+            print(ledger.line_text(row))
+        if not verify:
+            return 0
+        ok, problems = ledger.verify(folder)
+        print("chain: " + ("whole" if ok else "broken"))
+        for problem in problems:
+            print("  " + problem)
+        try:
+            again = ledger.replay(folder)
+        except ValueError as e:
+            print(f"replay: {e}")
+            return 1
+        now = storage.of(folder).read() or ""
+        print("replay: gives board.yaml back" if again == now else
+              "replay: differs from board.yaml (changed since the last line? the next write records it as a hand edit)")
+        return 0 if ok and again == now else 1
+    except (ValueError, OSError) as e:
+        print(e, file=sys.stderr)
+        return 1
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
@@ -783,6 +822,7 @@ def main(argv=None):
     s.add_argument("--website", default="", help="their website, where prospecting starts")
     s = sub.add_parser("edit")
     s.add_argument("folder", type=Path)
+    s.add_argument("--actor", help="record the change as this actor's, not the person's")
     s.add_argument("file", type=Path, nargs="?", help="the changes, as a YAML list; read from stdin if left out")
     s.add_argument("--dry-run", action="store_true", help="check the changes, write nothing")
     s = sub.add_parser("fetch")
@@ -829,9 +869,11 @@ def main(argv=None):
     s.add_argument("folder", type=Path)
     s.add_argument("tool")
     s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--actor")
     s = sub.add_parser("watch")
     s.add_argument("folder", type=Path)
     s.add_argument("--once", action="store_true")
+    s.add_argument("--actor")
     s = sub.add_parser("answer")
     s.add_argument("folder", type=Path)
     s.add_argument("request", help="a decision request as JSON")
@@ -842,6 +884,7 @@ def main(argv=None):
     s.add_argument("--approve")
     s.add_argument("--reject")
     s.add_argument("--same", help="a held new item is the one it was held against")
+    s.add_argument("--actor")
     s = sub.add_parser("calibrate")
     s.add_argument("root", type=Path)
     s.add_argument("--apply", action="store_true")
@@ -849,11 +892,23 @@ def main(argv=None):
     s.add_argument("--records", action="store_true")
     s = sub.add_parser("undo")
     s.add_argument("folder", type=Path)
+    s.add_argument("--actor")
+    s = sub.add_parser("window")
+    s.add_argument("folder", type=Path)
+    s.add_argument("agent", nargs="?", default="agent")
+    s.add_argument("--message", default="")
+    s = sub.add_parser("ledger")
+    s.add_argument("folder", type=Path)
+    s.add_argument("--since", type=int, help="only the lines after this seq")
+    s.add_argument("--see", action="store_true", help="the see lines (what agents' windows held) instead")
+    s.add_argument("--verify", action="store_true", help="check the chain and replay the ledger against board.yaml")
     for name in ("self", "agent"):
         s = sub.add_parser(name)
         s.add_argument("clients", type=Path, nargs="?", default=CLIENTS)
         if name == "agent":
             s.add_argument("--model")
+        else:
+            s.add_argument("--actor")
     s = sub.add_parser("memory")
     s.add_argument("root", type=Path)
     s = sub.add_parser("hook")
@@ -878,6 +933,12 @@ def main(argv=None):
     if args.command == "new":
         print(new_client(args.clients, args.name, args.pack, args.website))
         return 0
+    if args.command == "window":
+        import window
+        print(window.window(args.folder, args.agent, args.message)["text"])
+        return 0
+    if args.command == "ledger":
+        return ledger_command(args.folder, args.since, args.see, args.verify)
     if args.command in ("find", "context", "impact", "query", "export"):
         import graph
         from board import Board
@@ -901,7 +962,7 @@ def main(argv=None):
         from board import Board
         try:
             if args.command == "watch":
-                sources.watch(args.folder, once=args.once)
+                sources.watch(args.folder, once=args.once, agent=args.actor)
             else:
                 print(json.dumps(Board(args.folder).answer(json.loads(args.request))))
         except (ValueError, OSError) as e:
@@ -919,7 +980,7 @@ def main(argv=None):
             elif args.command == "tools":
                 print(modules.listing(args.folder))
             else:
-                print(modules.run(args.folder, args.tool, args.dry_run))
+                print(modules.run(args.folder, args.tool, args.dry_run, agent=args.actor))
         except ValueError as e:
             print(e, file=sys.stderr)
             return 1
@@ -961,19 +1022,20 @@ def main(argv=None):
         try:
             if args.command == "review":
                 who = "cli" if sys.stdin.isatty() else None       # without a terminal, nothing is learned from it
+                here = Board(args.folder, args.actor)
                 if args.same:
-                    print(Board(args.folder).decide("same", args.same, who))
+                    print(here.decide("same", args.same, who))
                 elif args.approve or args.reject:
-                    n = Board(args.folder).decide("approve" if args.approve else "reject", args.approve or args.reject, who)
+                    n = here.decide("approve" if args.approve else "reject", args.approve or args.reject, who)
                     print(f"{n} {'approved' if args.approve else 'rejected'}")
-                waiting = Board(args.folder).waiting()
-                print(f"approve: {Board(args.folder).mode()}; {len(waiting)} waiting")
+                waiting = here.waiting()
+                print(f"approve: {here.mode()}; {len(waiting)} waiting")
                 for e in waiting:
                     print(f"  {e['id']}  {approval.describe(e['change'])}   [{e.get('why') or approval.WHY[e['kind']]}]")
             elif args.command == "undo":
-                print("undone: " + "; ".join(Board(args.folder).decide("undo")))
+                print("undone: " + "; ".join(Board(args.folder, args.actor).decide("undo")))
             elif args.command == "self":
-                print(selfmap.refresh(args.clients.expanduser() / "self"))
+                print(selfmap.refresh(args.clients.expanduser() / "self", agent=args.actor))
             elif args.command == "agent":
                 agent.start(args.clients, args.model)
             elif args.what == "session":
@@ -1006,9 +1068,14 @@ def main(argv=None):
             source.unlink()
         return 0
     if args.command == "edit":
+        import approval
         try:
             text = (args.folder / args.file if not args.file.is_absolute() else args.file).read_text() if args.file else sys.stdin.read()
-            done, new, data = edit_map(args.folder, yaml.safe_load(text), args.dry_run)
+            if args.dry_run:
+                done, new, data = edit_map(args.folder, yaml.safe_load(text), True)
+            else:          # the person's own edit: saved at once, as a ledger line
+                done, new = approval.save(args.folder, yaml.safe_load(text), args.actor, activity="edit")
+                data = build(args.folder)
         except (ValueError, yaml.YAMLError, OSError) as e:
             print(f"nothing written: {squash(e)}", file=sys.stderr)
             return 1

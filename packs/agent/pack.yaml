@@ -1,0 +1,22 @@
+# The agent module: any board as an agent's context (docs/boards-design-2026-12-11.md, section 5). A board has it when
+# its client.yaml says  modules: [agent],  or as soon as it speaks one of these words. It adds to the board's own pack;
+# where that pack defines a word too (the memory pack's goal), the pack's own definition is the one used.
+title: Agent
+module:
+  fields: [pinned, expires, risk, when, effects, params, takenBy]
+types:
+  goal:        {note: "something wanted; in every window while open", color: "#22c55e"}
+  task:        {note: "a plan of work toward a goal: status, takenBy; doing it is a process that realizes it", color: "#3b82f6"}
+  message:     {note: "something said: who, to whom, when", color: "#64748b"}
+  observation: {note: "something seen in the world, with when", color: "#0ea5e9"}
+  result:      {note: "what an action returned", color: "#14b8a6"}
+  action:      {note: "a specification of something an agent can do: params, when, effects, risk; each run realizes it", color: "#f97316"}
+  rule:        {note: "what an action changes, and when; learned and scored", color: "#a855f7"}
+  summary:     {note: "claims compressed into one, derivedFrom them", color: "#94a3b8"}
+relations:
+  takenBy:     {labels: [Taken by, Has taken]}
+  addressedTo: {labels: [Addressed to, Received]}
+processors:
+  window:      {run: scripts/window.py, does: "what one agent sees now, under its budget (the agent named 'agent'; not recorded)"}
+  salience:    {run: scripts/salience.py, does: "salience in the agent's window state from the ledger: used items up, items shown and never used down (no board change)"}
+  retention:   {run: scripts/retention.py, does: "the board's keeps.retention rules (evict, archive), if it declares any; archived items come back with restore"}

@@ -1,0 +1,21 @@
+{
+ "env_id": "graphboard",
+ "source": "graphboard boardenv.py (2026-12-12): an agent acts on a board through its window; note (write) keeps its words as an item, ask (read) puts a question to the person",
+ "actions": {
+  "note": {
+   "params": [
+    "words"
+   ],
+   "risk": "write"
+  },
+  "ask": {
+   "params": [
+    "question"
+   ],
+   "risk": "read"
+  }
+ },
+ "evals": {
+  "min_must_refuse": 0
+ }
+}

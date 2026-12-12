@@ -675,11 +675,12 @@ class McpHttpTest(unittest.TestCase):
     def test_http_flag_parses_and_the_streamable_app_answers_initialize(self):
         import mcp_server
         from starlette.testclient import TestClient
-        self.assertEqual(mcp_server.parse_args(["f"]), ("f", None))
-        self.assertEqual(mcp_server.parse_args(["f", "--http", "8801"]), ("f", ("127.0.0.1", 8801)))
-        self.assertEqual(mcp_server.parse_args(["f", "--http", "0.0.0.0:9"]), ("f", ("0.0.0.0", 9)))
-        with self.assertRaises(SystemExit):
-            mcp_server.parse_args(["f", "--http", "nope"])
+        self.assertEqual(mcp_server.parse_args(["f"]), ("f", None, "agent"))
+        self.assertEqual(mcp_server.parse_args(["f", "--http", "8801"]), ("f", ("127.0.0.1", 8801), "agent"))
+        self.assertEqual(mcp_server.parse_args(["f", "--http", "0.0.0.0:9", "--actor", "planner"]), ("f", ("0.0.0.0", 9), "planner"))
+        for bad in (["f", "--http", "nope"], ["f", "--actor"], ["f", "--actor", "--http"]):
+            with self.assertRaises(SystemExit):
+                mcp_server.parse_args(bad)
         app = mcp_server.server(HERE / "examples/gears").streamable_http_app()
         hdr = {"accept": "application/json, text/event-stream", "content-type": "application/json"}
         body = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
@@ -840,7 +841,7 @@ class DesignModuleTest(unittest.TestCase):
         self.assertFalse({"candidates", "connections"} & tools)
         self.assertIn("rollup", tools)
         self.assertNotIn("requires", edit.description)
-        self.assertEqual(sorted(edit.input_schema["properties"]), ["changes", "dry_run"])
+        self.assertEqual(sorted(edit.input_schema["properties"]), ["based_on", "changes", "dry_run"])
         self.assertFalse(any(w in overview for w in ("paramOf", "portOf", "connection =")))
         about = chat.command(self.folder, "claude", "hi", "haiku")[0][-1]
         self.assertNotIn("# The design module", about)
@@ -1028,19 +1029,17 @@ class LocalInstanceTest(unittest.TestCase):
         self.assertIn("no ownedBy link", approval.remember(self.folder, "bike", "thing", line[0], link="ownedBy", to="a", instead="b")[0])
 
     def test_the_store_can_be_swapped(self):
-        import approval, storage
+        import approval, ledger, storage
         held = {}
 
         class Memory:
             def __init__(self, folder):
-                self.it = held.setdefault(str(Path(folder).resolve()), {"map": None, "queue": [], "log": [], "undo": []})
+                self.it = held.setdefault(str(Path(folder).resolve()), {"map": None, "queue": [], "writes": 0, "undo": []})
             def read(self): return self.it["map"]
-            def write(self, text): self.it["map"] = text
-            def mark(self): return f"-{len(self.it['log'])}"
+            def write(self, text): self.it.update(map=text, writes=self.it["writes"] + 1)
+            def mark(self): return f"-{self.it['writes']}"
             def queue(self): return json.loads(json.dumps(self.it["queue"]))
             def keep_queue(self, entries): self.it["queue"] = json.loads(json.dumps(entries, default=str))
-            def add_log(self, entry): self.it["log"].append(entry)
-            def logged(self, last): return self.it["log"][-last:]
             def keep_undo(self, record): self.it["undo"].append(record)
             def last_undo(self): return (len(self.it["undo"]) - 1, self.it["undo"][-1]) if self.it["undo"] else None
             def drop_undo(self, key): del self.it["undo"][key]
@@ -1062,6 +1061,9 @@ class LocalInstanceTest(unittest.TestCase):
             self.assertIn("saw", graph_context(self.folder, "saw"))
             self.assertFalse((self.folder / "board.yaml").exists())               # nothing went round the store
             self.assertFalse((self.folder / ".graphboard" / "queue.json").exists())
+            # The ledger is files whatever the store, and replays onto a board in the same kind of store.
+            self.assertEqual([r["activity"] for r in ledger.lines(self.folder)][-4:], ["approve", "edit", "edit", "undo"])
+            self.assertEqual(ledger.replay(self.folder), storage.of(self.folder).read())
         with self.assertRaises(ValueError):
             graphboard.build(self.folder)               # a store that is not there is said, not quietly replaced
 
@@ -1592,8 +1594,11 @@ class AgentTest(unittest.TestCase):
         self.assertEqual((self.ids(), len(approval.queue(self.memory))), (["billing", "dana"], 1))
         approval.undo(self.memory)
         self.assertEqual(self.ids(), ["dana"])
-        actions = [json.loads(l)["action"] for l in (self.memory / ".graphboard/log.jsonl").read_text().splitlines()]
-        self.assertTrue({"saved", "queued", "approved", "rejected", "undone"} <= set(actions))
+        import ledger
+        done = [(r["op"], r["activity"]) for r in ledger.lines(self.memory)]
+        self.assertTrue({("observe", "edit"), ("observe", "queue"), ("decide", "approve"), ("decide", "reject"),
+                         ("decide", "undo")} <= set(done), done)
+        self.assertFalse((self.memory / ".graphboard/log.jsonl").exists())
 
     def test_what_leans_on_a_waiting_change_waits_too(self):
         import approval
@@ -1718,6 +1723,260 @@ class BoardTest(unittest.TestCase):
             self.assertEqual(here.items()["items"], [])
             with self.assertRaises(ValueError):
                 here.decide("maybe")
+
+
+class LedgerTest(unittest.TestCase):
+    """The record of every operation on a board (ledger.py), one writer at a time, and who did each."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name).resolve()
+        self.folder = graphboard.new_client(self.root, "Mem", pack="general")
+        self.line = "recalled | model | a test"
+
+    def settings(self, **ledger):
+        info = yaml.safe_load((self.folder / "client.yaml").read_text())
+        (self.folder / "client.yaml").write_text(yaml.safe_dump({**info, "approve": "auto", "ledger": ledger}))
+
+    def work(self):
+        """Saves, a wait and its approval, a rejection, a rename and an undo."""
+        import approval
+        approval.submit(self.folder, [{"define_type": "thing"}, {"set": "saw", "type": "thing", "evidence": [self.line]}], setting="review")
+        approval.decide(self.folder, "all", True)
+        approval.submit(self.folder, [{"set": "saw", "colour": "red"}], setting="auto")
+        approval.submit(self.folder, [{"set": "saw", "colour": "blue"}], setting="auto")
+        approval.submit(self.folder, [{"rename": "saw", "to": "bandsaw"}], setting="auto")
+        approval.undo(self.folder)
+        approval.submit(self.folder, [{"set": "drill", "type": "thing", "evidence": [self.line]}], setting="review")
+        approval.decide(self.folder, "all", False)
+
+    def board(self):
+        return (self.folder / "board.yaml").read_text()
+
+    def test_each_line_is_hashed_and_chained_and_a_changed_line_is_caught(self):
+        import ledger
+        self.settings(chain="on")
+        self.work()
+        rows = ledger.lines(self.folder)
+        self.assertEqual([r["seq"] for r in rows], list(range(1, len(rows) + 1)))
+        self.assertEqual([(r["op"], r["activity"]) for r in rows],
+                         [("observe", "queue"), ("decide", "approve"), ("observe", "edit"), ("observe", "edit"),
+                          ("observe", "edit"), ("decide", "undo"), ("observe", "queue"), ("decide", "reject")])
+        self.assertEqual(rows[5]["restores"], 5)
+        self.assertTrue(all(r["body_hash"].startswith("sha256:") and r["prev"].startswith("sha256:") for r in rows))
+        self.assertEqual(ledger.verify(self.folder), (True, []))
+        path = ledger.segments(self.folder)[-1]
+        kept = path.read_text()
+        path.write_text(kept.replace('"agent": "person"', '"agent": "mallory"', 1))       # a body changed
+        ok, problems = ledger.verify(self.folder)
+        self.assertFalse(ok)
+        self.assertIn("seq 1: its body does not match its body_hash", problems)
+        first = json.loads(kept.splitlines()[0])                                          # and hashed again
+        first["agent"] = "mallory"
+        first["body_hash"] = ledger.digest(ledger.canonical({k: v for k, v in first.items() if k not in ("body_hash", "prev")}))
+        path.write_text("\n".join([json.dumps(first), *kept.splitlines()[1:]]) + "\n")
+        ok, problems = ledger.verify(self.folder)
+        self.assertEqual((ok, problems), (False, ["seq 2: prev does not match the line before it"]))
+
+    def test_segments_rotate_and_the_chain_runs_across_them(self):
+        import ledger
+        self.assertEqual(ledger.limit("50 MB"), (50 * 1024 ** 2, None))
+        self.assertEqual(ledger.limit("10 KB"), (10240, None))
+        self.assertEqual(ledger.limit("1000 lines"), (None, 1000))
+        with self.assertRaises(ValueError):
+            ledger.limit("lots")
+        self.settings(chain="on", rotate="3 lines")
+        self.work()
+        names = [p.name for p in ledger.segments(self.folder)]
+        self.assertEqual(names, ["000001.jsonl.gz", "000002.jsonl.gz", "000003.jsonl"])
+        parts = [ledger.read(p) for p in ledger.segments(self.folder)]
+        self.assertEqual([len(p) for p in parts], [3, 3, 2])
+        for before, after in zip(parts, parts[1:]):           # each segment's first line chains to the last before it
+            self.assertEqual(after[0]["prev"], ledger.digest(before[-1]["body_hash"] + before[-1]["prev"]))
+        self.assertEqual(ledger.verify(self.folder), (True, []))
+        self.assertEqual(ledger.replay(self.folder), self.board())
+        self.assertEqual([r["seq"] for r in ledger.lines(self.folder, since=6)], [7, 8])
+
+    def test_the_chain_is_off_by_default_here_and_on_for_a_shared_board(self):
+        import ledger
+        self.assertFalse(ledger.chained(self.folder))         # a temporary folder: no git remote
+        info = yaml.safe_load((self.folder / "client.yaml").read_text())
+        (self.folder / "client.yaml").write_text(yaml.safe_dump({**info, "shared": True}))
+        self.assertTrue(ledger.chained(self.folder))
+        (self.root / "graphboard.yaml").write_text("ledger: {chain: off}\n")      # the instance's default
+        (self.folder / "client.yaml").write_text(yaml.safe_dump(info))
+        self.assertFalse(ledger.chained(self.folder))
+        line = ledger.append(self.folder, "observe", "person", "test")
+        self.assertNotIn("prev", line)
+        self.assertEqual(ledger.verify(self.folder), (True, []))
+
+    def test_compaction_drops_old_see_bodies_and_keeps_the_chain(self):
+        import datetime, ledger
+        self.settings(chain="on", rotate="2 lines", compact={"see": "90d"})
+        old = (datetime.datetime.now().astimezone() - datetime.timedelta(days=100)).isoformat(timespec="seconds")
+        with unittest.mock.patch.object(ledger, "now", lambda: old):
+            for n in range(3):
+                ledger.append(self.folder, "see", "planner", "window", held=[f"old claim {n}"])
+        for n in range(3):
+            ledger.append(self.folder, "see", "planner", "window", held=[f"new claim {n}"])
+        ledger.append(self.folder, "observe", "planner", "edit", changes=[])
+        rows = ledger.lines(self.folder, see=True)
+        self.assertEqual([r["seq"] for r in rows], ["s1", "s2", "s3", "s4", "s5", "s6"])
+        self.assertEqual([bool(r.get("compacted")) for r in rows], [True, True, True, False, False, False])
+        self.assertEqual(set(rows[0]), {"seq", "at", "op", "agent", "body_hash", "prev", "compacted"})
+        self.assertEqual(rows[3]["held"], ["new claim 0"])
+        self.assertEqual([r["seq"] for r in ledger.lines(self.folder)], [1])       # see lines count apart
+        self.assertEqual(ledger.verify(self.folder), (True, []))
+
+    def test_replaying_the_ledger_gives_the_board_back(self):
+        import approval, history, ledger
+        with history.on("2026-01-05"), unittest.mock.patch.object(ledger, "now", lambda: "2026-01-05T10:00:00+00:00"):
+            approval.submit(self.folder, [{"define_type": "tool"}, {"set": "lathe", "type": "tool", "colour": "grey",
+                                                                    "evidence": [self.line]}], setting="auto")
+            approval.submit(self.folder, [{"set": "lathe", "colour": "green"}], setting="auto")     # was: until that day
+        self.work()
+        self.assertIn("until: '2026-01-05'", self.board())
+        self.assertEqual(ledger.replay(self.folder), self.board())
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(graphboard.main(["ledger", str(self.folder), "--verify"]), 0)
+        self.assertIn("replay: gives board.yaml back", out.getvalue())
+        # A line whose changes no longer apply is named.
+        path = ledger.segments(self.folder)[-1]
+        rows = path.read_text().splitlines()
+        third = json.loads(rows[2])
+        third["changes"] = [{"set": "lathe", "partOf": "nowhere"}]
+        path.write_text("\n".join([*rows[:2], json.dumps(third), *rows[3:]]) + "\n")
+        with self.assertRaises(ledger.Diverged) as caught:
+            ledger.replay(self.folder)
+        self.assertEqual(caught.exception.seq, 3)
+
+    def test_a_hand_edit_is_recorded_as_the_persons(self):
+        import approval, ledger
+        self.work()
+        (self.folder / "board.yaml").write_text(self.board().replace("blue", "teal"))
+        with contextlib.redirect_stdout(io.StringIO()) as out:          # not yet recorded: replay differs
+            self.assertEqual(graphboard.main(["ledger", str(self.folder), "--verify"]), 1)
+        self.assertIn("differs", out.getvalue())
+        approval.submit(self.folder, [{"set": "chisel", "type": "thing", "evidence": [self.line]}], setting="auto")
+        hand, after = ledger.lines(self.folder)[-2:]
+        self.assertEqual((hand["op"], hand["agent"], hand["activity"]), ("observe", "person", "hand-edit"))
+        self.assertIn("teal", hand["text"])
+        self.assertEqual((after["activity"], after["changes"][0]["set"]), ("edit", "chisel"))
+        self.assertEqual(ledger.replay(self.folder), self.board())
+        self.assertIn("teal", self.board())
+
+    def test_a_board_from_before_the_ledger_starts_it(self):
+        import approval, ledger
+        graphboard.edit_map(self.folder, [{"define_type": "thing"}, {"set": "a", "type": "thing", "evidence": [self.line]}])
+        (self.folder / ".graphboard").mkdir()
+        (self.folder / ".graphboard/log.jsonl").write_text(json.dumps({"at": "2026-12-01T10:00:00", "action": "saved",
+                                                                       "change": {"set": "a", "type": "thing"}}) + "\n")
+        from board import Board
+        self.assertEqual([(r["op"], r["activity"], r["change"]["set"]) for r in Board(self.folder).log(5)], [("observe", "edit", "a")])
+        approval.submit(self.folder, [{"set": "b", "type": "thing", "evidence": [self.line]}], setting="auto")
+        self.assertEqual([r["activity"] for r in Board(self.folder).log(5)], ["start", "edit"])
+        self.assertEqual(ledger.replay(self.folder), self.board())
+
+    def test_two_writers_on_one_field_one_lands_the_other_is_told(self):
+        import approval, ledger
+        from board import Board
+        approval.submit(self.folder, [{"define_type": "thing"}, {"set": "saw", "type": "thing", "colour": "green",
+                                                                 "evidence": [self.line]}], setting="auto")
+        read = ledger.last(self.folder)["seq"]
+        gate, said = threading.Barrier(2), {}
+
+        def write(who, colour):
+            gate.wait()
+            said[who] = Board(self.folder, who).observe([{"set": "saw", "colour": colour},
+                                                         {"set": f"{who}-bench", "type": "thing", "evidence": [self.line]}],
+                                                        setting="auto", based_on=read)
+        workers = [threading.Thread(target=write, args=args) for args in (("alice", "red"), ("bob", "blue"))]
+        for w in workers:
+            w.start()
+        for w in workers:
+            w.join()
+        items = {i["id"]: i for i in graphboard.build(self.folder)["items"]}
+        won = items["saw"]["fields"]["colour"]
+        lost = {"red": "bob", "blue": "alice"}[won]
+        self.assertTrue(said[lost][0].startswith(f"refused, stale: saw colour is now '{won}'"), said[lost])
+        self.assertEqual({"alice-bench", "bob-bench"} <= set(items), True)       # the other change still went
+        rows = ledger.lines(self.folder)
+        self.assertEqual(sorted(r["agent"] for r in rows[-2:]), ["alice", "bob"])
+        self.assertEqual(ledger.replay(self.folder), self.board())
+        # A field the item did not have, or a new item, is never stale; based_on on the change itself counts too.
+        self.assertEqual(Board(self.folder, "carol").observe([{"set": "saw", "size": "big", "based_on": read}], setting="auto"),
+                         ["saved: changed saw"])
+        refused = Board(self.folder, "carol").observe([{"set": "saw", "colour": "pink", "based_on": read}], setting="auto")
+        self.assertTrue(refused[0].startswith("refused, stale"), refused)
+        newest = ledger.last(self.folder)["seq"]
+        self.assertEqual(Board(self.folder, "carol").observe([{"set": "saw", "colour": "pink"}], setting="auto", based_on=newest),
+                         ["saved: changed saw"])
+
+    def test_who_comes_from_the_connection_not_the_request(self):
+        import approval, ledger
+        from board import Board
+        Board(self.folder, "planner").observe([{"define_type": "thing"},
+                                               {"set": "pump", "type": "thing", "agent": "mallory", "evidence": [self.line]}],
+                                              setting="auto")
+        self.assertEqual({r["agent"] for r in ledger.lines(self.folder)}, {"planner"})
+        changes = self.folder / "changes.yaml"
+        changes.write_text("- {set: pump, title: The pump}\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(graphboard.main(["edit", str(self.folder), str(changes), "--actor", "script"]), 0)
+            changes.write_text("- {set: pump, title: The big pump}\n")
+            self.assertEqual(graphboard.main(["edit", str(self.folder), str(changes)]), 0)
+        self.assertEqual([r["agent"] for r in ledger.lines(self.folder)][-2:], ["script", "person"])
+        import getpass
+        (self.root / "graphboard.yaml").write_text(yaml.safe_dump({"people": {"pete": {"os_user": getpass.getuser()}}}))
+        self.assertEqual(ledger.person(self.folder), "pete")
+        approval.submit(self.folder, [{"set": "pump", "colour": "red"}], setting="auto")
+        self.assertEqual(ledger.last(self.folder)["agent"], "pete")
+
+    def test_over_mcp_the_actor_is_fixed_at_start_and_the_ledger_is_readable(self):
+        from mcp import Client
+        import ledger, mcp_server
+
+        async def run():
+            async with Client(mcp_server.server(self.folder, actor="planner")) as client:
+                await client.call_tool("edit", {"changes": [{"define_type": "thing"},
+                                                            {"set": "pump", "type": "thing", "evidence": [self.line]}]})
+                await client.call_tool("edit", {"changes": [{"set": "valve", "type": "thing", "evidence": [self.line]}],
+                                                "agent": "person"})
+                result = await client.call_tool("ledger", {"since": 0, "limit": 10})
+                return result.content[0].text
+        shown = [json.loads(l) for l in asyncio.run(run()).splitlines()]
+        self.assertEqual([r["seq"] for r in shown], [r["seq"] for r in ledger.lines(self.folder)])
+        self.assertEqual({r["agent"] for r in ledger.lines(self.folder)}, {"planner"})
+
+    def test_the_cli_verify_fails_once_a_line_is_changed(self):
+        import ledger
+        self.work()
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(graphboard.main(["ledger", str(self.folder), "--verify"]), 0)
+        self.assertIn("chain: whole", out.getvalue())
+        self.assertIn("decide/undo", out.getvalue())
+        path = ledger.segments(self.folder)[-1]
+        path.write_text(path.read_text().replace('"colour": "red"', '"colour": "pink"', 1))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(graphboard.main(["ledger", str(self.folder), "--verify"]), 1)
+        self.assertIn("chain: broken", out.getvalue())
+
+    def test_history_is_on_the_content_screen_and_over_http(self):
+        import cms
+        self.work()
+        history = cms.data(self.folder)["history"]
+        self.assertTrue(history["ok"])
+        self.assertEqual(history["lines"][0]["activity"], "reject")                 # newest first
+        self.assertIn("rejected 1: set drill", history["lines"][0]["what"])
+        self.assertNotIn("recent", cms.data(self.folder))
+        httpd = dashboard.server(self.root, 0)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        with urllib.request.urlopen(f"http://127.0.0.1:{httpd.server_address[1]}/c/mem/ledger?since=6") as r:
+            got = json.loads(r.read())
+        self.assertEqual(([l["seq"] for l in got["lines"]], got["ok"]), ([7, 8], True))
 
 
 class DashboardTest(unittest.TestCase):
@@ -2075,7 +2334,22 @@ class BeliefTest(unittest.TestCase):
     """The memory pack's hypothesis type: a status, a confidence, a date, and 'supported' needs a source or a test."""
 
     def test_seed_beliefs_are_clean(self):
-        data = graphboard.build(Path(__file__).resolve().parent / "examples" / "concepts")
+        board = Path(__file__).resolve().parent / "examples" / "concepts"
+        with tempfile.TemporaryDirectory() as d:
+            # The board names Cascode's checkout as it sits on the owner's machine; elsewhere use the one on the path.
+            named = Path((yaml.safe_load((board / "client.yaml").read_text())["sources"]["cascode"])).expanduser()
+            if not named.is_dir():
+                try:
+                    import cascode
+                except ImportError:
+                    self.skipTest("no Cascode checkout: set CASCODE for ./test.sh")
+                copy = Path(d) / "concepts"
+                shutil.copytree(board, copy, ignore=shutil.ignore_patterns(".graphboard"))
+                settings = yaml.safe_load((copy / "client.yaml").read_text())
+                settings["sources"]["cascode"] = str(Path(cascode.__file__).resolve().parent.parent)
+                (copy / "client.yaml").write_text(yaml.safe_dump(settings, sort_keys=False))
+                board = copy
+            data = graphboard.build(board)
         self.assertEqual(data["problems"], [])
         self.assertEqual(data["gaps"], [])
         self.assertEqual({i["fields"]["status"] for i in data["items"] if i["type"] == "hypothesis"}, {"supported"})
