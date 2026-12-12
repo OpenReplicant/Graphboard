@@ -4,19 +4,29 @@
     add      sourced additions save; the rest waits (the default)
     auto     everything that passes the checks saves
 
-What waits sits in .graphboard/queue.json until approved or rejected; every decision is appended to .graphboard/log.jsonl,
-and each save keeps the board as it was, so it can be undone. No setting saves a change the checks refuse."""
+What waits sits in .graphboard/queue.json until approved or rejected; everything done to the board, saved, queued or
+decided, is a line in its ledger (ledger.py), and each save keeps the board as it was, so it can be undone. No setting
+saves a change the checks refuse.
 
-import datetime
+One writer per board: every change goes through here, one at a time under .graphboard/write.lock. A change made to
+board.yaml some other way (by hand, or a module writing the file) is noticed at the next write, by the board's hash
+against the ledger's last state, and recorded first as an observation by the person. Who did each thing (agent) is
+passed in by the caller, from how it connected, never read from a request."""
+
+import contextlib
 import difflib
+import fcntl
 import hashlib
 import json
 import re
+import threading
 from pathlib import Path
 
 import yaml
 
 import graphboard
+import history
+import ledger
 import reshape
 import same
 import sources
@@ -90,8 +100,60 @@ def keep_queue(folder, entries):
     storage.of(folder).keep_queue(entries)
 
 
-def log(folder, action, **what):
-    storage.of(folder).add_log({"at": datetime.datetime.now().isoformat(timespec="seconds"), "action": action, **what})
+# what the old log called each entry, as the ledger's op and activity
+ACTIONS = {"saved": ("observe", "edit"), "observed": ("observe", "watch"), "queued": ("observe", "queue"),
+           "tuned": ("observe", "tune"), "approved": ("decide", "approve"), "rejected": ("decide", "reject"),
+           "merged": ("decide", "same"), "undone": ("decide", "undo")}
+
+_mine = threading.local()       # the boards this thread holds the write lock on, and how deep
+
+
+@contextlib.contextmanager
+def writing(folder):
+    """Everything that changes the board runs inside this: one writer at a time, across threads and processes. A
+    writer already inside (decide saving, say) goes on without waiting for itself."""
+    folder = Path(folder).resolve()
+    held = _mine.__dict__.setdefault("held", {})
+    if held.get(folder):
+        held[folder] += 1
+        try:
+            yield
+        finally:
+            held[folder] -= 1
+        return
+    (folder / ".graphboard").mkdir(parents=True, exist_ok=True)
+    with open(folder / ".graphboard" / "write.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        held[folder] = 1
+        try:
+            yield
+        finally:
+            held[folder] = 0
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def noticed(folder):
+    """If board.yaml changed since the ledger's last line, record that first, by the person: the whole new text, which
+    replay sets directly (boards are small; the cost is one copy of the board per hand edit). A board that was there
+    before the ledger began is recorded the same way, as where the ledger starts."""
+    text = storage.of(folder).read() or ""
+    was = ledger.state(folder)
+    if was is None and not ledger.last(folder):
+        if text:
+            ledger.append(folder, "observe", ledger.person(folder), "start", text=text, state=ledger.digest(text),
+                          note="the board as it was when the ledger began")
+    elif was is not None and was != ledger.digest(text):
+        ledger.append(folder, "observe", ledger.person(folder), "hand-edit", text=text, state=ledger.digest(text))
+
+
+def log(folder, action, agent=None, cause=None, **what):
+    """A line in the ledger for something done that saved nothing by itself. ACTION: as the old log named it (ACTIONS
+    gives its op and activity), or an activity of its own, recorded as an observation. Returns the line."""
+    op, activity = ACTIONS.get(action, ("observe", action))
+    with writing(folder):
+        noticed(folder)
+        return ledger.append(folder, op, agent or ledger.person(folder), activity, cause=cause,
+                             state=ledger.digest(storage.of(folder).read() or ""), **what)
 
 
 def current(folder):
@@ -103,16 +165,94 @@ def digest(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def save(folder, changes):
-    """Apply CHANGES, keeping the board as it was. Returns (done, problems)."""
-    before = storage.of(folder).read() or ""
-    done, new, after = graphboard.edit_map(folder, changes)
-    if not new:
-        waiting, moved = reshape.follow_queue(queue(folder), changes, linking(after, queue(folder)))
-        if moved:
-            keep_queue(folder, waiting)
-        storage.of(folder).keep_undo({"before": before, "after": current(folder), "done": done, "queue": moved})
-    return done, new
+def save(folder, changes, agent=None, op="observe", activity="edit", cause=None, **extra):
+    """Apply CHANGES, keeping the board as it was, and record them in the ledger: the changes exactly as applied and the
+    board's hash after. Returns (done, problems). EXTRA: more for the ledger line (what was approved, say)."""
+    with writing(folder):
+        noticed(folder)
+        before = storage.of(folder).read() or ""
+        asked = json.loads(json.dumps(changes, ensure_ascii=False, default=str))
+        if asked != changes:            # a date or the like JSON cannot hold: keep the changes as YAML too, for replay
+            with contextlib.suppress(yaml.YAMLError):
+                extra["changes_yaml"] = yaml.safe_dump(changes, sort_keys=False, allow_unicode=True)
+        line = {}
+        record = lambda text: line.update(ledger.append(folder, op, agent or ledger.person(folder), activity, asked, cause,
+                                                        state=ledger.digest(text), **extra))
+        done, new, after = graphboard.edit_map(folder, changes, record=record)
+        if not new:
+            waiting, moved = reshape.follow_queue(queue(folder), changes, linking(after, queue(folder)))
+            if moved:
+                keep_queue(folder, waiting)
+            storage.of(folder).keep_undo({"before": before, "after": current(folder), "done": done, "queue": moved,
+                                          "seq": line.get("seq")})
+        return done, new
+
+
+def put(folder, text, agent=None, activity="rewrite", **extra):
+    """Replace the whole board with TEXT (a module that rebuilds a board, such as the self board), recorded with the text."""
+    with writing(folder):
+        noticed(folder)
+        ledger.append(folder, "observe", agent or ledger.person(folder), activity, text=text, state=ledger.digest(text), **extra)
+        storage.of(folder).write(text)
+
+
+IGNORED = history.UNTRACKED | {"set", "add_evidence", "as_of"}       # support, not the claim a writer may have read
+WHOLE = ("drop", "rename", "merge", "retype")                          # changes to an item as a whole
+
+
+def touched(folder, since):
+    """(item, field) -> the latest seq after SINCE that changed it. ("*", "*"): a hand edit, which may have changed
+    anything; (item, "*"): a change to the item as a whole."""
+    out, applied = {}, {}
+    for row in ledger.lines(folder):
+        seq = ledger.number(row["seq"])
+        changes = row.get("changes") if "state" in row else None
+        if changes:
+            applied[seq] = changes
+        if seq <= since:
+            continue
+        if "text" in row:
+            out[("*", "*")] = seq
+        if row.get("activity") == "undo":
+            changes = applied.get(row.get("restores")) or []
+        for c in changes or []:
+            if not isinstance(c, dict):
+                continue
+            if "set" in c:
+                out.update({(str(c["set"]), k): seq for k in c if k not in IGNORED})
+            for key in (*WHOLE, "into"):
+                if key in c and (key != "into" or "merge" in c):
+                    out[(str(c[key]), "*")] = seq
+    return out
+
+
+def stale(folder, changes, based_on=None):
+    """(changes to go on with, lines refusing the rest). A change read the board at its based_on (or BASED_ON, for the
+    whole request); if it would replace a field of an existing item that a line after that changed, it is refused,
+    naming the value now and the seq. Adding an item, or a field the item did not have, is never stale."""
+    kept, refused, items, since = [], [], None, {}
+    for c in changes:
+        c = dict(c) if isinstance(c, dict) else c
+        seen = c.pop("based_on", based_on) if isinstance(c, dict) else based_on
+        if seen is None or not isinstance(c, dict) or "set" not in c:
+            kept.append(c)
+            continue
+        items = items_of(folder) if items is None else items
+        old = items.get(str(c["set"]))
+        if old is None:
+            kept.append(c)
+            continue
+        seen, name = int(seen), str(c["set"])
+        changed = since.setdefault(seen, touched(folder, seen))
+        when = lambda k: changed.get((name, k)) or changed.get((name, "*")) or changed.get(("*", "*"))
+        hit = next(((k, when(k)) for k, v in c.items()
+                    if k not in IGNORED and old.get(k) is not None and old.get(k) != v and when(k)), None)
+        if hit:
+            refused.append(f"refused, stale: {c['set']} {hit[0]} is now {old[hit[0]]!r}, changed at seq {hit[1]}, after "
+                           f"the {seen} this was based on. Read it again; send it with based_on {hit[1]} or later to replace it")
+        else:
+            kept.append(c)
+    return kept, refused
 
 
 def linking(data, waiting):
@@ -171,7 +311,8 @@ def described(name, fields, data):
             "known": ""}
 
 
-def remember(folder, name, type_, evidence, title="", part_of="", needs="", prop="", value="", link="", to="", instead=""):
+def remember(folder, name, type_, evidence, title="", part_of="", needs="", prop="", value="", link="", to="", instead="",
+             agent=None):
     """One thing worth keeping, said flatly: for models that get a list of changes wrong. Returns lines."""
     name, type_ = graphboard.slugify(str(name)), graphboard.slugify(str(type_))
     if not name or not type_:
@@ -248,13 +389,26 @@ def remember(folder, name, type_, evidence, title="", part_of="", needs="", prop
             note = [f"not checked against what the board has: {found['why']}"]
     define = [] if type_ in known else [{"define_type": type_, "note": f"added from conversation: {title or name}"}]
     changes = [*define, *new_link, item]
-    return note + submit(folder, changes, setting="review" if hold else None, hold=hold)
+    return note + submit(folder, changes, setting="review" if hold else None, hold=hold, agent=agent)
 
 
-def submit(folder, changes, dry_run=False, to_catalog=False, setting=None, hold=None):
+def submit(folder, changes, dry_run=False, to_catalog=False, setting=None, hold=None, agent=None, activity="edit",
+           cause=None, based_on=None):
     """What an agent's edit does: check everything, save what the setting allows, queue the rest. Returns lines.
-    HOLD: more to keep on a queued item, such as why it waits."""
+    HOLD: more to keep on a queued item, such as why it waits. AGENT: who, from how they connected. BASED_ON: the seq
+    of the board the writer read (a change may carry its own); a change that would replace what changed since is
+    refused as stale, and the rest go on."""
+    with writing(folder):
+        return _submit(folder, changes, dry_run, to_catalog, setting, hold, agent, activity, cause, based_on)
+
+
+def _submit(folder, changes, dry_run, to_catalog, setting, hold, agent, activity, cause, based_on):
     changes = complete(folder, changes) if isinstance(changes, list) else changes
+    refused = []
+    if isinstance(changes, list):
+        changes, refused = stale(folder, changes, based_on)
+        if refused and not changes:
+            return refused
     pending = [e["change"] for e in queue(folder)]
     again = [c for c in changes if c in pending] if isinstance(changes, list) else []
     changes = [c for c in changes if c not in pending] if again else changes
@@ -292,29 +446,29 @@ def submit(folder, changes, dry_run=False, to_catalog=False, setting=None, hold=
         if alone:  # what may save leans on what must wait: it all waits
             now, later = [], list(zip(changes, kinds))
     if dry_run:
-        return [*done, f"checked, nothing written (dry run): {len(now)} would save, {len(later)} would wait (approve: {setting})"]
+        return [*refused, *done, f"checked, nothing written (dry run): {len(now)} would save, {len(later)} would wait (approve: {setting})"]
     out = []
     if now:
-        saved, new = save(folder, [dict(c) for c in now])
+        saved, new = save(folder, [dict(c) for c in now], agent, activity=activity, cause=cause)
         if new:
             return ["nothing written; these changes would add problems:", *new]
-        for c in now:
-            log(folder, "saved", change=c)
         out += [f"saved: {line}" for line in saved]
     if later:
         entries = queue(folder)
         n = max((e["id"] for e in entries), default=0)
+        queued = []
         for c, k in later:
             n += 1
             note = hold if hold and "set" in c else {}
             if not note and str(c.get("set")) in held:
                 note = {"why": held[str(c["set"])]}
             entries.append({"id": n, "kind": k, "change": c, **note})
-            log(folder, "queued", id=n, kind=k, change=c)
+            queued.append({"id": n, "kind": k, "change": c, **({"why": note["why"]} if note.get("why") else {})})
             out.append(f"waiting for the user ({n}, {note.get('why') or WHY[k]}): {describe(c)}")
         keep_queue(folder, entries)
+        log(folder, "queued", agent, cause, queued=queued, **({"by": activity} if activity != "edit" else {}))
         out.append("These are now waiting; do not send them again. Tell the user to approve them in Review.")
-    return already + out or ["nothing to change"]
+    return refused + already + out or ["nothing to change"]
 
 
 def describe(change):
@@ -323,26 +477,34 @@ def describe(change):
     return f"{key.replace('_', ' ')} {change.get(key)}" + (f" ({rest})" if rest else "")
 
 
-def decide(folder, which, yes, who=None):
-    """Approve or reject waiting changes: WHICH is an id or 'all'. Approvals apply together. WHO says where a person
-    did it; without one nothing is learned from it, as an agent can run commands too."""
+def decide(folder, which, yes, who=None, agent=None):
+    """Approve or reject waiting changes: WHICH is an id or 'all'. Approvals apply together, in one ledger line. WHO
+    says where a person did it; without one nothing is learned from it, as an agent can run commands too."""
+    with writing(folder):
+        return _decide(folder, which, yes, who, agent)
+
+
+def _decide(folder, which, yes, who, agent):
     entries = queue(folder)
     chosen = entries if str(which) == "all" else [e for e in entries if str(e["id"]) == str(which)]
     if not chosen:
         raise ValueError(f"nothing waiting called {which}")
     saved_before = set(items_of(folder))      # an item saved some other way meanwhile is no longer being judged
     save_id = None
+    judged = [{"id": e["id"], "kind": e["kind"], "change": e["change"]} for e in chosen]
     if yes:
         try:
             links = linking(graphboard.build(folder), entries)
-            _, new = save(folder, reshape.in_order([dict(e["change"]) for e in chosen], links))
+            _, new = save(folder, reshape.in_order([dict(e["change"]) for e in chosen], links), agent, "decide", "approve",
+                          approved=judged, **({"where": who} if who else {}))
         except ValueError as e:
             new = [str(e)]
         if new:
             raise ValueError("cannot apply (it may depend on another waiting change): " + "; ".join(new))
         save_id = current(folder)
+    else:
+        log(folder, "rejected", agent, rejected=judged, **({"where": who} if who else {}))
     for e in chosen:
-        log(folder, "approved" if yes else "rejected", id=e["id"], kind=e["kind"], change=e["change"])
         if who and e.get("same") and str(e["change"].get("set")) not in saved_before:
             same.label(folder, e["same"], False if yes else None, "approved as a new item" if yes else "rejected",
                        who, str(which) == "all", save_id)
@@ -351,9 +513,14 @@ def decide(folder, which, yes, who=None):
     return len(chosen)
 
 
-def same_as(folder, which, who=None):
+def same_as(folder, which, who=None, agent=None):
     """The user says a held new item is the one it was held against: its evidence goes to that item, and the rest of
     what was proposed is dropped. Returns what was done."""
+    with writing(folder):
+        return _same_as(folder, which, who, agent)
+
+
+def _same_as(folder, which, who, agent):
     entries = queue(folder)
     entry = next((e for e in entries if str(e["id"]) == str(which) and e.get("same")), None)
     if not entry:
@@ -363,12 +530,14 @@ def same_as(folder, which, who=None):
         raise ValueError(f"{other} is not saved yet: approve it first")
     quotes = graphboard.many(change.get("evidence")) + graphboard.many(change.get("add_evidence"))
     save_id = None
+    merged = {"id": entry["id"], "kind": entry["kind"], "change": change, "into": other}
     if quotes:
-        _, new = save(folder, [{"set": other, "add_evidence": quotes}])
+        _, new = save(folder, [{"set": other, "add_evidence": quotes}], agent, "decide", "same", merged=merged)
         if new:
             raise ValueError("cannot apply: " + "; ".join(new))
         save_id = current(folder)
-    log(folder, "merged", id=entry["id"], kind=entry["kind"], change=change, into=other)
+    else:
+        log(folder, "merged", agent, merged=merged)
     if who:
         same.label(folder, entry["same"], True, "said it is the same", who, save=save_id)
     keep_queue(folder, [e for e in queue(folder) if e["id"] != entry["id"]])      # read again: saving may change it
@@ -377,8 +546,15 @@ def same_as(folder, which, who=None):
             + (f"; not carried over: {', '.join(dropped)}" if dropped else ""))
 
 
-def undo(folder):
-    """Put the board back as it was before the last save, unless something else has changed it since."""
+def undo(folder, agent=None):
+    """Put the board back as it was before the last save, unless something else has changed it since. The ledger's
+    decide line names the save it undid (restores), so replay can set the board back too."""
+    with writing(folder):
+        noticed(folder)
+        return _undo(folder, agent)
+
+
+def _undo(folder, agent):
     kept = storage.of(folder)
     last = kept.last_undo()
     if not last:
@@ -386,13 +562,14 @@ def undo(folder):
     key, record = last
     if current(folder) != record["after"]:
         raise ValueError("the board has changed since that save, outside this history; not undone")
+    ledger.append(folder, "decide", agent or ledger.person(folder), "undo", restores=record.get("seq"), done=record["done"],
+                  state=ledger.digest(record["before"]))
     kept.write(record["before"])
     followed = record.get("queue") or []            # what waited goes back to the names it had
     if followed:
         keep_queue(folder, [next((was for now, was in followed if now == e), e) for e in queue(folder)])
     kept.drop_undo(key)
     same.retract(folder, record["after"])      # an answer that was undone is no longer an answer
-    log(folder, "undone", done=record["done"])
     import graph
     graph.export(folder)
     return record["done"]

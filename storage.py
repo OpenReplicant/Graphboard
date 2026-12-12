@@ -2,9 +2,11 @@
 
     store: files        # in ROOT/graphboard.yaml, which only the user writes
 
-A store keeps five things for one board folder: the board itself (as YAML text), what waits for approval, the log, what is
-needed to undo a save, and a mark that changes when it does. Sources and notes stay files in the folder: quotes are
-checked against their lines. Another store is a class with Files' methods, added to KINDS; checking, approval and
+A store keeps four things for one board folder: the board itself (as YAML text), what waits for approval, what is needed
+to undo a save, and a mark that changes when it does. The ledger (ledger.py) and the write lock are files under
+.graphboard/ whatever the store, for now; a store that is not files brings its own later. Sources and notes stay files
+in the folder: quotes are checked against their lines. logged() reads the old log.jsonl of a folder from before the
+ledger (docs/deprecations.md); add_log is no longer called. Another store is a class with Files' methods, added to KINDS; checking, approval and
 history are the same over any of them."""
 
 import json

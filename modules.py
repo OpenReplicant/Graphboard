@@ -29,8 +29,9 @@ def listing(folder):
     return "\n".join(f"  {n} ({role[:-1]}): {s.get('does', '')}" for n, role, s in found) or f"the {pack['name']} pack lists no tools"
 
 
-def run(folder, name, dry_run=False):
-    """Run one of the pack's tools on FOLDER. Returns text; changes it prints are submitted to the board."""
+def run(folder, name, dry_run=False, agent=None):
+    """Run one of the pack's tools on FOLDER. Returns text; changes it prints are submitted to the board, as AGENT's
+    (who asked for the run), with the tool's name as the activity."""
     import approval
     import graphboard
     pack = graphboard.pack_of(folder)
@@ -54,4 +55,4 @@ def run(folder, name, dry_run=False):
         changes = yaml.safe_load(done.stdout) or []
     except yaml.YAMLError as e:
         raise ValueError(f"{name} did not print changes: {e}")
-    return "\n".join(approval.submit(folder, changes, dry_run))
+    return "\n".join(approval.submit(folder, changes, dry_run, agent=agent, activity=name))

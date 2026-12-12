@@ -7,6 +7,7 @@ from pathlib import Path
 import yaml
 
 import approval
+import ledger
 import local
 import graphboard
 import modules
@@ -36,21 +37,27 @@ def files(folder):
 def data(folder):
     folder = Path(folder).resolve()
     built, info, pack = Board(folder).items(), card(folder), graphboard.pack_of(folder)
-    recent = [{"at": r["at"], "action": r["action"],
-               "what": approval.describe(r["change"]) if "change" in r else "; ".join(r.get("done", []))}
-              for r in reversed(Board(folder).log(30))]
     waiting = [{"id": w["id"], "why": w.get("why") or approval.WHY[w["kind"]], "what": approval.describe(w["change"]),
                 "same_as": (w.get("same") or {}).get("item"),
                 "evidence": graphboard.many(w["change"].get("evidence")) + graphboard.many(w["change"].get("add_evidence"))}
                for w in Board(folder).waiting()]
     seen = {**built, "name": str(info.get("name") or folder.name), "pack_name": pack["name"],
-            "types": built["style"]["types"], "relations": built["style"]["relations"], "files": files(folder), "waiting": waiting, "recent": recent,
+            "types": built["style"]["types"], "relations": built["style"]["relations"], "files": files(folder), "waiting": waiting, "history": history(folder),
             "model": (local.config(folder.parent) or {}).get("name"), "mode": Board(folder).mode(), "web": {True: "on", False: "off"}.get(info.get("web"), "automatic"),
             "web_now": graphboard.web_allowed(folder),
             "tools": [{"name": n, "role": role[:-1], "does": s.get("does", "")} for n, role, s in modules.tools(pack)]}
     for run in graphboard.hooks(built["modules"], "screen"):
         seen.update(run(folder, built))
     return seen
+
+
+def history(folder, last=300):
+    """The History section: the latest ledger lines, newest first, each with what it did in a few words, and the
+    chain's check (which reads every line: fine for a board's size, to be cached if ledgers grow large)."""
+    rows = Board(folder).log(last)
+    ok, problems = ledger.verify(folder)
+    return {"lines": [{**ledger.shown(r), "what": ledger.summary(r)} for r in reversed(rows)], "ok": ok,
+            "problems": problems[:20], "chained": any("prev" in r for r in rows)}
 
 
 def act(folder, body):

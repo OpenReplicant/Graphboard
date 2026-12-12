@@ -102,10 +102,9 @@ def tune(folder, body):
         said = f"The user set {name} to {text} in the dashboard."
         note = graphboard.save_note(folder, said, "the user, in the dashboard").relative_to(folder).as_posix()
         changes = [{"set": name, "value": value, "proof": {"value": f'stated | {note}:L3 | "{said}"'}}]
-    done, problems = approval.save(folder, changes)
+    done, problems = approval.save(folder, changes, activity="tune", done=[f"{name} = {text or 'default'}"])
     if problems:
         raise ValueError("; ".join(problems))
-    approval.log(folder, "tuned", done=[f"{name} = {text or 'default'}"])
 
 
 ACTIONS = {"tune": tune}      # what the content screen's controls may ask for
@@ -130,7 +129,8 @@ def commands(sub):
         known = {q for _, q in graphboard.build(args.folder)["questions"]}
         new = [c for c in compat.questions(args.slot, found) if c["ask"] not in known]
         if args.ask and new:
-            graphboard.edit_map(args.folder, new)
+            import approval
+            approval.save(args.folder, new, activity="candidates")
             print(f"{len(new)} questions added")
 
     def connections(args):

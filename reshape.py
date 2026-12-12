@@ -12,7 +12,6 @@ for the user. Only board.yaml and what waits for approval are rewritten: sources
 The core calls apply() for these changes and carried() to compare problems; approval calls in_order() and
 follow_queue(), so that what waits still means the same item; remember asks current() and now_called()."""
 
-import datetime
 import re
 
 import history
@@ -161,7 +160,7 @@ def follow_item(doc, relations, old, new):
 
 
 def entry(property_, value, because=()):
-    return {"property": property_, "value": value, "until": datetime.date.today().isoformat(),
+    return {"property": property_, "value": value, "until": history.today(),
             **({"because": list(because)} if because else {})}
 
 
@@ -540,8 +539,8 @@ def word_now(doc, kind, said):
 SCREEN = ("rename", "retype", "merge")
 
 
-def from_screen(folder, body):
-    """What the item page's controls do. Returns the name of the item afterwards."""
+def from_screen(folder, body, agent=None):
+    """What the item page's controls do. Returns the name of the item afterwards. AGENT: the person at the screen."""
     import approval
     import graphboard
     do, name, to = body["do"], str(body.get("item")), str(body.get("to") or "").strip()
@@ -554,8 +553,7 @@ def from_screen(folder, body):
         change, after = {"retype": name, "type": to}, name
     else:
         change, after = {"merge": name, "into": to}, to
-    _, problems = approval.save(folder, [change])
+    _, problems = approval.save(folder, [change], agent, activity=do)        # its ledger line holds the change
     if problems:
         raise ValueError("; ".join(problems))
-    approval.log(folder, "saved", change=change)
     return after

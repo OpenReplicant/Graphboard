@@ -110,7 +110,7 @@ def runtime(folder, help_text):
     return out
 
 
-def refresh(folder, source=graphboard.HERE, help_text=None):
+def refresh(folder, source=graphboard.HERE, help_text=None, agent=None):
     """Build or update the self board in FOLDER from the code in SOURCE. Returns a line saying what it holds."""
     folder, source = Path(folder), Path(source)
     if not folder.exists():
@@ -179,7 +179,8 @@ def refresh(folder, source=graphboard.HERE, help_text=None):
     problems = graphboard.build(folder, doc)["problems"]
     if problems:
         raise ValueError("the self board was not updated: " + "; ".join(problems[:5]))
-    kept_in.write(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=120))
+    import approval
+    approval.put(folder, yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=120), agent, activity="self")
     import graph
     graph.export(folder)
     return f"{len(new)} items from {source}" + (f", {len(gone)} gone" if gone else "")

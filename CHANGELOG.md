@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased (2026-12-12)
+- The ledger (`ledger.py`), step 1 of `docs/boards-build-plan-2026-12-12.md` in part: one line per operation on a board in
+  `.graphboard/ledger/` (seq, at, op, agent, activity, cause, board, changes, body_hash, and prev when the chain is on),
+  replacing `.graphboard/log.jsonl` (old folders still show it). Saves, queued changes, approvals, rejections, "it is the
+  same" and undo are `observe` and `decide` lines; an undo names the save it undid (`restores`). Segments rotate
+  (`ledger.rotate`, default 50 MB, or a line count) and close gzipped; see lines have their own segments, numbering
+  (`s1`, `s2`) and chain, and old see bodies can be compacted (`ledger.compact: {see: 90d}`). `ledger.chain: auto` (on
+  for `shared: true` or a git work tree with a remote). Settings come from `ledger:` in the board's `client.yaml`, else
+  the instance's `graphboard.yaml`.
+- One writer per board: every change goes through `approval` under `.graphboard/write.lock`; a hand edit of
+  `board.yaml` is recorded as the person's (`hand-edit`, with the whole text) at the next write; a board from before the
+  ledger starts it with a `start` line. `based_on` on a change or a whole edit refuses a change that would replace a
+  field changed since, as `stale`, and lets the rest go. The command line's `edit`, the content screen's rename, retype
+  and merge, the design module's `tune` and `candidates --ask`, the self board and `watch` all write through it.
+- Who: every line's agent comes from the connection. `Board(folder, actor)`; the command line is the person (`person`,
+  or `people:` in `graphboard.yaml` mapping the login to a name) or `--actor NAME`; `mcp_server.py FOLDER --actor NAME`
+  (default `agent`).
+- `graphboard.py ledger FOLDER [--since N] [--see] [--verify]` (`--verify`: the chain, and replaying the ledger onto an
+  empty board gives `board.yaml` back, or names the seq that diverged); MCP `ledger` (read only); `GET /c/<board>/ledger`;
+  a History section on the content screen (newest first, by agent and operation, the chain's check on top). MCP `edit`
+  takes `based_on`.
+
 ## Unreleased (2026-12-07)
 - Skill `concepts`: learn concepts through the memory board as hypotheses (gap, template, test, record, revise), with the rules for recalled versus supported and for superseding.
 - Memory pack: a `hypothesis` type (a belief: title is the statement; fields `status` proposed/supported/refuted/superseded, `confidence` 0 to 1, `date`; evidence cites the source) and a `tests` relation (from the observation or result to the belief it bears on). `packs/memory/pack.py` reports as gaps: a missing or unknown status, a bad confidence, no date, `supported` on recalled evidence alone with nothing testing it, and `superseded` with nothing superseding it. Seed beliefs (System One decision model, Cascode, Morphogen, Substrate) in `examples/concepts`, citing the Cascode repo through a named source.

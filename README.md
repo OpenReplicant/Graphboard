@@ -13,6 +13,7 @@ see it, compute over it, and hand a slice of it to a model. One folder per board
     ./graphboard.py find|context|impact|query|export ~/Clients/<name> ...   # search, a slice, what a change reaches, SPARQL
     ./graphboard.py render ~/Clients/<name> # the board as one file you can send (it includes the quotes)
     ./graphboard.py review|undo ~/Clients/<name>  # what waits for approval; revert the last save
+    ./graphboard.py ledger ~/Clients/<name> --verify  # everything done to the board, who did it; check the chain and replay
     ./test.sh                           # offline, from the local package cache
 
 `./test.sh` needs `uv` and the packages in its cache. The calibration tests import Cascode from `../Dual-Process Harness`
@@ -63,9 +64,21 @@ they start "off the record" or look like they hold a secret. Hooks and rules app
 wait on the board's Review page, or `./graphboard.py review FOLDER --approve ID|all`; `undo` reverts the last save.
 
 **MCP:** `mcp_server.py FOLDER` serves one board and the catalog beside it (overview, search, recall, context, impact, rollup,
-query, answer, read, note, fetch, edit, remember, pack_tools, run_tool, catalog_find, catalog_add; with the design module,
-candidates and connections), over stdio. `mcp_server.py FOLDER --http HOST:PORT` serves Streamable HTTP at `/mcp`
+query, answer, read, note, fetch, edit, remember, ledger, pack_tools, run_tool, catalog_find, catalog_add; with the design
+module, candidates and connections), over stdio. `--actor NAME` names who its callers are in the board's ledger (default
+`agent`); no tool call can name another. `mcp_server.py FOLDER --http HOST:PORT` serves Streamable HTTP at `/mcp`
 instead (a bare PORT binds 127.0.0.1; there is no authentication, so put a reverse proxy in front for anything else).
+
+**Ledger:** every operation on a board is a line in `.graphboard/ledger/` (`ledger.py`): seq, time, op (`observe`,
+`decide`), the agent (from how it connected: the person at the command line or screen, `--actor` on the command line or
+the MCP server), activity, cause, the changes, a hash of the line and, when the chain is on, the hash of the line before.
+One writer at a time per board (`.graphboard/write.lock`); a hand edit of `board.yaml` is recorded as the person's at the
+next write; a change sent with `based_on` (the seq the writer read) that would replace a field changed since is refused
+as stale. Segments rotate (`ledger: {rotate: 50 MB}`) and close gzipped; `see` lines can be compacted (`compact: {see:
+90d}`); `chain: auto` turns the chain on for a shared board or one in a git repo with a remote. Read it with
+`graphboard.py ledger FOLDER [--since N] [--see] [--verify]`, MCP `ledger`, `GET /c/<board>/ledger` on the dashboard, or
+the content screen's History. `--verify` checks the chain and that replaying the ledger onto an empty board gives
+`board.yaml` back.
 A host that shows MCP Apps gets the board as a graph with search (`graph_view`, `ui://graphboard/board`,
 `views/board.html`). New board folders have a `.mcp.json`, so Claude Code opened there can use it.
 
@@ -145,7 +158,8 @@ Words alone do not find a synonym. Embeddings from a server on this computer can
 ## Where it is kept
 
 A board is `board.yaml` and the approval state is under `.graphboard/`, behind one small interface (`storage.py`), so another
-store can be added without changing checks, approval or history.
+store can be added without changing checks, approval or history. The ledger and the write lock are files under
+`.graphboard/` whatever the store, for now.
 
 ## Other models for testing
 
