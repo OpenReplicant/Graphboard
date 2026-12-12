@@ -185,8 +185,9 @@ so changing it changes the mappings, not the boards.
 Why BFO 2020 as the default: it is the one standardized generic upper ontology (ISO/IEC 21838-2), it is small, and the
 largest family of open domain ontologies is built on it, so a board that imports one of them lines up without a
 mapping. Its gaps for graphboard are an agent class (taken from PROV-O, W3C) and a business flavour, which is where gist
-is the better option for business boards. A board may name its own (`speaks` can carry `upper: gist`); mappings between
-the upper ontologies are mapping claims like any other.
+is the better option for business boards. So the default depends on the board (decided 2026-12-12): boards that speak
+`software` or `business` default to gist, every other board to BFO 2020. A board may still name its own (`speaks` can
+carry `upper: gufo`); mappings between the upper ontologies are mapping claims like any other.
 
 Sources, read on 2026-12-12 (some pages through stored copies from September and October 2026):
 [BFO-2020 repository](https://github.com/BFO-ontology/BFO-2020), [BFO 2020 on the NCOR wiki](https://www.ncorwiki.buffalo.edu/index.php/BFO_2020),
@@ -305,8 +306,8 @@ keeps:
 decides: {approve: add}
 ```
 
-The file's name is still open: `settings.yaml` is proposed in place of `client.yaml`, a name left from the
-business-only days (`deprecations.md`).
+The file is `settings.yaml` (decided 2026-12-12), in place of `client.yaml`, a name left from the business-only days.
+The rename is code for a later change, with a row in `deprecations.md`; this proposal changes no code.
 
 ### Every choice is a setting with a default
 
@@ -316,12 +317,12 @@ and an override in a board's settings. The defaults are the answers proposed on 
 
 | Setting | Options | Default |
 |---|---|---|
-| `ontology.upper` | `bfo-2020`, `gist`, `gufo`, `none` | `bfo-2020` |
+| `ontology.upper` | `bfo-2020`, `gist`, `gufo`, `none` | `gist` for boards that speak `software` or `business`; `bfo-2020` for the rest |
 | `ontology.licences` | a list of licence ids | open licences that allow redistribution (CC0, CC BY, CC BY-SA, W3C, MIT, BSD, Apache); non-commercial and no-derivatives excluded |
 | `ledger.role` | `audit` (the state is the record), `record` (the state is rebuilt from it) | `audit` |
 | `ledger.replay_check` | `true`, `false` | `false` |
 | `ledger.chain` | `on`, `off`, `auto` (on when the board is shared or leaves this machine) | `auto` |
-| `forget.mode` | `stub` (body gone, line and hash stay), `erase` (the line goes too and the chain is resealed from there, with a note) | `stub`; `erase` allowed for personal data |
+| `forget.mode` | `stub` (body gone, line and hash stay), `erase` (the line goes too and the chain is resealed from there, with a note) | `stub`; `erase` allowed for personal data, and always by a person |
 | `window.budget` | `{claims: N}`, `{tokens: N}`, or both | `{claims: 40, tokens: 8000}`: counted in claims, with a rough token estimate as a cap |
 | `finished` (a working board's end) | `archive` (whole, with its ledger), `summarize` (summary into a mounted board, then discard), `keep` | `archive` |
 | `approve` | `review`, `add`, `auto` | `add` (as today) |
@@ -548,7 +549,8 @@ Five operations, all ledgered, all available on the CLI, MCP and HTTP, all subje
 
 - `forget` is what "off the record" and a request to delete need. With `forget.mode: stub` (the default) the hash
   chain stays whole (section 2); with `erase` the line goes too and the chain is resealed from that point, with a note
-  that says so.
+  that says so. An erase is always a person's decision: no agent, adapter or retention rule can erase, whatever the
+  board's approval setting, because after an erase the chain can no longer prove that nothing else was removed.
 - A claim that cites an archived claim still resolves; one that cites a forgotten claim becomes a question ("this rested
   on something that was forgotten").
 - Retention rules (`keeps.retention`) are the automatic form: `match` (type, age, stale, unused for, a flag) and `do`
@@ -659,7 +661,7 @@ Backstage's catalog format stays where it carries weight and stops being the sch
 |---|---|---|
 | Ledger | observations are not recorded; no `cause`, `agent`, `activity`; no chain; no replay check | `approval.log` becomes `ledger.append`; `storage.py` gains it |
 | Core anchors | `core.yaml` has two relations and no anchors; no `is:` on pack types | `core.yaml`, packs, `map_vocabulary` |
-| Parameters | `speaks`, `actors`, `actions`, `keeps` do not exist; settings are spread over `client.yaml` keys | `client.yaml` (or its successor) |
+| Parameters | `speaks`, `actors`, `actions`, `keeps` do not exist; settings are spread over `client.yaml` keys | `settings.yaml`, renamed from `client.yaml` |
 | Mappings as claims | the SSSOM file is not read | a `mappings` module |
 | Archive, forget, summarize, restore | only `undo` and `was:` | `board.py` operations |
 | The `agent` pack | no card; `goal`, `action` and `rule` are spread over the memory and experience packs | `packs/agent` |
@@ -748,9 +750,10 @@ Each step leaves the tests passing and is useful alone.
    vocabulary, encoder and export for Morphogen.
 8. **Mappings as claims.** Read the business pack's SSSOM file, `exactMatch` across inference, a mappings board between
    two boards that share data.
-9. **The top level.** The settings table with instance defaults and board overrides; the actors board built from
-   board settings and the ledger; the ontology catalog with the licence filter, BFO 2020 as the default upper
-   ontology, and one discovery adapter (Linked Open Vocabularies first, once its terms are checked); the Ontologies,
+9. **The top level.** `settings.yaml` in place of `client.yaml` (old folders keep working, with a `deprecations.md`
+   row); the settings table with instance defaults and board overrides; the actors board built from
+   board settings and the ledger; the ontology catalog with the licence filter, gist for software and business boards and BFO
+   2020 for the rest as the default upper ontology, and one discovery adapter (Linked Open Vocabularies first, once its terms are checked); the Ontologies,
    Actors and Boards areas with one Review queue.
 
 ## 12. Decisions (2026-12-12) and what is still open
@@ -759,10 +762,11 @@ The owner's answers, as settings with defaults (section 4): "make anything that 
 
 | Question | Decided | Default |
 |---|---|---|
-| Upper ontology | one generic one as the default, the rest kept in a licence-filtered catalog | BFO 2020 (CC BY 4.0, ISO/IEC 21838-2); gist and gUFO as options |
+| Upper ontology | one generic one as the default, the rest kept in a licence-filtered catalog | BFO 2020 (CC BY 4.0, ISO/IEC 21838-2); gist (CC BY 4.0) for boards that speak `software` or `business`; gUFO as an option |
 | The ledger's weight | a setting | an audit log beside the state; replay check off |
 | Hash chain | a setting | `auto`: on for boards that are shared or leave this machine |
-| Forget | a setting | `stub` (body gone, line and hash stay); `erase` for personal data that must go |
+| Forget | a setting | `stub` (body gone, line and hash stay); `erase` for personal data that must go, always by a person |
+| The settings file | `settings.yaml` in place of `client.yaml` | |
 | The window's budget | a setting | counted in claims, with a token estimate as a cap |
 | A working board's end | a setting | archived whole, with its ledger |
 | "Interchange operations" | named **adapters**, for encoding, decoding and formatting | |
@@ -772,8 +776,4 @@ The owner's answers, as settings with defaults (section 4): "make anything that 
 
 Still open:
 
-1. **Names:** "speaks" and "keeps" for the two parameter sets, and `settings.yaml` in place of `client.yaml`.
-2. **BFO's fit:** BFO is realist and built for science. Is it the right default for boards about software and
-   business, or should those packs default to gist, as the setting allows?
-3. **`erase`:** resealing the chain after an erase means the chain no longer proves nothing was removed, only that
-   nothing else changed. Is a note in the ledger enough, or should an erase need a person each time?
+1. **Names:** "speaks" and "keeps" for the two parameter sets.
