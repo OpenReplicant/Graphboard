@@ -1,7 +1,9 @@
 # Boards: one kind, used as a knowledge graph or as an agent's context (design proposal, 2026-12-11)
 
-Status: a proposal, written from a conversation with the owner on 2026-12-11. Nothing here is built unless section 9
-says so. Revised on 2026-12-12 after the owner agreed there is one kind of board (below). It extends `architecture.md` (the blackboard) and `theory.md` (parts, slots, options), and picks up the
+Status: a proposal, written from a conversation with the owner on 2026-12-11. Nothing here is built unless section 10
+says so. Revised on 2026-12-12 after the owner agreed there is one kind of board, and again with his answers to the
+open questions (section 12 records them, as settings with defaults). It extends `architecture.md` (the blackboard)
+and `theory.md` (parts, slots, options), and picks up the
 "context graph" that `theory.md` set aside on 2026-12-04.
 
 What the owner settled in that conversation, in his words:
@@ -19,6 +21,11 @@ What the owner settled in that conversation, in his words:
 - On 2026-12-12: "there's not much of a difference here or just looking at different ways to interface with it and
   maybe a pre-selected ontology set for agents". Asked whether to frame it as one kind of board, with agent context a
   pack plus an interface, he said "Yes".
+- On 2026-12-12, answering the open questions: "make anything that can be an option. Adapters kind of works for both
+  encoding and decoding or formatting etc. I don't know about an upper ontology maybe we should pick one that's generic
+  and keep a catalog of everything that is available within licensing I guess. Adapters, processors, etc might be best
+  as an actor network framing". He also put ontology management, discovery and mapping at graphboard's top level,
+  "along with the actors that interface".
 
 The owner asked for the agent-context part to be designed ("i'm not sure what exactly it would look like for an agent
 context... design."). Section 5 is that design: an `agent` pack that any board can take, not a separate kind of board.
@@ -30,7 +37,7 @@ Everything else is a proposal too, to accept, change or drop.
 2. The board's **state** (`board.yaml`) is the current set of claims; the graph files are a projection of it.
 3. A **ledger** beside the state records every change: who observed or decided what, caused by what. It can be
    hash-chained.
-4. Each board declares **a few parameters**: what it speaks, what feeds it, who works on it, what it can do, what it
+4. Each board declares **a few parameters**: what it speaks, what feeds it, which actors work on it, what it can do, what it
    keeps, and who decides.
 5. There is **one kind of board**. What a board is used for comes from two choices: its **packs** (pre-selected
    ontology sets, as `software`, `business`, `memory` and `experience` are today) and its **interfaces** (how something
@@ -44,10 +51,11 @@ Everything else is a proposal too, to accept, change or drop.
 | Channels | where inputs come from: files, repos, databases, APIs, messages, other boards | `sources.py`, notes, fetch |
 | Encoders | turn an input into claims in the board's vocabulary | pack encoders, `extract.py` |
 | Processors | read claims, write claims or answers, on a trigger | pack processors, `same.py`, `compat.py` |
-| Actors | change something outside the board | nothing yet (section 5.4) |
+| Actions | change something outside the board | nothing yet (section 5.4) |
 | Decoders | turn claims into an output for a reader | `export`, `render`, `context` |
 
-What differs from board to board is not these parts but which packs it speaks and which interfaces it is used
+Whatever does any of these, a person, a script or a model, is an actor (section 7). What differs from board to
+board is not these parts but which packs it speaks and which interfaces it is used
 through:
 
 | A board used as | Packs | Interfaces |
@@ -105,7 +113,7 @@ One ledger line:
 Operations: `observe`, `decide` (approve, reject, same, undo), `act`, `archive`, `restore`, `forget`, `see` (what an
 agent's window held when it acted, section 5.4), `settings` (a parameter changed).
 
-**Hash chain (optional, `ledger: {chain: true}`):** each line's `prev` is the hash of the previous line's `body_hash`
+**Hash chain (a setting, `ledger.chain`, section 4):** each line's `prev` is the hash of the previous line's `body_hash`
 and `prev`, not of its body. That lets `forget` remove a body (section 6) and keep the chain whole: the line stays, with
 its `body_hash`, and the body is gone. This is the same idea as Morphogen's evidence file (hash-chained, `--verify
 --against COPY`), so the two can be checked the same way.
@@ -127,8 +135,8 @@ strength, because each one hangs off the core.
 ### Layer 0: the core
 
 Six anchor types. A board's items do not have to use them as types; every other type points at one of them with
-`is:`. Each anchor maps to an upper ontology instead of committing to one (BFO 2020 and gist are the two candidates;
-the term names below are from general knowledge and need checking against each before `core.yaml` is written).
+`is:`. Each anchor maps to the instance's upper ontology, a setting whose default is BFO 2020 (below). The term names
+below are from general knowledge; copy the IRIs from `bfo-core.owl` and gist's release before `core.yaml` is written.
 
 ```yaml
 # core.yaml (proposed)
@@ -160,6 +168,62 @@ The slot idea from `theory.md` is already this core: a slot is a `role`, an opti
 `candidates` (fits, fails, unknown) checks the option's qualities against what the role `requires`. The design module
 keeps `parameter`, `port`, `connection` and `catalog`; `slot` and `fills` become core because every vocabulary needs
 them.
+
+### The upper ontology: a default, and the others as options
+
+The owner asked for one generic upper ontology, picked as a default, with the others kept as options. The upper
+ontology is an instance setting (`ontology.upper`); the six anchors stay graphboard's own and map to whichever is set,
+so changing it changes the mappings, not the boards.
+
+| Option | Licence | Size and flavour | Status |
+|---|---|---|---|
+| **BFO 2020** (default) | CC BY 4.0 (the BFO-2020 repository's README) | about 35 classes; realist, built for science; no class for agents | ISO/IEC 21838-2 standardizes it; the base of the OBO Foundry ontologies |
+| gist 14.1.0 | CC BY 4.0; terms used must stay in gist's namespace | about 100 classes; pragmatic, for business and enterprise data | Semantic Arts; released April 2026 |
+| gUFO | CC BY 4.0 | a lightweight OWL form of UFO; kinds, roles, relators, events; for knowledge graphs | NEMO, University of Espírito Santo |
+| none | | the six anchors alone | |
+
+Why BFO 2020 as the default: it is the one standardized generic upper ontology (ISO/IEC 21838-2), it is small, and the
+largest family of open domain ontologies is built on it, so a board that imports one of them lines up without a
+mapping. Its gaps for graphboard are an agent class (taken from PROV-O, W3C) and a business flavour, which is where gist
+is the better option for business boards. A board may name its own (`speaks` can carry `upper: gist`); mappings between
+the upper ontologies are mapping claims like any other.
+
+Sources, read on 2026-12-12 (some pages through stored copies from September and October 2026):
+[BFO-2020 repository](https://github.com/BFO-ontology/BFO-2020), [BFO 2020 on the NCOR wiki](https://www.ncorwiki.buffalo.edu/index.php/BFO_2020),
+[gist](https://www.semanticarts.com/gist/), [gist repository](https://github.com/semanticarts/gist),
+[gUFO paper](https://arxiv.org/html/2603.20948). The BFO class count and the OBO claim are from general knowledge.
+
+### The ontology catalog and discovery
+
+"Keep a catalog of everything that is available within licensing": the catalog is a board, as the shared catalog
+board (`~/Clients/catalog`) already is, and each ontology on it is an option for a slot ("upper ontology", "vocabulary
+for organisations", "vocabulary for software"), in the design module's terms. So choosing a vocabulary is `candidates`
+on a slot, with licence as one of the slot's `requires`.
+
+```yaml
+# on the catalog board (illustrative: the cited file and line are made up)
+items:
+  slot:
+    upper-ontology:
+      requires: {licence: {one_of: [CC0-1.0, CC-BY-4.0, CC-BY-SA-4.0, W3C, MIT, BSD-3-Clause, Apache-2.0]}}
+  option:
+    bfo-2020:
+      title: Basic Formal Ontology 2020
+      fills: upper-ontology
+      licence: CC-BY-4.0
+      proof: {licence: 'stated | material/public/bfo-2020-readme.txt:L40 | "Creative Commons Attribution 4.0"'}
+      classes: 35
+      source: https://github.com/BFO-ontology/BFO-2020
+```
+
+- **Discovery** is an adapter over ontology registries: it searches them for a word before a board invents a type,
+  and offers matches as options with their licence. Candidates to read first: Linked Open Vocabularies, the OBO
+  Foundry registry, Ontobee and BioPortal (named from general knowledge; their licence metadata and terms of use are
+  not checked here).
+- **The licence filter** is a setting (`ontology.licences`, section 4). An ontology outside it can still be listed,
+  shown as not allowed, so the catalog says what exists and why it is not used.
+- **Import on use** stays the rule (section 3, "Keeping bloat down"): the catalog lists, a board imports a term when an
+  item first uses it.
 
 ### Layer 2: a vocabulary is a pack, anchored
 
@@ -215,7 +279,7 @@ into six sets. A board declares only what it uses; every set has a default.
 |---|---|---|
 | `speaks` | vocabularies (packs, modules) | `[core]` |
 | `sources` | what feeds it: folders, repos, databases, APIs, other boards, streams | none |
-| `agents` | who works on it, in which role, and what each may read and write | the person, and the pack's tools |
+| `actors` | who works on it, human or not, in which role, and what each may read and write (section 7) | the person, and the pack's tools |
 | `actions` | what it can do in the world | none |
 | `keeps` | the window, retention, archive, forgetting, the ledger | everything stays; no window |
 | `decides` | approval, sealing, who sees it | `approve: add` |
@@ -231,7 +295,7 @@ speaks: [core, design, backstage, tosca]
 sources:
   substrate: {folder: ~/Projects/Substrate}
   morphogen: {git: ~/Projects/Morphogen}
-agents:
+actors:
   person:   {may: [observe, decide]}
   mapper:   {kind: model, skill: skills/map, may: [observe], writes: [component, api, slot, fills]}
 keeps:
@@ -241,8 +305,30 @@ keeps:
 decides: {approve: add}
 ```
 
-The file's name (`client.yaml`, `board.yaml`'s `settings:`, or a new `board.settings.yaml`) is left to the owner, as
-`deprecations.md` already notes for `client.yaml`.
+The file's name is still open: `settings.yaml` is proposed in place of `client.yaml`, a name left from the
+business-only days (`deprecations.md`).
+
+### Every choice is a setting with a default
+
+The owner: "make anything that can be an option". Each choice the design would otherwise fix is a setting, with a
+default in the instance's `graphboard.yaml` (which only the person writes, as `store`, `same` and `recall` are today)
+and an override in a board's settings. The defaults are the answers proposed on 2026-12-12.
+
+| Setting | Options | Default |
+|---|---|---|
+| `ontology.upper` | `bfo-2020`, `gist`, `gufo`, `none` | `bfo-2020` |
+| `ontology.licences` | a list of licence ids | open licences that allow redistribution (CC0, CC BY, CC BY-SA, W3C, MIT, BSD, Apache); non-commercial and no-derivatives excluded |
+| `ledger.role` | `audit` (the state is the record), `record` (the state is rebuilt from it) | `audit` |
+| `ledger.replay_check` | `true`, `false` | `false` |
+| `ledger.chain` | `on`, `off`, `auto` (on when the board is shared or leaves this machine) | `auto` |
+| `forget.mode` | `stub` (body gone, line and hash stay), `erase` (the line goes too and the chain is resealed from there, with a note) | `stub`; `erase` allowed for personal data |
+| `window.budget` | `{claims: N}`, `{tokens: N}`, or both | `{claims: 40, tokens: 8000}`: counted in claims, with a rough token estimate as a cap |
+| `finished` (a working board's end) | `archive` (whole, with its ledger), `summarize` (summary into a mounted board, then discard), `keep` | `archive` |
+| `approve` | `review`, `add`, `auto` | `add` (as today) |
+| `exports.backstage` | `true`, `false` | `true` for boards that speak `backstage` |
+
+Actors and adapters are options too, in the same way: the board says which adapter, processor or model fills each role
+(section 7), and `candidates` can compare the alternatives.
 
 ## 5. The `agent` pack: any board as an agent's context
 
@@ -369,7 +455,7 @@ items:
       effects:                                                       # what it is expected to change
         - {add: booking, with: {by: "@plumber", at: "@when"}}
         - {set: {item: t-3, status: done}}
-      runs: {adapter: calendar, op: create_event}                    # the adapter that does it (section 7)
+      runs: {adapter: calendar, op: create_event}                    # the adapter that does it (section 8)
       evidence: ['stated | the user | "book whoever can come first"']
 ```
 
@@ -382,12 +468,13 @@ items:
 - **Small for the main agent:** a board can give its main agent two or three actions and leave the rest to
   processors, as the librarian proposal suggests (`note` and `ask` for memory).
 
-### 5.5 Observers and processors
+### 5.5 Observers and processors on a board
 
-Both are pack tools today (`encoders`, `processors`); a board names them under `agents` with a trigger:
+Both are pack tools today (`encoders`, `processors`); a board names them under `actors` with a trigger (section 7
+frames all of them as one actor network):
 
 ```yaml
-agents:
+actors:
   user:      {kind: person, may: [observe, decide]}
   assistant: {kind: model, model: claude-code/sonnet, may: [observe, act], writes: [message, task, note],
               reads: window:assistant}
@@ -412,7 +499,7 @@ One shared board is the blackboard of `architecture.md`. Agents coordinate throu
 - **Disagreement stays side by side.** Two agents' conflicting claims are both kept, each with its agent; a person or a
   trust function (librarian §3) decides, and the loser goes under `was:`.
 - **Nothing grades itself.** A board may host critics, but a judge of the agents' own work (Morphogen) reads exported
-  claims and runs as another user; it is never one of the board's `agents`. The owner's segregation rule applies here
+  claims and runs as another user; it is never one of the board's `actors`. The owner's segregation rule applies here
   unchanged.
 
 ```yaml
@@ -420,7 +507,7 @@ One shared board is the blackboard of `architecture.md`. Agents coordinate throu
 name: Kitchen leak
 speaks: [core, actions, home]
 sources: {memory: {board: ../memory}, inbox: {adapter: gmail, read_only: true}}
-agents:
+actors:
   user:    {kind: person, may: [observe, decide, act]}
   planner: {kind: model, model: claude-code/sonnet, writes: [task, goal], reads: window:planner}
   worker:  {kind: model, model: claude-code/haiku, writes: [message, result], may: [act], reads: window:worker}
@@ -459,22 +546,62 @@ Five operations, all ledgered, all available on the CLI, MCP and HTTP, all subje
 | `archive` | leaves the board's state; kept in `.graphboard/archive/`, still citable by id | `restore` | `archive` |
 | `forget` | the claim and its body are removed everywhere, including the ledger body and the archive | none | `forget` (the line keeps only its `body_hash`) |
 
-- `forget` is what "off the record" and a request to delete need; the hash chain stays whole (section 2).
+- `forget` is what "off the record" and a request to delete need. With `forget.mode: stub` (the default) the hash
+  chain stays whole (section 2); with `erase` the line goes too and the chain is resealed from that point, with a note
+  that says so.
 - A claim that cites an archived claim still resolves; one that cites a forgotten claim becomes a question ("this rested
   on something that was forgotten").
 - Retention rules (`keeps.retention`) are the automatic form: `match` (type, age, stale, unused for, a flag) and `do`
   (one of the five). Rules run on a schedule or at board close, and say what they did in the ledger.
 
-## 7. Interchange operations: adapters
+## 7. Actors: an actor network
 
-The owner's "interchange operations" are `architecture.md`'s adapters, named for what they do between a source and a
-board. One adapter is one source kind's:
+The owner: "Adapters, processors, etc might be best as an actor network framing". In actor-network theory (Latour,
+Callon, Law) people and things that act are described on the same footing, and what something is follows from what it
+is connected to. That fits graphboard: a person approving, a script encoding, a decision model typing and a language
+model planning all do the same few things to a board, observe, decide or act, and the ledger records them alike.
+
+- **Every actor is an item**, of the core anchor `agent` (PROV-O's `prov:Agent`), on the instance's **actors board**:
+  people, models, adapters, processors, observers, Cascode cascades, the judge (which reads exports and writes
+  nothing to a board). Its kind (`person`, `model`, `adapter`, `processor`, `observer`) is a property, not a separate
+  type, so they sit on one footing.
+- **The network is the links between them and boards:** `reads`, `writes`, `triggers` (this actor's write starts that
+  one), `actedOnBehalfOf` (PROV-O: a model acting for a person), `fills` (the actor fills a role, such as "same-or-new
+  decider"). The actors board is then the graph of the system itself, which the self board and Morphogen's catalog
+  already describe in part.
+- **PROV-O covers the rest:** each ledger line is a `prov:Activity` by an actor (`prov:wasAssociatedWith`), the claims it
+  saved are `prov:Entity`s that `prov:wasGeneratedBy` it, and the claims it read are `prov:used`. The ledger is a PROV
+  record without any extra store.
+- **Actors are options.** Each role an actor plays is a slot ("encoder for PDFs", "same-or-new decider", "planner for
+  this board"), and the rule, script, decision model or language model that could fill it are options, compared with
+  `candidates` and, where it matters, judged by Morphogen. `theory.md` already says each role is a slot with options;
+  this puts the actors themselves in the graph so the choice can be computed.
+- **What an actor may do** is the `allowed` operation, read from its `reads` and `writes` links, enforced in the board
+  interface. A board's `actors` setting (section 4) is its slice of the network.
+
+```yaml
+# on the actors board
+items:
+  agent:
+    pete:        {title: Pete, kind: person}
+    planner:     {title: Planner, kind: model, model: claude-code/sonnet, actedOnBehalfOf: pete,
+                  reads: kitchen-leak, writes: kitchen-leak, fills: planner-role}
+    gmail:       {title: Gmail adapter, kind: adapter, reads: inbox, writes: kitchen-leak, triggers: librarian}
+    librarian:   {title: Librarian, kind: processor, reads: kitchen-leak, writes: memory, fills: same-or-new-role}
+    morphogen:   {title: Morphogen judge, kind: processor, reads: exports}
+```
+
+## 8. Adapters: encoding, decoding, formatting
+
+The owner's "interchange operations" are adapters, a word that covers both directions: encoding a source into claims,
+and decoding or formatting claims into another format. They are `architecture.md`'s adapters, and actors in the
+network above. One adapter is one source kind's or one format's:
 
 | Direction | Operation | Today |
 |---|---|---|
 | in | `list`, `read`, `locate` (a locator with a fingerprint), `changed(since)` | folders and git repos (`sources.py`) |
 | in | encode: source to claims in the board's vocabulary, each with its locator | pack encoders, `extract.py`, `python_map.py` |
-| out | decode: board to a format (Turtle, JSON lines, Backstage files, a report) | `export`, `render`, pack decoders |
+| out | decode or format: board to a format (Turtle, JSON lines, Backstage files, SSSOM, a report) | `export`, `render`, pack decoders |
 | out | act: change the source (create an event, write a row) | nothing |
 
 Locators per kind, so a claim can be checked and marked stale later: `path:L10-L14@sha`, `repo@commit:path`,
@@ -492,7 +619,7 @@ sources:
   repo:   {git: ~/Projects/Cascode}
 ```
 
-## 8. Backstage: one vocabulary and an export
+## 9. Backstage: one vocabulary and an export
 
 Backstage's catalog format stays where it carries weight and stops being the schema of everything:
 
@@ -505,7 +632,7 @@ Backstage's catalog format stays where it carries weight and stops being the sch
   `lifecycle: candidate` is a claim about the option (a status), not a type. The export writes these back into
   Backstage's shape (`type: role`, `lifecycle: candidate`) for Morphogen until Morphogen reads something else.
 
-## 9. Graphboard as it is, against this design
+## 10. Graphboard as it is, against this design
 
 ### What exists
 
@@ -532,17 +659,20 @@ Backstage's catalog format stays where it carries weight and stops being the sch
 |---|---|---|
 | Ledger | observations are not recorded; no `cause`, `agent`, `activity`; no chain; no replay check | `approval.log` becomes `ledger.append`; `storage.py` gains it |
 | Core anchors | `core.yaml` has two relations and no anchors; no `is:` on pack types | `core.yaml`, packs, `map_vocabulary` |
-| Parameters | `speaks`, `agents`, `actions`, `keeps` do not exist; settings are spread over `client.yaml` keys | `client.yaml` (or its successor) |
+| Parameters | `speaks`, `actors`, `actions`, `keeps` do not exist; settings are spread over `client.yaml` keys | `client.yaml` (or its successor) |
 | Mappings as claims | the SSSOM file is not read | a `mappings` module |
 | Archive, forget, summarize, restore | only `undo` and `was:` | `board.py` operations |
 | The `agent` pack | no card; `goal`, `action` and `rule` are spread over the memory and experience packs | `packs/agent` |
 | Window | no budget, no pinned or salience, no per-agent window, no `see` record | `window.py` over `recall.py` |
 | Actions | no action items that run; no `act`; no adapters that change a source | `actions` module, `board.act` |
 | Cascode environment | a board cannot be observed and acted on as an environment | an MCP `observe`/`execute` pair, as `cascode/envs/mcp.py` reads |
-| Agents and `allowed` | approval covers writes by mode, not by agent; nothing covers reads | `board.allowed` |
+| Actors and `allowed` | approval covers writes by mode, not by agent; nothing covers reads | `board.allowed` |
 | Triggers and depth | `watch` is one step; observers of the board do not exist | `watch` grows `on:` |
-| Interchange | folders and git only; no database, API or board-to-board adapter | adapters in packs |
+| Adapters | folders and git only; no database, API or board-to-board adapter | adapters in packs |
 | Backstage | no encoder, no decoder | `packs/software` |
+| Settings with defaults | each choice is fixed in code; `graphboard.yaml` holds only `store`, `same`, `recall` | `graphboard.yaml`, board settings |
+| Ontology catalog and discovery | the shared catalog board exists; no ontologies on it, no licence filter, no registry search | the catalog board, a discovery adapter |
+| Top level | the dashboard lists boards only | Ontologies, Actors, Boards, one Review |
 
 ### Exposure: every operation on all three surfaces
 
@@ -558,6 +688,25 @@ Backstage's catalog format stays where it carries weight and stops being the sch
 | ledger | `ledger FOLDER [--verify] [--since N]` | `ledger` (read only) | `GET /c/<b>/ledger` |
 | settings | `settings FOLDER` | `overview` shows them | `GET /c/<b>/settings` |
 
+### The top level: Ontologies, Actors, Boards, and Review across them
+
+Today the dashboard's top level is a list of boards; vocabularies and actors show only inside each board. The owner
+put "ontology management and discovery and mapping" at the top, "along with the actors that interface". Proposed top
+level, three areas and one queue:
+
+1. **Ontologies.** Every vocabulary and pack in use, with its licence, its anchor mappings and which boards speak it.
+   **Discovery:** search the catalog and outside registries for a word before a type is invented, with matches shown as
+   options and their licence (allowed, or not and why). **Mappings:** between vocabularies, with kind (`exactMatch`,
+   `closeMatch`), confidence, evidence and whether each is confirmed or waiting. The upper ontology setting lives here.
+2. **Actors.** The actor network (section 7) as a list and a graph: every person, model, adapter, processor and
+   observer; for each, the boards it reads and writes, its interface (CLI, MCP, Cascode's environment adapter, the
+   content screen), the role it fills and its alternatives, its last activity from the ledger, and anything of its
+   waiting in Review.
+3. **Boards.** As now, each showing the packs it speaks and the actors attached to it; opening one goes to its content
+   screen.
+4. **Review** cuts across the three: new types, proposed mappings, a new actor or a change to what one may do, and the
+   boards' held changes land in one queue, each tagged with where it came from.
+
 ### The content screen (`cms.html`)
 
 A section appears only when the board uses what it shows, as module sections do today, so a plain knowledge graph board
@@ -569,7 +718,7 @@ looks as it does now.
   changed; "what did we hold on date X" shows the board as replayed to that point; the chain's check result on top.
 - **Window** (boards with the `agent` pack): per agent, what is in the window now, why (always, ranked, mounted), the budget used, and
   buttons to pin, unpin and evict. The rendered text below it, exactly as the agent sees it.
-- **Agents** (boards with the `agent` pack): each participant, its role, what it may read and write, its trigger, its last writes.
+- **Actors** (every board): each actor attached to this board, its role, what it may read and write, its trigger, its last writes.
 - **Actions** (boards with actions): each action, whether its precondition holds now, its candidates, its risk, a Run
   button that goes through approval; past runs with predicted against observed effects.
 - **Archive**: what left the board, when and by which rule, with Restore; forgotten claims show only as "forgotten on
@@ -579,7 +728,7 @@ looks as it does now.
 - The **chat** beside the board becomes one participant's view: it shows that agent's window, so the person sees what
   the model sees.
 
-## 10. What to build first, in order
+## 11. What to build first, in order
 
 Each step leaves the tests passing and is useful alone.
 
@@ -595,20 +744,36 @@ Each step leaves the tests passing and is useful alone.
    MCP `observe`/`execute` pair so a Cascode cascade can drive a board. The Actions section.
 6. **Agents.** Participants, `allowed` per agent for reads and writes, triggers with a depth limit, per-agent windows,
    tasks with `takenBy`. The Agents section. Multi-agent boards work from here.
-7. **Interchange and Backstage.** The `board:` locator, one database adapter (Postgres, read only), the Backstage
+7. **Adapters and Backstage.** The `board:` locator, one database adapter (Postgres, read only), the Backstage
    vocabulary, encoder and export for Morphogen.
 8. **Mappings as claims.** Read the business pack's SSSOM file, `exactMatch` across inference, a mappings board between
    two boards that share data.
+9. **The top level.** The settings table with instance defaults and board overrides; the actors board built from
+   board settings and the ledger; the ontology catalog with the licence filter, BFO 2020 as the default upper
+   ontology, and one discovery adapter (Linked Open Vocabularies first, once its terms are checked); the Ontologies,
+   Actors and Boards areas with one Review queue.
 
-## 11. Open questions for the owner
+## 12. Decisions (2026-12-12) and what is still open
 
-1. **Upper ontology:** map the six anchors to both BFO and gist (proposed), pick one, or keep them graphboard's own with
-   no mapping until needed?
-2. **The ledger's weight:** with state as the record, is the replay check worth keeping, or is the ledger only an audit
-   log? And should `chain` be on by default, or only for boards that leave this machine?
-3. **Forget:** is "the body is gone, the line and its hash stay" what forgetting should mean, or must the line go too
-   (which breaks the chain)?
-4. **The window's budget:** in tokens (needs a tokenizer per model) or in claims (simple, model-blind)?
-5. **A working board's end:** archived whole with its ledger (proposed), or discarded after its summary is saved?
-6. **Names:** the settings file (`client.yaml`), "interchange" or "adapter", "speaks", "keeps".
-7. **Morphogen:** keep reading Backstage files that graphboard writes (proposed here), or move to a format of its own?
+The owner's answers, as settings with defaults (section 4): "make anything that can be an option".
+
+| Question | Decided | Default |
+|---|---|---|
+| Upper ontology | one generic one as the default, the rest kept in a licence-filtered catalog | BFO 2020 (CC BY 4.0, ISO/IEC 21838-2); gist and gUFO as options |
+| The ledger's weight | a setting | an audit log beside the state; replay check off |
+| Hash chain | a setting | `auto`: on for boards that are shared or leave this machine |
+| Forget | a setting | `stub` (body gone, line and hash stay); `erase` for personal data that must go |
+| The window's budget | a setting | counted in claims, with a token estimate as a cap |
+| A working board's end | a setting | archived whole, with its ledger |
+| "Interchange operations" | named **adapters**, for encoding, decoding and formatting | |
+| Adapters, processors, models, people | one **actor network** (section 7) | |
+| Morphogen | keeps reading the Backstage files graphboard exports, for now; revisit once the core is in place | `exports.backstage: true` |
+| The top level | Ontologies, Actors, Boards, with Review across them (section 10) | |
+
+Still open:
+
+1. **Names:** "speaks" and "keeps" for the two parameter sets, and `settings.yaml` in place of `client.yaml`.
+2. **BFO's fit:** BFO is realist and built for science. Is it the right default for boards about software and
+   business, or should those packs default to gist, as the setting allows?
+3. **`erase`:** resealing the chain after an erase means the chain no longer proves nothing was removed, only that
+   nothing else changed. Is a note in the ledger enough, or should an erase need a person each time?
