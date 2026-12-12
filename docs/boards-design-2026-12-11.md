@@ -1,7 +1,7 @@
-# Boards: a knowledge graph or an agent context (design proposal, 2026-12-11)
+# Boards: one kind, used as a knowledge graph or as an agent's context (design proposal, 2026-12-11)
 
 Status: a proposal, written from a conversation with the owner on 2026-12-11. Nothing here is built unless section 9
-says so. It extends `architecture.md` (the blackboard) and `theory.md` (parts, slots, options), and picks up the
+says so. Revised on 2026-12-12 after the owner agreed there is one kind of board (below). It extends `architecture.md` (the blackboard) and `theory.md` (parts, slots, options), and picks up the
 "context graph" that `theory.md` set aside on 2026-12-04.
 
 What the owner settled in that conversation, in his words:
@@ -16,9 +16,13 @@ What the owner settled in that conversation, in his words:
 - Graphboard ties sources together through "interchange operations": it "plugs into any DB, data source, or file type"
   and graphs them into shared boards, "maybe this is where we limit ontology sets".
 - Backstage's Component, API, Resource and System are "a gross oversimplification" as the schema of everything.
+- On 2026-12-12: "there's not much of a difference here or just looking at different ways to interface with it and
+  maybe a pre-selected ontology set for agents". Asked whether to frame it as one kind of board, with agent context a
+  pack plus an interface, he said "Yes".
 
 The owner asked for the agent-context part to be designed ("i'm not sure what exactly it would look like for an agent
-context... design."). Section 5 is that design. Everything else is a proposal too, to accept, change or drop.
+context... design."). Section 5 is that design: an `agent` pack that any board can take, not a separate kind of board.
+Everything else is a proposal too, to accept, change or drop.
 
 ## 1. The idea in six lines
 
@@ -28,9 +32,33 @@ context... design."). Section 5 is that design. Everything else is a proposal to
    hash-chained.
 4. Each board declares **a few parameters**: what it speaks, what feeds it, who works on it, what it can do, what it
    keeps, and who decides.
-5. A board with only the first few is a **knowledge graph**. Add a window and an action space and it is an **agent
-   context**. Same store, same checks, same ledger.
+5. There is **one kind of board**. What a board is used for comes from two choices: its **packs** (pre-selected
+   ontology sets, as `software`, `business`, `memory` and `experience` are today) and its **interfaces** (how something
+   reaches it). Add the `agent` pack to any board and it can be an agent's context, with no copied data.
 6. Every board speaks a small **shared core**, so boards with different vocabularies still link up.
+
+### Every board has the same parts
+
+| Part | Does | Today |
+|---|---|---|
+| Channels | where inputs come from: files, repos, databases, APIs, messages, other boards | `sources.py`, notes, fetch |
+| Encoders | turn an input into claims in the board's vocabulary | pack encoders, `extract.py` |
+| Processors | read claims, write claims or answers, on a trigger | pack processors, `same.py`, `compat.py` |
+| Actors | change something outside the board | nothing yet (section 5.4) |
+| Decoders | turn claims into an output for a reader | `export`, `render`, `context` |
+
+What differs from board to board is not these parts but which packs it speaks and which interfaces it is used
+through:
+
+| A board used as | Packs | Interfaces |
+|---|---|---|
+| a knowledge graph (a systems map, concepts) | `core` plus domain packs (`design`, `software`, `backstage`) | content screen, CLI, MCP `search`/`query`, SPARQL |
+| long-term memory | `core`, `memory` | the Claude Code plugin's hooks, MCP `recall` |
+| an agent's context | any of the above plus `agent` | MCP (window and actions), Cascode's environment adapter, the chat beside the content screen |
+| a world an agent learns | `core`, `experience`, `agent` | Cascode's environment adapter, traces in |
+
+The rows overlap on purpose: a systems map with the `agent` pack is both a knowledge graph and the context of the agent
+that maintains it, and the same claims serve both.
 
 ## 2. Claims, state and the ledger
 
@@ -192,10 +220,12 @@ into six sets. A board declares only what it uses; every set has a default.
 | `keeps` | the window, retention, archive, forgetting, the ledger | everything stays; no window |
 | `decides` | approval, sealing, who sees it | `approve: add` |
 
-A knowledge graph board uses the first three and the last. An agent context board uses all six.
+Every board has all six sets. A board read only as a knowledge graph usually leaves `actions` empty and has no
+window; the `agent` pack (section 5) brings the vocabulary for the window and actions, whose settings go under
+`keeps.window` and `actions`.
 
 ```yaml
-# a knowledge graph board: the systems map
+# a board used as a knowledge graph: the systems map
 name: Substrate systems
 speaks: [core, design, backstage, tosca]
 sources:
@@ -214,19 +244,51 @@ decides: {approve: add}
 The file's name (`client.yaml`, `board.yaml`'s `settings:`, or a new `board.settings.yaml`) is left to the owner, as
 `deprecations.md` already notes for `client.yaml`.
 
-## 5. The board as an agent context
+## 5. The `agent` pack: any board as an agent's context
 
-### 5.1 What an agent context is
+An agent's context is not a kind of board. It is a pack, a pre-selected ontology set like the existing ones, that any
+board can take, plus the interfaces that serve it. Like the `design` module, it adds to a board's own pack rather than
+replacing it: a board has it when its settings say `speaks: [..., agent]` (or `modules: [agent]` today), or as soon as
+it uses one of its words.
 
-An agent at a turn sees something and can do something. A context board makes both explicit, and keeps them as claims:
+```yaml
+# packs/agent/pack.yaml (proposed)
+title: Agent
+module:
+  fields: [pinned, expires, risk, when, effects, params, takenBy]
+types:
+  goal:        {is: information, note: "something wanted; in every window while open"}
+  task:        {is: process, note: "work toward a goal: status, takenBy"}
+  message:     {is: information, note: "something said: who, to whom, when"}
+  observation: {is: information, note: "something seen in the world, with when"}
+  result:      {is: information, note: "what an action returned"}
+  action:      {is: role, note: "something an agent can do: params, when, effects, risk"}
+  rule:        {is: information, note: "what an action changes, and when; learned and scored"}
+  summary:     {is: information, note: "claims compressed into one, derivedFrom them"}
+relations:
+  takenBy:  {labels: [Taken by, Has taken]}
+  addressedTo: {labels: [Addressed to, Received]}
+processors:
+  window:    {run: scripts/window.py, does: "what one agent sees now, under its budget"}
+  retention: {run: scripts/retention.py, does: "the keeps.retention rules: summarize, archive, forget"}
+decoders:
+  observe:   {run: scripts/observe.py, does: "the window as a Cascode Observation, the actions as candidates"}
+```
+
+The memory pack's `goal` and the experience pack's `action` and `rule` would come from this pack, so a memory board or
+an experience board takes it instead of defining them again.
+
+### 5.1 What an agent's context is
+
+An agent at a turn sees something and can do something. The `agent` pack makes both explicit, and keeps them as claims:
 
 - **what it sees** is the **window**: a projection of the board under a budget, rendered for that agent;
 - **what it can do** is the **action space**: action items with preconditions and effects;
 - **what happens** is observed back onto the board as claims, by observers, and reacted to by processors.
 
 This is the same shape as Cascode's environment contract (`cascode/core/env.py`: `observe` returns an `Observation`
-with `text`, `fields` and `candidates`; `execute` runs an action). So a context board **is** a Cascode environment:
-`observe` renders the window, `execute` runs an action, and Cascode's action space (risk levels `read`, `write`,
+with `text`, `fields` and `candidates`; `execute` runs an action). So any board with the `agent` pack can be served as a
+Cascode environment, which is one more interface and not a kind of board: `observe` renders the window, `execute` runs an action, and Cascode's action space (risk levels `read`, `write`,
 `destructive`; every parameter a finite set or `author: s2`) compiles from the board's action items. Graphboard then
 needs no agent loop of its own: Claude Code over MCP, a Cascode cascade, or a person in the UI can each drive the same
 board.
@@ -261,9 +323,9 @@ The window is computed at each turn:
 1. **Always in:** the goal, open tasks of this agent, pinned claims.
 2. **Ranked in,** until the budget is spent: `recall` against the latest event (by words, along links, with embeddings
    when set), times salience, times recency. These are the scores `recall.py` already computes, plus two factors.
-3. **Mounted boards:** a context board can name long-lived boards (memory, concepts, a systems map) under `sources`.
+3. **Mounted boards:** a board used as context can name other, long-lived boards (memory, concepts, a systems map) under `sources`.
    Their claims enter the window by reference (`memory:ortiz-plumbing`), never copied, so the knowledge graph stays the
-   original and the context board stays small.
+   original and the working board stays small.
 4. **Rendered** by a decoder for the reader: text for a language model, `fields` and `candidates` for a decision model,
    a panel for a person.
 
@@ -317,12 +379,12 @@ items:
 - **Predicted against observed:** the `effects` are a prediction. The experience pack already learns, by counting, what
   each action changes and scores it on held-back episodes. Here it compares `effects` with what was observed, which
   makes the "intended against observed" drift of `librarian-proposal-2026-12-10.md` §5 a board-level check.
-- **Small for the main agent:** a context board can give its main agent two or three actions and leave the rest to
+- **Small for the main agent:** a board can give its main agent two or three actions and leave the rest to
   processors, as the librarian proposal suggests (`note` and `ask` for memory).
 
 ### 5.5 Observers and processors
 
-Both are pack tools today (`encoders`, `processors`); a context board names them under `agents` with a trigger:
+Both are pack tools today (`encoders`, `processors`); a board names them under `agents` with a trigger:
 
 ```yaml
 agents:
@@ -354,7 +416,7 @@ One shared board is the blackboard of `architecture.md`. Agents coordinate throu
   unchanged.
 
 ```yaml
-# a multi-agent context board
+# a board made for one task, with the agent pack and three agents
 name: Kitchen leak
 speaks: [core, actions, home]
 sources: {memory: {board: ../memory}, inbox: {adapter: gmail, read_only: true}}
@@ -376,11 +438,14 @@ keeps:
 decides: {approve: add, actions: {book: ask}}
 ```
 
-### 5.7 A context board's life
+### 5.7 A working board's life
 
-A context board is made for a conversation, a task or a run, and lives as long as it. When it closes, retention runs:
+Some boards are made for one conversation, task or run (a working board) and live as long as it. When it closes,
+retention runs:
 events are summarized into the mounted memory board (a reviewed step, as `theory.md` asks for moving client lessons
-into `mine`), and the context board is archived whole. Its ledger stays, so the run can be replayed or audited.
+into `mine`), and the working board is archived whole. Its ledger stays, so the run can be replayed or audited. A
+long-lived board with the `agent` pack, such as the memory board or a systems map its agent maintains, has no end; its
+retention rules run on a schedule instead.
 
 ## 6. Forgetting and archiving, as operations
 
@@ -470,6 +535,7 @@ Backstage's catalog format stays where it carries weight and stops being the sch
 | Parameters | `speaks`, `agents`, `actions`, `keeps` do not exist; settings are spread over `client.yaml` keys | `client.yaml` (or its successor) |
 | Mappings as claims | the SSSOM file is not read | a `mappings` module |
 | Archive, forget, summarize, restore | only `undo` and `was:` | `board.py` operations |
+| The `agent` pack | no card; `goal`, `action` and `rule` are spread over the memory and experience packs | `packs/agent` |
 | Window | no budget, no pinned or salience, no per-agent window, no `see` record | `window.py` over `recall.py` |
 | Actions | no action items that run; no `act`; no adapters that change a source | `actions` module, `board.act` |
 | Cascode environment | a board cannot be observed and acted on as an environment | an MCP `observe`/`execute` pair, as `cascode/envs/mcp.py` reads |
@@ -501,9 +567,9 @@ looks as it does now.
   use each, and the unanchored words as questions.
 - **History** (new, every board): the ledger as a timeline, filterable by agent and operation; each line opens what it
   changed; "what did we hold on date X" shows the board as replayed to that point; the chain's check result on top.
-- **Window** (context boards): per agent, what is in the window now, why (always, ranked, mounted), the budget used, and
+- **Window** (boards with the `agent` pack): per agent, what is in the window now, why (always, ranked, mounted), the budget used, and
   buttons to pin, unpin and evict. The rendered text below it, exactly as the agent sees it.
-- **Agents** (context boards): each participant, its role, what it may read and write, its trigger, its last writes.
+- **Agents** (boards with the `agent` pack): each participant, its role, what it may read and write, its trigger, its last writes.
 - **Actions** (boards with actions): each action, whether its precondition holds now, its candidates, its risk, a Run
   button that goes through approval; past runs with predicted against observed effects.
 - **Archive**: what left the board, when and by which rule, with Restore; forgotten claims show only as "forgotten on
@@ -523,8 +589,8 @@ Each step leaves the tests passing and is useful alone.
 2. **Core anchors and `speaks`.** `core.yaml` with the six anchors and the shared relations; `is:` on the existing
    packs' types; `check` lists unanchored words and unused vocabularies. No item changes type.
 3. **Archive, restore, summarize, forget.** With retention rules and the Archive section.
-4. **The window.** `pinned`, `expires`, `salience`, `seen`; the budget and ranking over `recall.py`; mounted boards; the
-   `see` ledger line; `window` on CLI, MCP and HTTP; the session hook uses it; the Window section.
+4. **The `agent` pack, first the window.** The pack card; `pinned`, `expires`, `salience`, `seen`; the budget and
+   ranking over `recall.py`; mounted boards; the `see` ledger line; `window` on CLI, MCP and HTTP; the session hook uses it; the Window section.
 5. **Actions and the environment wire.** Action items, `act` with approval by risk, predicted against observed, and the
    MCP `observe`/`execute` pair so a Cascode cascade can drive a board. The Actions section.
 6. **Agents.** Participants, `allowed` per agent for reads and writes, triggers with a depth limit, per-agent windows,
@@ -543,6 +609,6 @@ Each step leaves the tests passing and is useful alone.
 3. **Forget:** is "the body is gone, the line and its hash stay" what forgetting should mean, or must the line go too
    (which breaks the chain)?
 4. **The window's budget:** in tokens (needs a tokenizer per model) or in claims (simple, model-blind)?
-5. **A context board's end:** archived whole with its ledger (proposed), or discarded after its summary is saved?
+5. **A working board's end:** archived whole with its ledger (proposed), or discarded after its summary is saved?
 6. **Names:** the settings file (`client.yaml`), "interchange" or "adapter", "speaks", "keeps".
 7. **Morphogen:** keep reading Backstage files that graphboard writes (proposed here), or move to a format of its own?
