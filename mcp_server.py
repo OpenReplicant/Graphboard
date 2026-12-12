@@ -268,6 +268,28 @@ def server(folder, actor="agent"):
 
     @mcp.tool()
     @told
+    def window(message: str = "") -> str:
+        """What you see on this board now, under your budget: goals, your tasks, pinned claims, then what bears on
+        MESSAGE. Claims from untrusted sources come quoted. Records what you saw in the ledger (a see line)."""
+        import window as windows
+        return json.dumps(windows.window(folder, actor, message), ensure_ascii=False)
+
+    @mcp.tool()
+    @told
+    def observe(message: str = "") -> str:
+        """The board as an environment (Cascode's contract): text, fields, candidates, terminal. Records what you saw."""
+        import boardenv
+        return json.dumps(boardenv.observe(folder, actor, message), ensure_ascii=False)
+
+    @mcp.tool()
+    @told
+    def execute(action: str, params: dict | None = None) -> str:
+        """One action on the board as an environment: note {words} (write), ask {question} (read), or finish."""
+        import boardenv
+        return json.dumps(boardenv.execute(folder, actor, action, params or {}), ensure_ascii=False)
+
+    @mcp.tool()
+    @told
     def catalog_find(words: str = "", linked_to: str = "") -> str:
         """Search the shared catalog: ontologies, places to search, options that exist. linked_to: only entries
         linked to that one."""

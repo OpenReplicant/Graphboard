@@ -893,6 +893,10 @@ def main(argv=None):
     s = sub.add_parser("undo")
     s.add_argument("folder", type=Path)
     s.add_argument("--actor")
+    s = sub.add_parser("window")
+    s.add_argument("folder", type=Path)
+    s.add_argument("agent", nargs="?", default="agent")
+    s.add_argument("--message", default="")
     s = sub.add_parser("ledger")
     s.add_argument("folder", type=Path)
     s.add_argument("--since", type=int, help="only the lines after this seq")
@@ -928,6 +932,10 @@ def main(argv=None):
         return dashboard.serve(args.clients, args.port)
     if args.command == "new":
         print(new_client(args.clients, args.name, args.pack, args.website))
+        return 0
+    if args.command == "window":
+        import window
+        print(window.window(args.folder, args.agent, args.message)["text"])
         return 0
     if args.command == "ledger":
         return ledger_command(args.folder, args.since, args.see, args.verify)
