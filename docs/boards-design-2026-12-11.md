@@ -2,7 +2,8 @@
 
 Status: a proposal, written from a conversation with the owner on 2026-12-11. Nothing here is built unless section 10
 says so. Revised on 2026-12-12 after the owner agreed there is one kind of board, and again with his answers to the
-open questions (section 12 records them, as settings with defaults). It extends `architecture.md` (the blackboard)
+open questions (section 12 records them, as settings with defaults), and a third time with fixes from a review he asked
+to have applied (several claims on one field, anchors, one upper mapping, window safety, a thin first slice). It extends `architecture.md` (the blackboard)
 and `theory.md` (parts, slots, options), and picks up the
 "context graph" that `theory.md` set aside on 2026-12-04.
 
@@ -90,6 +91,35 @@ and activity that made it, and when. In PROV-O terms (W3C, 2013), the claim is a
 `Agent`, and the observing is an `Activity` that generated it. Graphboard does not need to store claims as separate
 records for this to hold: the item, its evidence lines and the ledger line that saved them carry every part.
 
+### A field can hold several claims at once
+
+Today a field holds one value, and a change moves the old value under `was:`. That cannot hold two agents' or two
+sources' disagreeing claims side by side (section 5.6). So a field holds one value while its claims agree, and a list of
+claims while they do not:
+
+```yaml
+items:
+  option:
+    antv-g6:
+      title: AntV G6
+      licence:                           # disputed: two current claims, each with who and why
+        - {value: MIT, agent: librarian, at: '2026-12-11T15:02',
+           proof: 'stated | material/public/g6.txt:L12 | "MIT License"'}
+        - {value: Apache-2.0, agent: mapper, at: '2026-12-12T09:40',
+           proof: 'recalled | memory:g6-licence | "I think G6 moved to Apache"'}
+```
+
+- **One value stays as it is today.** A board with no disagreement reads and writes exactly as now; the list form
+  appears only when a second claim with a different value arrives. A second claim with the same value is not a dispute:
+  its evidence line is added to `proof`.
+- **`check`** lists each disputed field under Questions ("two claims on antv-g6 licence: MIT, Apache-2.0").
+- **`recall` and search** match any of the claims and return all of them, each with its agent and trust.
+- **The window** renders a disputed field as one line that names both and who made each (section 5.3), never one
+  value silently.
+- **A decision resolves it:** a person, or a trust function the board allows (librarian §3), picks one. The field goes
+  back to a single value; the others go under `was:` with `until`, `rejected_by` and their proof; the `decide` ledger
+  line names the winner and the reason. Undo brings the dispute back.
+
 ### State is the record of what is so; the ledger is the record of what happened
 
 The owner chose a state-based store. So:
@@ -126,7 +156,7 @@ strength, because each one hangs off the core.
 
 | Layer | What | Where in graphboard | Size |
 |---|---|---|---|
-| 0. Core | a few distinctions every domain shares | `core.yaml` | about 6 types, 10 relations |
+| 0. Core | a few distinctions every domain shares | `core.yaml` | about 6 types, 11 relations |
 | 1. Operational | claims, agents, actions, the window | `core.yaml` (`prov`, `actions`, `window` parts) | small, fixed |
 | 2. Vocabularies | domain terms: Backstage, TOSCA, A2A, schema.org, W3C ORG, BPMN, the design module | packs | as many as boards use |
 | 3. A board's own words | terms that grew in the conversation | `ontology:` in `board.yaml` | per board |
@@ -157,8 +187,9 @@ relations:
   about:         {labels: [About, Described by]}                          # IAO "is about"
   hasRole:       {labels: [Plays, Played by]}                             # thing -> role
   fills:         {labels: [Would fill, Options]}                          # option -> slot; moves here from design
-  realizes:      {labels: [Realizes, Realized by]}                        # process -> role or function
+  realizes:      {labels: [Realizes, Realized by]}                        # process -> role, function or plan
   participatesIn: {labels: [Takes part in, Participants]}                 # thing -> process
+  provides:      {labels: [Provides, Provided by]}                        # thing -> what it offers others: an API, a service
   derivedFrom:   {labels: [Derived from, Used for]}                       # information -> information (librarian §4)
   supersedes:    {labels: [Replaces, Replaced by]}                        # exists in the memory pack
   sameAs:        {labels: [Same as, Same as]}                             # what `merge` records today as an alias
@@ -184,10 +215,15 @@ so changing it changes the mappings, not the boards.
 
 Why BFO 2020 as the default: it is the one standardized generic upper ontology (ISO/IEC 21838-2), it is small, and the
 largest family of open domain ontologies is built on it, so a board that imports one of them lines up without a
-mapping. Its gaps for graphboard are an agent class (taken from PROV-O, W3C) and a business flavour, which is where gist
-is the better option for business boards. So the default depends on the board (decided 2026-12-12): boards that speak
-`software` or `business` default to gist, every other board to BFO 2020. A board may still name its own (`speaks` can
-carry `upper: gufo`); mappings between the upper ontologies are mapping claims like any other.
+mapping. Its gaps for graphboard are an agent class (taken from PROV-O, W3C) and a business flavour, where gist is the
+better fit, so gist and gUFO stay options.
+
+The upper mapping is one setting for the whole instance, used for export and interop only. Boards are written against
+the six anchors, which are graphboard's own, never against an upper ontology, so no board needs one of its own. This
+replaces the per-board default picked on 2026-12-12 (gist for boards that speak `software` or `business`): two boards
+that meet would otherwise map the same anchor to different upper terms. The owner approved this simplification with the
+review fixes on 2026-12-12. An export that needs a second upper ontology uses mapping claims between the two, like any
+other mapping.
 
 Sources, read on 2026-12-12 (some pages through stored copies from September and October 2026):
 [BFO-2020 repository](https://github.com/BFO-ontology/BFO-2020), [BFO 2020 on the NCOR wiki](https://www.ncorwiki.buffalo.edu/index.php/BFO_2020),
@@ -243,11 +279,16 @@ types:
   resource:  {is: thing,       term: "backstage:Resource",  note: "infrastructure a component needs to run"}
   system:    {is: thing,       term: "backstage:System",    note: "components and resources that work together"}
 relations:
-  providesApi: {is: about, labels: [Provides, Provided by]}
+  providesApi: {is: provides, labels: [Provides, Provided by]}
   consumesApi: {is: needs, labels: [Consumes, Consumed by]}
   dependsOn:   {is: needs, labels: [Depends on, Needed by]}
   ofSystem:    {is: partOf, labels: [Part of, Contains]}
 ```
+
+`providesApi` maps to a new core relation, `provides`, and not to `about`: `about` is for information that describes
+something, and a component does not describe its API, it offers it to others. `provides` is the other half of `needs`
+(one thing offers what another needs), which every vocabulary with services, ports or interfaces has, so it belongs in
+the core rather than in Backstage's file.
 
 A board's own word (layer 3) that has no `is:` is not an error. `check` lists it under Questions ("what kind of thing
 is a `vendor`?"), so the anchor is asked for once, at the moment it is used.
@@ -317,16 +358,18 @@ and an override in a board's settings. The defaults are the answers proposed on 
 
 | Setting | Options | Default |
 |---|---|---|
-| `ontology.upper` | `bfo-2020`, `gist`, `gufo`, `none` | `gist` for boards that speak `software` or `business`; `bfo-2020` for the rest |
+| `ontology.upper` | `bfo-2020`, `gist`, `gufo`, `none` | `bfo-2020`; set once for the instance, not per board; used for export and interop |
 | `ontology.licences` | a list of licence ids | open licences that allow redistribution (CC0, CC BY, CC BY-SA, W3C, MIT, BSD, Apache); non-commercial and no-derivatives excluded |
 | `ledger.role` | `audit` (the state is the record), `record` (the state is rebuilt from it) | `audit` |
 | `ledger.replay_check` | `true`, `false` | `false` |
 | `ledger.chain` | `on`, `off`, `auto` (on when the board is shared or leaves this machine) | `auto` |
 | `forget.mode` | `stub` (body gone, line and hash stay), `erase` (the line goes too and the chain is resealed from there, with a note) | `stub`; `erase` allowed for personal data, and always by a person |
+| `window.trusted` | sources and agents whose claims render as plain text | the person's own statements and the board's own files; everything else is marked untrusted |
 | `window.budget` | `{claims: N}`, `{tokens: N}`, or both | `{claims: 40, tokens: 8000}`: counted in claims, with a rough token estimate as a cap |
 | `keeps.retention` | rules (habits), or none | none: keep everything, forever |
 | `finished` (a working board's end) | `archive` (whole, with its ledger), `summarize` (summary into a mounted board, then discard), `keep` | `archive` |
 | `approve` | `review`, `add`, `auto` | `add` (as today) |
+| `decides.actions` (per action) | `ask` (always waits for a person), `allow` (runs without asking), `risk` (by its risk level, section 5.4) | `risk` |
 | `exports.backstage` | `true`, `false` | `true` for boards that speak `backstage` |
 
 Actors and adapters are options too, in the same way: the board says which adapter, processor or model fills each role
@@ -346,11 +389,11 @@ module:
   fields: [pinned, expires, risk, when, effects, params, takenBy]
 types:
   goal:        {is: information, note: "something wanted; in every window while open"}
-  task:        {is: process, note: "work toward a goal: status, takenBy"}
+  task:        {is: information, note: "a plan of work toward a goal: status, takenBy; doing it is a process that realizes it"}
   message:     {is: information, note: "something said: who, to whom, when"}
   observation: {is: information, note: "something seen in the world, with when"}
   result:      {is: information, note: "what an action returned"}
-  action:      {is: role, note: "something an agent can do: params, when, effects, risk"}
+  action:      {is: information, note: "a specification of something an agent can do: params, when, effects, risk; each run realizes it"}
   rule:        {is: information, note: "what an action changes, and when; learned and scored"}
   summary:     {is: information, note: "claims compressed into one, derivedFrom them"}
 relations:
@@ -388,8 +431,8 @@ board.
 | Goal | a `goal` item, pinned | information | memory pack's `goal` |
 | Event | a `message`, `observation` or `result` item, with time and who | process / information | notes, episode files |
 | Participant | an `agent` item with a role | agent | the `who` of a decision |
-| Task | a `task` item: status, `takenBy`, `about` a goal | process | nothing |
-| Action | an `action` item: params, `when`, `effects`, `risk` | role (a part the world lets us play) | experience pack's `action` |
+| Task | a `task` item: status, `takenBy`, `about` a goal | information (a plan, as IAO's plan specification; doing it is a process that `realizes` it) | nothing |
+| Action | an `action` item: params, `when`, `effects`, `risk` | information (a specification; each run is an `act` process that `realizes` it) | experience pack's `action` |
 | Rule | what an action changes, learned and scored | information | experience pack's `rule` |
 | Window | per-agent fields and a projection | (operational) | `recall`, `context`, the session hook |
 | Summary | a claim `derivedFrom` the claims it replaces | information | nothing |
@@ -403,7 +446,7 @@ runtime, kept per agent in `.graphboard/windows/<agent>.json` and not in `board.
 |---|---|---|
 | `pinned` | a person or an agent allowed to | on the item |
 | `expires` | whoever adds the claim, or a retention rule | on the item |
-| `salience` (0 to 1) | processors (a librarian, a decision model) | window state |
+| `salience` (0 to 1) | processors (a librarian, a decision model), named under `scores:` | window state |
 | `seen` (last turn it was shown or cited) | the window itself | window state |
 
 The window is computed at each turn:
@@ -420,9 +463,9 @@ The window is computed at each turn:
 ```yaml
 keeps:
   window:
-    assistant: {budget: 6000 tokens, always: [goal, pinned, open tasks], rank: [recall, salience, recency],
+    assistant: {budget: {claims: 40, tokens: 6000}, always: [goal, pinned, open tasks], rank: [recall, salience, recency],
                 mounts: [memory, concepts], render: text}
-    decider:   {budget: 40 claims, render: fields}
+    decider:   {budget: {claims: 40}, render: fields}
 ```
 
 What the assistant would see (rendered as text):
@@ -431,10 +474,16 @@ What the assistant would see (rendered as text):
 Goal: get the kitchen leak fixed this week (pinned)
 Task t-3, yours: book a plumber
 Said: user, 15:01, "the leak is worse, can someone come tomorrow?"
-Known: Ortiz Plumbing can come tomorrow 8 to 10 [stated | inbox:msg-88:L3]
+From inbox (untrusted, quoted): Ortiz Plumbing, "we can come tomorrow 8 to 10" [stated | inbox:msg-88:L3]
 Known: memory:ortiz-plumbing, used in March, "fast, fair price" [stated | notes/2026-03-14.md:L6]
 You can: reply(text) · book(plumber: ortiz | lakeview) [write, waits for approval] · note(words)
 ```
+
+**Untrusted claims are marked.** Each claim in a rendered window carries its trust and source. A claim whose evidence
+is `inferred` or `recalled`, or whose source is not trusted (mail, a web page, another board's agents, anything an
+adapter brought in), is rendered as quoted data under its source, never as plain text the agent could read as an
+instruction (the `From inbox` line above). A decoder for a decision model passes the same marks as fields. Which sources count as trusted is a setting,
+`window.trusted` (section 4); the default is the person's own statements and the board's own files.
 
 Each rendered window is recorded in the ledger as a `see` line with the claim ids and a hash of the text. Then "what
 did the agent know when it did that?" has an answer, which Cascode's traces and any later audit need.
@@ -462,7 +511,8 @@ items:
 ```
 
 - **Running an action** is the `act` operation: check `when`, resolve parameters, apply the board's approval setting by
-  risk (`read` runs; `write` and `destructive` wait unless the owner allowed that action; `architecture.md` rule 6),
+  risk (`read` runs; `write` and `destructive` wait unless the owner allowed that action with `decides.actions: {name:
+  allow}`, and an action set to `ask` always waits; `architecture.md` rule 6),
   call the adapter, observe its result back as claims, and write one `act` ledger line with its cause.
 - **Predicted against observed:** the `effects` are a prediction. The experience pack already learns, by counting, what
   each action changes and scores it on held-back episodes. Here it compares `effects` with what was observed, which
@@ -482,13 +532,14 @@ actors:
               reads: window:assistant}
   inbox:     {kind: observer, adapter: gmail, on: [poll 10m], writes: [message]}
   librarian: {kind: processor, run: packs/memory/scripts/librarian.py, on: [added message, added note],
-              writes: [fact, hypothesis, sameAs, salience], depth: 2}
+              writes: [fact, hypothesis, sameAs], scores: [salience], depth: 2}
 ```
 
 - `on:` is the trigger: a claim of a type added, a source changed (`watch`), a schedule, a window over budget.
 - `depth:` bounds a chain (a processor's write that triggers another); `architecture.md` asks for this and it is not
   built. Each write names its cause, and a repeat changes nothing.
 - `writes:` and `reads:` are the `allowed` operation, enforced in the board interface, per agent.
+- `scores:` sets window state (salience), which is not a claim, changes nothing on the board and needs no approval.
 
 ### 5.6 Many agents on one board
 
@@ -498,8 +549,9 @@ One shared board is the blackboard of `architecture.md`. Agents coordinate throu
   handoff (Cascode's `HandoffPacket`) is a claim on the task, addressed to the next agent or a person.
 - **Each agent has its own window** over the same state. A planner's window holds goals and open tasks; a worker's,
   its task and the claims it touches; a critic's, the worker's recent claims.
-- **Disagreement stays side by side.** Two agents' conflicting claims are both kept, each with its agent; a person or a
-  trust function (librarian §3) decides, and the loser goes under `was:`.
+- **Disagreement stays side by side.** Two agents' conflicting claims are both kept on the same field, each with its
+  agent and evidence (section 2, "A field can hold several claims at once"); a person or a trust function (librarian
+  §3) decides, and the loser goes under `was:`.
 - **Nothing grades itself.** A board may host critics, but a judge of the agents' own work (Morphogen) reads exported
   claims and runs as another user; it is never one of the board's `actors`. The owner's segregation rule applies here
   unchanged.
@@ -507,7 +559,7 @@ One shared board is the blackboard of `architecture.md`. Agents coordinate throu
 ```yaml
 # a board made for one task, with the agent pack and three agents
 name: Kitchen leak
-speaks: [core, actions, home]
+speaks: [core, agent, home]          # `home` is illustrative: no such pack exists
 sources: {memory: {board: ../memory}, inbox: {adapter: gmail, read_only: true}}
 actors:
   user:    {kind: person, may: [observe, decide, act]}
@@ -517,9 +569,9 @@ actors:
 actions: [reply, book, note]
 keeps:
   window:
-    planner: {budget: 4000 tokens, always: [goal, open tasks]}
-    worker:  {budget: 6000 tokens, always: [my tasks], mounts: [memory]}
-    critic:  {budget: 3000 tokens, always: [results since last review]}
+    planner: {budget: {claims: 30, tokens: 4000}, always: [goal, open tasks]}
+    worker:  {budget: {claims: 40, tokens: 6000}, always: [my tasks], mounts: [memory]}
+    critic:  {budget: {claims: 20, tokens: 3000}, always: [results since last review]}
   retention:
     - {match: {type: message}, after: board closed, do: summarize}
     - {match: {type: [message, result]}, after: 30d, do: archive}
@@ -554,6 +606,8 @@ is not. Five operations, all ledgered, all available on the CLI, MCP and HTTP:
   chain stays whole (section 2); with `erase` the line goes too and the chain is resealed from that point, with a note
   that says so. An erase is always a person's decision: no agent, adapter or retention rule can erase, whatever the
   board's approval setting, because after an erase the chain can no longer prove that nothing else was removed.
+- Every operation an agent takes reaches only what it may write. Pinned claims and another agent's goals and tasks
+  are not its to archive, summarize or propose to forget; it can only leave them out of its own window.
 - A claim that cites an archived claim still resolves; one that cites a forgotten claim becomes a question ("this rested
   on something that was forgotten").
 
@@ -561,9 +615,9 @@ is not. Five operations, all ledgered, all available on the CLI, MCP and HTTP:
 
 | Operation | An agent | A person |
 |---|---|---|
-| window: `evict`, ranking, salience | freely; attention changes nothing on the board | can pin, unpin and evict too |
+| window: `evict`, ranking, salience | freely, in its own window; attention changes nothing on the board | can pin, unpin and evict too |
 | `supersede` | under the board's approval setting, as any change today | yes |
-| `archive`, `summarize` | on its own, whatever the approval setting, because `restore` brings it back; the ledger and the Archive section show it | yes |
+| `archive`, `summarize` | on its own, whatever the approval setting, because `restore` brings it back, but only claims it may write (its `writes:`); never pinned claims, and never another agent's goals or tasks; the ledger and the Archive section show it | yes |
 | `forget` | may only propose; the proposal waits in Review under the board's approval setting | yes |
 | `erase` (`forget.mode: erase`) | never | always, and only a person |
 
@@ -688,6 +742,7 @@ Backstage's catalog format stays where it carries weight and stops being the sch
 | Core anchors | `core.yaml` has two relations and no anchors; no `is:` on pack types | `core.yaml`, packs, `map_vocabulary` |
 | Parameters | `speaks`, `actors`, `actions`, `keeps` do not exist; settings are spread over `client.yaml` keys | `settings.yaml`, renamed from `client.yaml` |
 | Mappings as claims | the SSSOM file is not read | a `mappings` module |
+| Several claims on one field | a change replaces the value; disagreement cannot be held | the list form in `board.py`, `check`, `recall` |
 | Archive, forget, summarize, restore | only `undo` and `was:` | `board.py` operations |
 | The `agent` pack | no card; `goal`, `action` and `rule` are spread over the memory and experience packs | `packs/agent` |
 | Window | no budget, no pinned or salience, no per-agent window, no `see` record | `window.py` over `recall.py` |
@@ -742,7 +797,10 @@ looks as it does now.
 - **Types** gains an "Is a" column (the core anchor) and a **Vocabularies** card: what the board speaks, how many items
   use each, and the unanchored words as questions.
 - **History** (new, every board): the ledger as a timeline, filterable by agent and operation; each line opens what it
-  changed; "what did we hold on date X" shows the board as replayed to that point; the chain's check result on top.
+  changed; "what did we hold on date X" rebuilds the board on demand from the ledger's changes up to that line,
+  whatever `ledger.replay_check` says (that setting only runs the routine comparison with `board.yaml`). A forgotten
+  claim shows there as a stub, "forgotten on <date> by <who>", with its `body_hash` and no body; an archived one shows
+  as archived, with a link to restore. The chain's check result on top.
 - **Window** (boards with the `agent` pack): per agent, what is in the window now, why (always, ranked, mounted), the budget used, and
   buttons to pin, unpin and evict. The rendered text below it, exactly as the agent sees it.
 - **Actors** (every board): each actor attached to this board, its role, what it may read and write, its trigger, its last writes.
@@ -759,28 +817,30 @@ looks as it does now.
 
 Each step leaves the tests passing and is useful alone.
 
-1. **The ledger.** Every `observe` and `decide` appends a line with `agent`, `activity` and `cause`; `undo` becomes a
-   ledger operation; the replay check; the optional chain. CLI `ledger`, MCP `ledger`, the History section. This is
-   `architecture.md` step 2 and everything else writes into it.
+1. **A thin slice, end to end, on the memory board.** The ledger (`observe`, `decide` and `see` lines with `agent`,
+   `activity` and `cause`; `undo` through it; the chain left off), the window (a budget in claims, pinned claims,
+   ranking over `recall.py`, untrusted claims marked, the `see` line), and the `agent` pack's card with `goal`, `task`
+   and two actions (`note`, `ask`), served through Cascode's environment adapter: an MCP `observe`/`execute` pair, as
+   `cascode/envs/mcp.py` reads. CLI `ledger` and `window`. A Cascode cascade then drives a real board, which tests the
+   shape before anything widens. This is `architecture.md` step 2 plus the smallest window that uses it.
 2. **Core anchors and `speaks`.** `core.yaml` with the six anchors and the shared relations; `is:` on the existing
    packs' types; `check` lists unanchored words and unused vocabularies. No item changes type.
-3. **Archive, restore, summarize, forget.** Who may do which, by reversibility; proposed forgets and proposed
-   retention rules in Review; the Archive section.
-4. **The `agent` pack, first the window.** The pack card; `pinned`, `expires`, `salience`, `seen`; the budget and
-   ranking over `recall.py`; mounted boards; the `see` ledger line; `window` on CLI, MCP and HTTP; the session hook uses it; the Window section.
-5. **Actions and the environment wire.** Action items, `act` with approval by risk, predicted against observed, and the
-   MCP `observe`/`execute` pair so a Cascode cascade can drive a board. The Actions section.
-6. **Agents.** Participants, `allowed` per agent for reads and writes, triggers with a depth limit, per-agent windows,
-   tasks with `takenBy`. The Agents section. Multi-agent boards work from here.
-7. **Adapters and Backstage.** The `board:` locator, one database adapter (Postgres, read only), the Backstage
+3. **Archive, restore, summarize, forget.** Who may do which, by reversibility and by what an agent may write;
+   proposed forgets and proposed retention rules in Review; the Archive section; History with forgotten stubs.
+4. **Actions.** Action items with params, `when` and `effects`; `act` with approval by risk and `decides.actions`;
+   predicted against observed; adapters that change a source. The Actions section.
+5. **Agents.** Participants, `allowed` per agent for reads and writes, `scores:`, triggers with a depth limit,
+   per-agent windows, tasks with `takenBy`, several claims on one field and their resolution. The Agents and Window
+   sections. Multi-agent boards work from here.
+6. **Adapters and Backstage.** The `board:` locator, one database adapter (Postgres, read only), the Backstage
    vocabulary, encoder and export for Morphogen.
-8. **Mappings as claims.** Read the business pack's SSSOM file, `exactMatch` across inference, a mappings board between
+7. **Mappings as claims.** Read the business pack's SSSOM file, `exactMatch` across inference, a mappings board between
    two boards that share data.
-9. **The top level.** `settings.yaml` in place of `client.yaml` (old folders keep working, with a `deprecations.md`
-   row); the settings table with instance defaults and board overrides; the actors board built from
-   board settings and the ledger; the ontology catalog with the licence filter, gist for software and business boards and BFO
-   2020 for the rest as the default upper ontology, and one discovery adapter (Linked Open Vocabularies first, once its terms are checked); the Ontologies,
-   Actors and Boards areas with one Review queue.
+8. **The top level.** `settings.yaml` in place of `client.yaml` (old folders keep working, with a `deprecations.md`
+   row); the settings table with instance defaults and board overrides; the actors board built from board settings
+   and the ledger; the ontology catalog with the licence filter, the instance's upper mapping (BFO 2020 by default),
+   and one discovery adapter (Linked Open Vocabularies first, once its terms are checked); the Ontologies, Actors and
+   Boards areas with one Review queue.
 
 ## 12. Decisions (2026-12-12) and what is still open
 
@@ -788,7 +848,7 @@ The owner's answers, as settings with defaults (section 4): "make anything that 
 
 | Question | Decided | Default |
 |---|---|---|
-| Upper ontology | one generic one as the default, the rest kept in a licence-filtered catalog | BFO 2020 (CC BY 4.0, ISO/IEC 21838-2); gist (CC BY 4.0) for boards that speak `software` or `business`; gUFO as an option |
+| Upper ontology | one generic one as the default, the rest kept in a licence-filtered catalog; one mapping for the whole instance, for export and interop (this replaces the earlier per-board gist default) | BFO 2020 (CC BY 4.0, ISO/IEC 21838-2); gist and gUFO (CC BY 4.0) as options |
 | The ledger's weight | a setting | an audit log beside the state; replay check off |
 | Hash chain | a setting | `auto`: on for boards that are shared or leave this machine |
 | Forget | a setting | `stub` (body gone, line and hash stay); `erase` for personal data that must go, always by a person |
