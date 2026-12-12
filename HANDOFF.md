@@ -1,5 +1,10 @@
 # Handoff, 2026-12-07 (written for a fresh session)
 
+> Dated; parts are out of date (the branch, test counts, the rename steps). Current: `README.md`, the boards design and
+> its build plan (`docs/boards-design-2026-12-11.md`, `docs/boards-build-plan-2026-12-12.md`). In Substrate, graphboard
+> is the map and memory: a manager there is the agent the person talks to and loads graphboard's skills and tools
+> (Substrate S-239, 2026-12-12; not built, so Substrate still starts `graphboard.py agent`).
+
 Short current state. Design: `docs/architecture.md` (read it). Measured results and lasting ideas: `docs/principles.md`.
 Interfaces with the other parts: `docs/interface.md` (its owner-decision list is stale). `docs/diary-2026-12.md` is history only.
 
@@ -8,7 +13,7 @@ Interfaces with the other parts: `docs/interface.md` (its owner-decision list is
 encoders, processors and decoders work from it; agents come in over MCP and hooks, people through a UI. Today it is still
 mostly the board tool it grew from: one folder per board, cited items, checks, approval, dashboard, agent mode.
 `board.py` is the interface to the shared space. "Nexus" names nothing; it describes sources converging.
-It replaces the old Knowledge Kernel in Substrate. Apache-2.0 (LICENSE still has the owner-name placeholder).
+It is Substrate's map and memory. Apache-2.0 (LICENSE still has the owner-name placeholder).
 
 ## State
 - Branch `general-graph-map`, pushed to `github.com/OpenReplicant/Graphboard` (public). `./test.sh`: 109 tests pass, 1 skipped
@@ -60,7 +65,7 @@ Rewrite the README opening.
   listed as "Feelings about this project". Rules and cache tiers belong there.
 - **Morphogen** (`../Morphogen`, session `morphogen-4b`): the judge; pin 7447696. Draft PET cell: `docs/morphogen-cell-draft.md`.
   A person marks cells. The owner creates the judge user, `morphogen.local.yaml` and the sandbox image.
-- **Substrate**: composes them. Its start script was not committed when last heard.
+- **Substrate**: composes them (`scripts/start.sh`, `repos.yaml` pins); home of the manager (S-239).
 - `agent.py` reads `<root>/agent-servers.json` (servers, `allow`, `plugins`). Start: `graphboard.py agent <root>`; the repo
   must have no uncommitted changes.
 
