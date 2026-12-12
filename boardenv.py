@@ -47,7 +47,8 @@ def _stand_in(folder, actor, message):
     based_on = last["seq"] if last else None
     line = ledgers.append(folder, "see", actor, "window", window=text, based_on=based_on)
     return {"text": text, "claims": [], "budget": None, "fields": {"goals": goals}, "candidates": {},
-            "actions": {name: {"params": {p: "author: s2" for p in a["params"]}, "risk": a["risk"]}
+            "actions": {name: {"description": a["description"], "params": {p: dict(d) for p, d in a["params"].items()},
+                               "risk": a["risk"]}
                         for name, a in ACTIONS.items()},
             "see": line["seq"], "based_on": based_on}
 

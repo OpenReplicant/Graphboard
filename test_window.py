@@ -94,7 +94,8 @@ class Window(unittest.TestCase):
         self.assertIn("Task t-3, yours: book a plumber", w["text"])
         self.assertTrue(w["text"].rstrip().endswith("You can: note(words) · ask(question)"))
         self.assertEqual(["fix-leak"], w["fields"]["goals"])
-        self.assertEqual(w["actions"]["note"], {"params": {"words": "author: s2"}, "risk": "write"})
+        self.assertEqual(w["actions"]["note"], {"description": "Keep these words on the board as a note",
+                                                "params": {"words": {"author": "s2"}}, "risk": "write"})
 
     def test_budget_claims_and_tokens(self):
         w = window.window(self.folder, message="plumber leak", budget={"claims": 3}, record=False)
@@ -174,7 +175,14 @@ items:
 """
         folder = make(self.tmp.name, "e", board=board)
         w = window.window(folder, record=False)
-        self.assertEqual({"plumber": ["ortiz", "lakeview"], "when": "author: s2"}, w["actions"]["book"]["params"])
+        self.assertEqual({"plumber": {"choices": ["ortiz", "lakeview"]}, "when": {"author": "s2"}}, w["actions"]["book"]["params"])
+        self.assertEqual("Book a plumber", w["actions"]["book"]["description"])
+        try:                                     # Cascode reads them as they are (cascode/core/actions.py)
+            from cascode.core.actions import ActionSpace
+        except ImportError:
+            return
+        space = ActionSpace.from_dict({"actions": w["actions"]})
+        self.assertEqual({"note", "ask", "book"}, set(space.actions))
         self.assertEqual({"book.plumber": ["ortiz", "lakeview"]}, w["candidates"])
         self.assertIn("book(plumber, when)", w["text"])
 

@@ -53,8 +53,10 @@ DONE = {"done", "closed", "met", "dropped", "abandoned", "cancelled", "canceled"
 DATES = ("date", "at", "when", "updated", "created")
 YES = {"true", "yes", "1"}
 SAFE = re.compile(r"[^A-Za-z0-9_.-]")
-ACTIONS = {"note": {"params": {"words": "author: s2"}, "risk": "write"},
-           "ask": {"params": {"question": "author: s2"}, "risk": "read"}}
+ACTIONS = {"note": {"description": "Keep these words on the board as a note", "risk": "write",
+                    "params": {"words": {"author": "s2"}}},
+           "ask": {"description": "Ask the person a question", "risk": "read",
+                   "params": {"question": {"author": "s2"}}}}
 
 
 # ---- settings and state
@@ -362,22 +364,25 @@ def window(folder, agent="agent", message="", budget=None, record=True, said=())
                        "goals": [c["id"] for c in claims if c["why"] == "always" and c["line"].startswith("Goal:")],
                        "tasks": [c["id"] for c in claims if c["line"].startswith("Task ")],
                        "turn": state["turn"]},
-            "candidates": {f"{n}.{p}": v for n, a in acts.items() for p, v in a["params"].items() if isinstance(v, list)},
+            "candidates": {f"{n}.{p}": v["choices"] for n, a in acts.items() for p, v in a["params"].items() if "choices" in v},
             "actions": acts, "see": see, "based_on": based_on}
 
 
 def actions_of(raw):
-    """The two every window offers, and the board's action items: a param with a list of values is finite; any other
-    is written by System 2."""
-    out = {n: {"params": dict(a["params"]), "risk": a["risk"]} for n, a in ACTIONS.items()}
+    """The two every window offers, and the board's action items, in Cascode's action format (cascode/core/actions.py,
+    ActionSpace.from_dict): each with a description and a risk; a param with a list of values is a set of choices, any
+    other is free text written by System 2 ({"author": "s2"})."""
+    out = {n: {"description": a["description"], "params": {p: dict(d) for p, d in a["params"].items()}, "risk": a["risk"]}
+           for n, a in ACTIONS.items()}
     for name, body in raw.items():
         if body.get("__type") != "action" or not isinstance(body.get("params"), dict) or name in out:
             continue
         if body.get("risk") not in (None, "read", "write", "destructive"):
             continue
-        params = {str(p): [str(x) for x in v] if isinstance(v, list) and v else "author: s2"
+        params = {str(p): {"choices": [str(x) for x in v]} if isinstance(v, list) and v else {"author": "s2"}
                   for p, v in body["params"].items()}
-        out[str(name)] = {"params": params, "risk": str(body.get("risk") or "write")}
+        about = str(body.get("title") or body.get("note") or name)
+        out[str(name)] = {"description": about, "params": params, "risk": str(body.get("risk") or "write")}
     return out
 
 
