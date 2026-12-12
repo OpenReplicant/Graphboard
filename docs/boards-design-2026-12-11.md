@@ -1,9 +1,11 @@
 # Boards: one kind, used as a knowledge graph or as an agent's context (design proposal, 2026-12-11)
 
-Status: a proposal, written from a conversation with the owner on 2026-12-11. Nothing here is built unless section 10
-says so. Revised on 2026-12-12 after the owner agreed there is one kind of board, and again with his answers to the
-open questions (section 12 records them, as settings with defaults), and a third time with fixes from a review he asked
-to have applied (several claims on one field, anchors, one upper mapping, window safety, a thin first slice). It extends `architecture.md` (the blackboard)
+Status: a proposal, written from a conversation with the owner on 2026-12-11. Nothing here is built unless the build plan's
+"What exists" table says so. Revised on 2026-12-12 after the owner agreed there is one kind of board, and again with his answers to the
+open questions (section 11 records them, as settings with defaults), and a third time with fixes from two reviews he asked
+to have applied (several claims on one field, anchors, one upper mapping, window safety, a thin first slice; then actor
+identity, several writers, actors read from settings, preconditions as SPARQL ASK, ledger rotation, and the build plan
+moved to its own file with acceptance criteria). It extends `architecture.md` (the blackboard)
 and `theory.md` (parts, slots, options), and picks up the
 "context graph" that `theory.md` set aside on 2026-12-04.
 
@@ -147,6 +149,39 @@ agent's window held when it acted, section 5.4), `settings` (a parameter changed
 and `prev`, not of its body. That lets `forget` remove a body (section 6) and keep the chain whole: the line stays, with
 its `body_hash`, and the body is gone. This is the same idea as Morphogen's evidence file (hash-chained, `--verify
 --against COPY`), so the two can be checked the same way.
+
+### Ledger growth: rotation, and compaction only if set
+
+A `see` line for every rendered window makes the ledger grow with every turn. Two settings handle that (section 4),
+without breaking the chain:
+
+- **Rotation (on by default; nothing is lost).** The ledger is written in segments, `.graphboard/ledger/000001.jsonl`
+  and on, a new one when the current passes `ledger.rotate` (default 50 MB). Each segment's first line has as its `prev`
+  the hash of the last line of the one before, so the chain runs across segments and `--verify` reads them in order.
+  Closed segments may be compressed. `see` lines go to their own segments (`see-000001.jsonl`) with their own chain;
+  an `act` line names the hash of the `see` line it acted on, so "what did the agent know" still resolves.
+- **Compaction (off by default, as the owner chose to keep everything).** With `ledger.compact: {see: 90d}`, the
+  bodies of `see` lines older than that are dropped and their lines kept, each with its `body_hash`, the same stub
+  `forget` leaves. The chain stays whole because it is over `body_hash` and `prev`, never over bodies. Compaction never
+  touches `observe`, `decide` or `act` lines.
+
+### Several writers, one order
+
+`board.yaml` is one file and several agents write to it. `storage.py` replaces it atomically today, but with no lock two
+writers that read the same state can each save, and the second silently drops the first one's change. So:
+
+- **One writer per board.** Every change goes through the board interface, which applies changes one at a time under a
+  lock (`.graphboard/write.lock`): it gives the change the next `seq`, appends the ledger line, then writes
+  `board.yaml` atomically. The CLI, MCP and HTTP all call the same interface, so there is no second path to the file.
+- **Each change names what it read.** A change carries `based_on`, the `seq` of the state its writer saw (the window's
+  `see` line has it). Before applying it, the writer checks only the fields the change touches.
+- **A stale write is refused, not merged.** If a field it would replace changed after `based_on`, the change is
+  refused with `stale`, the current claims on that field and their `seq`. The agent re-reads and either retries, or adds
+  its value as a second claim on the field (section 2, "A field can hold several claims at once"), which then waits for
+  a decision. Changes to other fields in the same request are not held back. Adding a new item or a new claim is never
+  stale.
+- **A hand edit** of `board.yaml` while the board is served is noticed by its fingerprint at the next write, saved as an
+  observation by `person` (as above), and counts as a change every later `based_on` must have seen.
 
 ## 3. The ontology: a small core and layers around it
 
@@ -362,6 +397,8 @@ and an override in a board's settings. The defaults are the answers proposed on 
 | `ontology.licences` | a list of licence ids | open licences that allow redistribution (CC0, CC BY, CC BY-SA, W3C, MIT, BSD, Apache); non-commercial and no-derivatives excluded |
 | `ledger.role` | `audit` (the state is the record), `record` (the state is rebuilt from it) | `audit` |
 | `ledger.replay_check` | `true`, `false` | `false` |
+| `ledger.rotate` | a size, such as `50 MB`, or a line count | `50 MB`; closed segments compressed |
+| `ledger.compact` | `none`, or an age per line kind, such as `{see: 90d}` (bodies dropped, lines and hashes kept) | `none` |
 | `ledger.chain` | `on`, `off`, `auto` (on when the board is shared or leaves this machine) | `auto` |
 | `forget.mode` | `stub` (body gone, line and hash stay), `erase` (the line goes too and the chain is resealed from there, with a note) | `stub`; `erase` allowed for personal data, and always by a person |
 | `window.trusted` | sources and agents whose claims render as plain text | the person's own statements and the board's own files; everything else is marked untrusted |
@@ -500,9 +537,11 @@ items:
       title: Book a plumber
       risk: write
       params:
-        plumber: {from: "type: option, fills: plumber-slot"}       # candidates come from a board query
-        when:    {from: "offers of the chosen plumber"}
-      when: [{exists: {type: task, about: kitchen-leak, status: open}}]   # precondition; syntax to settle
+        plumber: {select: 'SELECT ?choice WHERE { ?choice mk:type "option" ; mk:fills item:plumber-slot }'}
+        when:    {select: 'SELECT ?choice WHERE { ?offer mk:type "offer" ; mk:by ?plumber ; mk:at ?choice }',
+                  params: [plumber]}
+      when:                                                          # precondition: a SPARQL ASK, as in queries.yaml
+        ask: 'ASK { ?task mk:type "task" ; mk:about item:kitchen-leak ; mk:status "open" }'
       effects:                                                       # what it is expected to change
         - {add: booking, with: {by: "@plumber", at: "@when"}}
         - {set: {item: t-3, status: done}}
@@ -510,6 +549,10 @@ items:
       evidence: ['stated | the user | "book whoever can come first"']
 ```
 
+- **Preconditions and candidates are SPARQL**, in the form `queries.yaml` already uses (`answers.py`): `ask` for a
+  precondition, `select` returning `?choice` for a parameter's candidates, `params` bound from the action's other
+  parameters (`?plumber` above). An ASK that finds nothing says no, as `answers.py` documents. `expr.py` was the
+  other option; it stays for values that follow from other values, because it cannot say "there is a task that ...".
 - **Running an action** is the `act` operation: check `when`, resolve parameters, apply the board's approval setting by
   risk (`read` runs; `write` and `destructive` wait unless the owner allowed that action with `decides.actions: {name:
   allow}`, and an action set to `ask` always waits; `architecture.md` rule 6),
@@ -563,7 +606,7 @@ speaks: [core, agent, home]          # `home` is illustrative: no such pack exis
 sources: {memory: {board: ../memory}, inbox: {adapter: gmail, read_only: true}}
 actors:
   user:    {kind: person, may: [observe, decide, act]}
-  planner: {kind: model, model: claude-code/sonnet, writes: [task, goal], reads: window:planner}
+  planner: {kind: model, model: claude-code/sonnet, on_behalf_of: pete, writes: [task, goal], reads: window:planner}
   worker:  {kind: model, model: claude-code/haiku, writes: [message, result], may: [act], reads: window:worker}
   critic:  {kind: model, model: claude-code/sonnet, writes: [review], reads: window:critic}
 actions: [reply, book, note]
@@ -642,13 +685,17 @@ Callon, Law) people and things that act are described on the same footing, and w
 is connected to. That fits graphboard: a person approving, a script encoding, a decision model typing and a language
 model planning all do the same few things to a board, observe, decide or act, and the ledger records them alike.
 
-- **Every actor is an item**, of the core anchor `agent` (PROV-O's `prov:Agent`), on the instance's **actors board**:
-  people, models, adapters, processors, observers, Cascode cascades, the judge (which reads exports and writes
-  nothing to a board). Its kind (`person`, `model`, `adapter`, `processor`, `observer`) is a property, not a separate
-  type, so they sit on one footing.
+- **Actors are declared in settings; the actors board is a view of them.** Each board's `actors:` (section 4) is
+  the source for that board, and the instance's `graphboard.yaml` names the people and their keys (below). The
+  instance's **actors board** is built from those settings and the ledger and is not edited by hand: an edit made in
+  the Actors area writes to the settings file it came from. On it every actor is an item of the core anchor `agent`
+  (PROV-O's `prov:Agent`): people, models, adapters, processors, observers, Cascode cascades, the judge (which reads
+  exports and writes nothing to a board). Its kind (`person`, `model`, `adapter`, `processor`, `observer`) is a
+  property, not a separate type, so they sit on one footing.
 - **The network is the links between them and boards:** `reads`, `writes`, `triggers` (this actor's write starts that
   one), `actedOnBehalfOf` (PROV-O: a model acting for a person), `fills` (the actor fills a role, such as "same-or-new
-  decider"). The actors board is then the graph of the system itself, which the self board and Morphogen's catalog
+  decider"). `reads`, `writes` and `actedOnBehalfOf` come from board settings; `triggers` from the `on:` settings
+  and the ledger's `cause`. The actors board is then the graph of the system itself, which the self board and Morphogen's catalog
   already describe in part.
 - **PROV-O covers the rest:** each ledger line is a `prov:Activity` by an actor (`prov:wasAssociatedWith`), the claims it
   saved are `prov:Entity`s that `prov:wasGeneratedBy` it, and the claims it read are `prov:used`. The ledger is a PROV
@@ -656,21 +703,50 @@ model planning all do the same few things to a board, observe, decide or act, an
 - **Actors are options.** Each role an actor plays is a slot ("encoder for PDFs", "same-or-new decider", "planner for
   this board"), and the rule, script, decision model or language model that could fill it are options, compared with
   `candidates` and, where it matters, judged by Morphogen. `theory.md` already says each role is a slot with options;
-  this puts the actors themselves in the graph so the choice can be computed.
+  this puts the actors themselves in the graph so the choice can be computed. The slots and their options live on an
+  ordinary board (the catalog); the view links each actor to the slot it fills.
 - **What an actor may do** is the `allowed` operation, read from its `reads` and `writes` links, enforced in the board
   interface. A board's `actors` setting (section 4) is its slice of the network.
 
 ```yaml
-# on the actors board
+# the source: kitchen-leak/settings.yaml (section 5.6), and memory/settings.yaml
+actors:
+  planner:   {kind: model, model: claude-code/sonnet, on_behalf_of: pete, writes: [task, goal], reads: window:planner}
+# memory/settings.yaml
+actors:
+  librarian: {kind: processor, on: [added message, added note], writes: [fact, hypothesis, sameAs], scores: [salience]}
+```
+
+```yaml
+# the view the actors board shows, built from every board's settings and the ledger (not edited by hand)
 items:
   agent:
-    pete:        {title: Pete, kind: person}
+    pete:        {title: Pete, kind: person, source: graphboard.yaml}
     planner:     {title: Planner, kind: model, model: claude-code/sonnet, actedOnBehalfOf: pete,
-                  reads: kitchen-leak, writes: kitchen-leak, fills: planner-role}
+                  reads: kitchen-leak, writes: kitchen-leak, fills: planner-role, source: kitchen-leak/settings.yaml}
     gmail:       {title: Gmail adapter, kind: adapter, reads: inbox, writes: kitchen-leak, triggers: librarian}
-    librarian:   {title: Librarian, kind: processor, reads: kitchen-leak, writes: memory, fills: same-or-new-role}
+    librarian:   {title: Librarian, kind: processor, reads: kitchen-leak, writes: memory, fills: same-or-new-role,
+                  source: memory/settings.yaml}
     morphogen:   {title: Morphogen judge, kind: processor, reads: exports}
 ```
+
+### Who is calling: identity comes from the connection
+
+`allowed` means nothing if a caller can name any actor. Today the MCP server's HTTP mode has no authentication of its
+own (`mcp_server.py`: "a reverse proxy in front owns it"), so a caller could claim to be any actor. The rule: an actor
+name inside a request is never trusted; the board interface takes the actor from how the caller connected, and the
+ledger's `agent` is that actor.
+
+| Surface | How the actor is known |
+|---|---|
+| CLI | the person who runs it, named in `graphboard.yaml` (`people: {pete: {os_user: pete}}`); a script the person runs acts as the person unless started with `--actor NAME` for an actor that `actedOnBehalfOf` them |
+| MCP over stdio | fixed when the server starts: `mcp_server.py FOLDER --actor planner`, in the client's MCP config that the person writes; tool calls carry no actor |
+| MCP over HTTP | a key per actor, sent as a bearer token; the server keeps only the key's hash (`.graphboard/keys`, mode 600) and maps it to the actor. A person makes and revokes keys (`graphboard key add planner`, `key revoke`). No key, no call; binding beyond 127.0.0.1 without keys is refused. A proxy in front may still add its own sign-in |
+| Cascode's environment adapter | connects over MCP, stdio or HTTP, so it is the actor of that connection; a cascade whose System 1 and System 2 should be told apart uses two keys |
+| HTTP UI (the dashboard) | the person, on 127.0.0.1 as today; on a shared host, the proxy's signed-in user, mapped to a person in `graphboard.yaml` |
+
+Keys never go in a board, a settings file or the ledger; a ledger line records the actor and the key's id. This covers
+reads too: the window and `search` return only what the connection's actor may read.
 
 ## 8. Adapters: encoding, decoding, formatting
 
@@ -713,48 +789,10 @@ Backstage's catalog format stays where it carries weight and stops being the sch
   `lifecycle: candidate` is a claim about the option (a status), not a type. The export writes these back into
   Backstage's shape (`type: role`, `lifecycle: candidate`) for Morphogen until Morphogen reads something else.
 
-## 10. Graphboard as it is, against this design
+## 10. The surfaces: CLI, MCP, HTTP and the UI
 
-### What exists
-
-| Piece | Exists as | CLI | MCP | HTTP | UI |
-|---|---|---|---|---|---|
-| Claims with evidence | items, evidence lines, `proof`, `link_fields`, `was:` | `edit`, `check` | `edit`, `remember` | `POST /c/<b>/act` | Items, item page |
-| Stale claims | `sources.py` fingerprints | `watch` | (through `edit`) | | Items note, Sources |
-| Decisions | `approval.py`, `.graphboard/log.jsonl`, undo | `review`, `undo` | (waits in queue) | `POST /c/<b>/review` | Review |
-| A board's own ontology | `ontology:` in `board.yaml`; `rename`, `merge`, `retype` | `edit` | `edit` | | Types, item page |
-| Standard terms | `term:` on types; Turtle export with prefixes | `export`, `query` | `query` | | Types ("Standard term") |
-| Slots and options | `packs/design`, `compat.py` | `candidates`, `connections` | `candidates`, `connections` | | design section |
-| Window, roughly | `recall.py`, `context`, the session and prompt hooks | `context` | `recall`, `context`, `overview` | | |
-| Observers, processors | pack tools; `watch` for sources | `tools`, `run`, `watch` | `pack_tools`, `run_tool` | | Tools |
-| Learned effects of actions | `experience` pack (`traces`, `learn`, `score`) | `run` | `run_tool` | | |
-| A decision wire | `answers.py` | `answer` | `answer` | `POST /c/<b>/v1/systemone` | |
-| Graph operations | `engine.py` (files, Postgres) | | | `POST /engine/<g>/v1/<op>` | |
-| Hypotheses | memory pack `hypothesis`, `tests` | | `remember` | | |
-| Sealing | `sealing.py` | | | | |
-| SSSOM mappings | `packs/business/ontology/mappings.sssom.tsv` (carried, unused) | | | | |
-
-### What is missing
-
-| Piece | Missing | Where it goes |
-|---|---|---|
-| Ledger | observations are not recorded; no `cause`, `agent`, `activity`; no chain; no replay check | `approval.log` becomes `ledger.append`; `storage.py` gains it |
-| Core anchors | `core.yaml` has two relations and no anchors; no `is:` on pack types | `core.yaml`, packs, `map_vocabulary` |
-| Parameters | `speaks`, `actors`, `actions`, `keeps` do not exist; settings are spread over `client.yaml` keys | `settings.yaml`, renamed from `client.yaml` |
-| Mappings as claims | the SSSOM file is not read | a `mappings` module |
-| Several claims on one field | a change replaces the value; disagreement cannot be held | the list form in `board.py`, `check`, `recall` |
-| Archive, forget, summarize, restore | only `undo` and `was:` | `board.py` operations |
-| The `agent` pack | no card; `goal`, `action` and `rule` are spread over the memory and experience packs | `packs/agent` |
-| Window | no budget, no pinned or salience, no per-agent window, no `see` record | `window.py` over `recall.py` |
-| Actions | no action items that run; no `act`; no adapters that change a source | `actions` module, `board.act` |
-| Cascode environment | a board cannot be observed and acted on as an environment | an MCP `observe`/`execute` pair, as `cascode/envs/mcp.py` reads |
-| Actors and `allowed` | approval covers writes by mode, not by agent; nothing covers reads | `board.allowed` |
-| Triggers and depth | `watch` is one step; observers of the board do not exist | `watch` grows `on:` |
-| Adapters | folders and git only; no database, API or board-to-board adapter | adapters in packs |
-| Backstage | no encoder, no decoder | `packs/software` |
-| Settings with defaults | each choice is fixed in code; `graphboard.yaml` holds only `store`, `same`, `recall` | `graphboard.yaml`, board settings |
-| Ontology catalog and discovery | the shared catalog board exists; no ontologies on it, no licence filter, no registry search | the catalog board, a discovery adapter |
-| Top level | the dashboard lists boards only | Ontologies, Actors, Boards, one Review |
+What exists today, what is missing and the build order with its acceptance criteria are in
+[`boards-build-plan-2026-12-12.md`](boards-build-plan-2026-12-12.md).
 
 ### Exposure: every operation on all three surfaces
 
@@ -813,36 +851,7 @@ looks as it does now.
 - The **chat** beside the board becomes one participant's view: it shows that agent's window, so the person sees what
   the model sees.
 
-## 11. What to build first, in order
-
-Each step leaves the tests passing and is useful alone.
-
-1. **A thin slice, end to end, on the memory board.** The ledger (`observe`, `decide` and `see` lines with `agent`,
-   `activity` and `cause`; `undo` through it; the chain left off), the window (a budget in claims, pinned claims,
-   ranking over `recall.py`, untrusted claims marked, the `see` line), and the `agent` pack's card with `goal`, `task`
-   and two actions (`note`, `ask`), served through Cascode's environment adapter: an MCP `observe`/`execute` pair, as
-   `cascode/envs/mcp.py` reads. CLI `ledger` and `window`. A Cascode cascade then drives a real board, which tests the
-   shape before anything widens. This is `architecture.md` step 2 plus the smallest window that uses it.
-2. **Core anchors and `speaks`.** `core.yaml` with the six anchors and the shared relations; `is:` on the existing
-   packs' types; `check` lists unanchored words and unused vocabularies. No item changes type.
-3. **Archive, restore, summarize, forget.** Who may do which, by reversibility and by what an agent may write;
-   proposed forgets and proposed retention rules in Review; the Archive section; History with forgotten stubs.
-4. **Actions.** Action items with params, `when` and `effects`; `act` with approval by risk and `decides.actions`;
-   predicted against observed; adapters that change a source. The Actions section.
-5. **Agents.** Participants, `allowed` per agent for reads and writes, `scores:`, triggers with a depth limit,
-   per-agent windows, tasks with `takenBy`, several claims on one field and their resolution. The Agents and Window
-   sections. Multi-agent boards work from here.
-6. **Adapters and Backstage.** The `board:` locator, one database adapter (Postgres, read only), the Backstage
-   vocabulary, encoder and export for Morphogen.
-7. **Mappings as claims.** Read the business pack's SSSOM file, `exactMatch` across inference, a mappings board between
-   two boards that share data.
-8. **The top level.** `settings.yaml` in place of `client.yaml` (old folders keep working, with a `deprecations.md`
-   row); the settings table with instance defaults and board overrides; the actors board built from board settings
-   and the ledger; the ontology catalog with the licence filter, the instance's upper mapping (BFO 2020 by default),
-   and one discovery adapter (Linked Open Vocabularies first, once its terms are checked); the Ontologies, Actors and
-   Boards areas with one Review queue.
-
-## 12. Decisions (2026-12-12) and what is still open
+## 11. Decisions (2026-12-12) and what is still open
 
 The owner's answers, as settings with defaults (section 4): "make anything that can be an option".
 
