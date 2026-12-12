@@ -61,7 +61,8 @@ it, and RDF stays an export (`graph.py` writes Turtle). Two backends keep the in
 ## The other parts
 - **Harness (cascode):** fast calibrated decisions inside processors (typing, same-or-new); held cases go to a person.
 - **Morphogen:** judges a change to a module or setting before it is kept.
-- **Substrate:** runs models, gateway and parts together.
+- **Substrate:** runs models, gateway and parts together; its manager (planned, Substrate S-239) is the agent a person
+  talks to and loads graphboard's skills and tools.
 - **Idea, untested:** learn structure apart from content (Tolman-Eichenbaum Machine, recalled, not read). First check: do a
   mention's graph neighbours prevent wrong merges on Re-DocRED?
 
