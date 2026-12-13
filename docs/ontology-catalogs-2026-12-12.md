@@ -225,7 +225,9 @@ same 73 words, beside System 1 alone:
 
 - Labels enough to calibrate System 1 (200 per risk level), from people and System 2; and a sample of System 1's
   confident picks put to System 2, since those are never handed over.
-- A held-out set for the bench: the query instruction was chosen on these 73 words, so the bench is a fair judge
-  (a Morphogen cell) only on words and answers that the one tuning the learner has not seen.
+- The bench as a Morphogen cell. Built: 66 held-out words (36 types, 30 relations, 2026-12-12), written by Claude,
+  their answers kept by the owner outside the repository; `bench/terms.py --words` prints the picks with no answers,
+  `bench/terms_score.py` scores them from `MORPHOGEN_PRIVATE`, and `--export-packs` makes the 73 pack words the search
+  set. Left: the owner marks the cell, and the run reaches Cognee and the learner from Morphogen's sandbox.
 - The search: relations most; a bridge between same-meaning terms (gist:Person, foaf:Person) helps both search and
   scoring.

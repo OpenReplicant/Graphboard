@@ -2377,6 +2377,29 @@ class LearnerTest(unittest.TestCase):
         self.assertEqual(len({(g["kind"], g["word"]) for g in words}), len(words))
         self.assertIn("org", next(g for g in words if g["word"] == "organisation")["ontologies"])
 
+    def test_held_out_words_carry_no_answers_and_the_scorer_reads_them_apart(self):
+        sys.path.insert(0, str(Path(__file__).parent / "bench"))
+        self.addCleanup(sys.path.remove, str(Path(__file__).parent / "bench"))
+        import terms
+        import terms_score
+        (self.folder / "words.yaml").write_text(
+            '- {id: a, word: "gizmo", kind: type, pack: business, note: "a made-up thing"}\n'
+            '- {id: b, word: "zaps", kind: relation, pack: general, note: "made up"}\n')
+        words = terms.held_out(self.folder / "words.yaml")
+        self.assertIn("org", words[0]["ontologies"])
+        self.assertNotIn("org", words[1]["ontologies"])
+        self.assertNotIn("term", words[0])
+        answers = {"a": {"term": "gist:Equipment", "match": "close", "also": ["schema:Product"]},
+                   "b": {"term": "^gist:precedes", "match": "exact"}, "c": {"term": "gist:Task", "match": "exact"}}
+        rows = [{"id": "a", "picked": "gist:Equipment", "picked_match": "close", "status": "decided"},
+                {"id": "b", "picked": "gist:precedes", "picked_match": "exact", "status": "held"},
+                {"id": "pack:type:x", "picked": "gist:Task"}]
+        got = terms_score.score(rows, answers)
+        self.assertEqual((got["term"], got["match"], got["decided"]), (0.5, 1.0, 0.5))   # b is read the wrong way
+        self.assertEqual((got["cases_seen"], got["cases_expected"]), (2, 3))             # c never came: a short run
+        self.assertEqual(got["per_case"], {"a": {"term": 1}, "b": {"term": 0}})
+        self.assertTrue(terms_score.right("schema:Product", answers["a"]))
+
     def test_off_without_a_service_and_only_on_this_computer(self):
         (self.folder.parent / "graphboard.yaml").write_text("same: {}\n")
         self.assertIn("off", self.learner.learn(self.folder)[0])

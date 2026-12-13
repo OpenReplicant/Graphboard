@@ -30,7 +30,7 @@ not built, so Substrate still starts `graphboard.py agent`). Apache-2.0 (LICENSE
 
 ## Open
 - The learner's calibration: 200 labels per risk level (people's verdicts; System 2's as `s2_audit`), and a sample of
-  System 1's confident picks put to System 2. Morphogen judging `bench/terms.py` needs held-out words first.
+  System 1's confident picks put to System 2. Morphogen judging the learner: the held-out words and scorer are built (`bench/terms_score.py`); the cell is the owner's to mark, and its run needs Cognee and the learner reachable from the sandbox.
 - Search for relations (most of the learner's misses); bridges such as gist:Person to foaf:Person.
 - A cognify into a board dataset with NuExtract running; a run of the fact check against a live decider.
 - Recall's word and link walk measured against search over the nodes; no recall benchmark run (`docs/recall-plan.md`).

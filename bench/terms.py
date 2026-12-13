@@ -9,6 +9,8 @@ match chosen for it by hand, is put as though the word had none; what was chosen
     bench/terms.py --at BOARD                           the catalog search alone: is the chosen term found?
     bench/terms.py --at BOARD --learner URL             also the adopt-term skill's pick, served at URL
     bench/terms.py --at BOARD --learner URL --pack business --limit 10 --out results/terms.jsonl
+    bench/terms.py --at BOARD --learner URL --words WORDS [--packs] | bench/terms_score.py
+                                                        held-out words: picks here, answers only with the scorer
 
 BOARD: a board folder whose graphboard.yaml (beside it) names the Cognee holding the catalog (ontologies load).
 found@1 / found@k: the share of words whose chosen term is the first, or among the first k, the search returns: the
@@ -51,32 +53,61 @@ def gold(only_pack=None):
     return [g for g in out if only_pack in (None, g["pack"])]
 
 
+def held_out(path, only_pack=None):
+    """The held-out words in PATH (YAML: [{id, word, kind, pack, note}]), with no answers: those stay with the scorer
+    (bench/terms_score.py). Each is searched in the default ontologies and its pack's, as a pack's own word is."""
+    default = ontologies.manifest()["default"]
+    out = []
+    for w in yaml.safe_load(Path(path).read_text()) or []:
+        card = graphboard.PACKS / w["pack"] / "pack.yaml"
+        named = graphboard.many((yaml.safe_load(card.read_text()) or {}).get("ontologies")) if card.exists() else []
+        out.append({**w, "labels": w.get("labels"), "ontologies": list(dict.fromkeys([*default, *named]))})
+    return [w for w in out if only_pack in (None, w["pack"])]
+
+
+def pick(g, at, top, url):
+    """What the search finds for G, and, with URL, what adopt-term picks from it."""
+    t0 = time.time()
+    found = learner.candidates(learner.query(g["word"], g["kind"], g["note"], g["labels"]), g["kind"], g["ontologies"], at, top)
+    row = {"found": [t["term"] for t in found], "search_s": round(time.time() - t0, 2)}
+    if url:
+        t0 = time.time()
+        got = learner.ask(url.rstrip("/"), learner.situation(
+            g["word"], g["kind"], g["note"], g["labels"], found, (), g["pack"]), group="bench-terms")
+        chosen = learner.proposal(g["word"], g["kind"], got) or {}
+        row.update(status=got.get("status"), actor=got.get("actor"), action=got.get("action"),
+                   picked=chosen.get("term"), picked_match=chosen.get("match", "exact") if chosen else None,
+                   confidence=got.get("confidence"), decide_s=round(time.time() - t0, 2))
+    return row
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--at", type=Path, required=True)
     ap.add_argument("--learner", help="adopt-term's decision service, e.g. http://127.0.0.1:8098")
     ap.add_argument("--top", type=int, default=learner.TOP)
+    ap.add_argument("--words", type=Path, help="held-out words (no answers): print one JSON line per word, for "
+                                               "bench/terms_score.py")
+    ap.add_argument("--packs", action="store_true", help="with --words: the packs' own words too, as pack:KIND:WORD")
     ap.add_argument("--pack")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--out", type=Path)
     args = ap.parse_args()
-    words = gold(args.pack)[:args.limit]
+    if args.words:
+        words = held_out(args.words, args.pack)
+        if args.packs:
+            words += [{**g, "id": f"pack:{g['kind']}:{g['word']}"} for g in gold(args.pack)]
+        for g in words[:args.limit]:
+            print(json.dumps({"id": g["id"], "word": g["word"], "kind": g["kind"], "pack": g["pack"],
+                              **pick(g, args.at, args.top, args.learner)}), flush=True)
+        print(f"done: {len(words[:args.limit])} words")   # a closing line, so no result is taken as the run's own report
+        return
     rows = []
-    for g in words:
-        t0 = time.time()
-        found = learner.candidates(learner.query(g["word"], g["kind"], g["note"], g["labels"]), g["kind"], g["ontologies"], args.at, args.top)
+    for g in gold(args.pack)[:args.limit]:
+        row = {**{k: g[k] for k in ("word", "kind", "pack", "term", "match")}, **pick(g, args.at, args.top, args.learner)}
         wanted = g["term"].lstrip("^")
-        terms = [t["term"] for t in found]
-        row = {**{k: g[k] for k in ("word", "kind", "pack", "term", "match")}, "found": terms,
-               "rank": terms.index(wanted) + 1 if wanted in terms else None, "search_s": round(time.time() - t0, 2)}
+        row["rank"] = row["found"].index(wanted) + 1 if wanted in row["found"] else None
         if args.learner:
-            t0 = time.time()
-            got = learner.ask(args.learner.rstrip("/"), learner.situation(
-                g["word"], g["kind"], g["note"], g["labels"], found, (), g["pack"]), group="bench-terms")
-            pick = learner.proposal(g["word"], g["kind"], got) or {}
-            row.update(status=got.get("status"), actor=got.get("actor"), action=got.get("action"),
-                       picked=pick.get("term"), picked_match=pick.get("match", "exact") if pick else None,
-                       confidence=got.get("confidence"), decide_s=round(time.time() - t0, 2))
             row["same"] = equivalent(row["picked"], g["term"], args.at)
         rows.append(row)
         print(json.dumps(row), file=sys.stderr)
