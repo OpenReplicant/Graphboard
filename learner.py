@@ -9,8 +9,10 @@ of. The learner only asks and proposes; the board's approval setting decides wha
 - **same item or new**: same.py (the decision model asked before `remember` makes an item), calibrated on the
   person's answers.
 - **which class** and **which relation** (skill adopt-term): for each of the board's own words with no term, the
-  catalog terms nearest in meaning, from the board's ontologies, are put to the skill; its pick goes to the board as a
-  define_type or define_relation with the term and how near it is (match). A held pick waits for the person.
+  catalog terms nearest in meaning, from the board's ontologies, are put to the skill, which picks one. Then how near
+  the word is to it (match) is put to match-terms, with the word as A and the term picked as B, so the question shows
+  the term it asks about. The pick goes to the board as a define_type or define_relation with the term and the match;
+  a pick either skill is unsure of waits for the person, and one match-terms says does not match is not proposed.
 - **does one term match another** (skill match-terms): a SKOS mapping property, or none, for two catalog terms
   (`graphboard.py learn match A B`), the line a bridge file takes.
 
@@ -35,6 +37,8 @@ import ontologies
 
 SKILLS = ("adopt-term", "match-terms")
 TOP = 15                # catalog terms put to the skill: the chosen one is among them for 67% of the packs' words
+MATCHES = {"exact_match": "exact", "close_match": "close", "broad_match": "broad", "narrow_match": "narrow",
+           "related_match": "related"}
 PREDICATES = {"exact_match": "skos:exactMatch", "close_match": "skos:closeMatch", "broad_match": "skos:broadMatch",
               "narrow_match": "skos:narrowMatch", "related_match": "skos:relatedMatch"}
 
@@ -137,7 +141,7 @@ def ask(url, raw, group=""):
 
 
 def proposal(word, kind, got):
-    """The change a decision proposes, or None (none_fits, or no pick)."""
+    """The change adopt-term's decision proposes, or None (none_fits, or no pick). Its match, if any, from match-terms."""
     action, params = got.get("action"), got.get("params") or {}
     if action not in ("adopt", "adopt_reversed") or not params.get("term"):
         return None
@@ -146,16 +150,43 @@ def proposal(word, kind, got):
         if kind != "relation":
             return None
         term = "^" + term
-    match = str(params.get("match") or "exact")
-    return {f"define_{kind}": word, "term": term, **({"match": match} if match != "exact" else {})}
+    return {f"define_{kind}": word, "term": term}
+
+
+def nearness(url, word, kind, note, labels, change, found, group=""):
+    """How near WORD is to the term CHANGE adopts, from match-terms (at URL): (the change with its match, or None when
+    the word does not match it; the decision). A reversed term is matched by the word read from the other end."""
+    term, back = change["term"].lstrip("^"), change["term"].startswith("^")
+    known = next((t for t in found if t.get("term") == term), {"term": term})
+    label = (labels[1] if labels and len(labels) > 1 else f"{spaced(word)}, read from the other end") if back else \
+        (labels[0] if labels else spaced(word))
+    a = {"term": word, "label": label, **({"definition": note} if note else {})}
+    b = {k: known[k] for k in ("term", "label", "definition", "parents") if known.get(k)}
+    got = audited(url, post(url + "/v1/s1/decide", {"raw": {"a": a, "b": b}, "group": group,
+                                                    "situation": f"{kind} {word!r} and {term}"}))
+    if got.get("action") == "no_match":
+        return None, got
+    match = MATCHES.get(got.get("action"))
+    return {**change, **({"match": match} if match and match != "exact" else {})}, got
+
+
+def pick(urls, word, kind, note, labels, found, shown=(), pack="", group=""):
+    """adopt-term's pick for WORD, then match-terms' match: (change or None, status, adopt-term's decision,
+    match-terms' decision or None). Decided only when both are."""
+    got = ask(urls["adopt-term"], situation(word, kind, note, labels, found, shown, pack), group=group)
+    change, near = proposal(word, kind, got), None
+    if change is not None:
+        change, near = nearness(urls["match-terms"], word, kind, note, labels, change, found, group)
+    decided = got.get("status") == "decided" and (near is None or near.get("status") == "decided")
+    return change, "decided" if decided else "held", got, near
 
 
 def learn(folder, dry_run=False, agent="learner"):
     """Ask adopt-term about each of FOLDER's words with no term, and propose what it picks. Returns lines."""
     folder = Path(folder).resolve()
-    url = services(folder).get("adopt-term")
-    if not url:
-        return ["the learner is off: graphboard.yaml names no learner.adopt-term service"]
+    urls = services(folder)
+    if not urls.get("adopt-term") or not urls.get("match-terms"):
+        return ["the learner is off: graphboard.yaml names no learner.adopt-term and learner.match-terms services"]
     data = graphboard.build(folder)
     words = unnamed(data)
     if not words:
@@ -163,16 +194,18 @@ def learn(folder, dry_run=False, agent="learner"):
     out = []
     for kind, word, spec in words:
         found = candidates(query(word, kind, spec.get("note", ""), spec.get("labels")), kind, data.get("ontologies") or [], folder)
-        raw = situation(word, kind, spec.get("note", ""), spec.get("labels"), found,
-                        examples(data, kind, word), data.get("pack", ""))
-        got = ask(url, raw, group=folder.name)
-        change = proposal(word, kind, got)
+        change, status, got, near = pick(urls, word, kind, spec.get("note", ""), spec.get("labels"), found,
+                                         examples(data, kind, word), data.get("pack", ""), group=folder.name)
         who = got.get("actor") or "nobody"
         if change is None:
-            out.append(f"{word}: no term yet ({got.get('action') or 'no pick'}, {got.get('status')}, by {who})")
+            said = near or got
+            out.append(f"{word}: no term yet ({said.get('action') or 'no pick'}, {said.get('status')}, "
+                       f"by {said.get('actor') or 'nobody'})")
             continue
-        held = got.get("status") != "decided"
-        hold = {"learned": {"skill": "adopt-term", "episode_id": got.get("episode_id"), "actor": who},
+        held = status != "decided"
+        hold = {"learned": {"skill": "adopt-term", "episode_id": got.get("episode_id"), "actor": who,
+                            "match": {"skill": "match-terms", "episode_id": near.get("episode_id"),
+                                      "actor": near.get("actor") or "nobody"}},
                 "why": "the learner is unsure of this term" if held else "the learner picked this term"}
         lines = approval.submit(folder, [change], dry_run=dry_run, setting="review" if held else None, hold=hold,
                                 agent=agent, activity="learn")
@@ -182,16 +215,20 @@ def learn(folder, dry_run=False, agent="learner"):
 
 
 def told(folder, learned, yes):
-    """A person approved (YES) or rejected a proposal the learner made: the outcome of its decision. Best effort."""
-    url = services(folder).get(learned.get("skill"))
-    if not url or not learned.get("episode_id"):
-        return None
-    try:
-        return post(url + "/v1/s1/outcome", {"episode_id": learned["episode_id"], "label_source": "human",
-                                             "feedback": "accept" if yes else "reject",
-                                             "label": "optimal" if yes else "wrong"})
-    except (OSError, ValueError):
-        return None
+    """A person approved (YES) or rejected a proposal the learner made: the outcome of its decisions, the term's and
+    the match's (a rejection is of the two as proposed). Best effort."""
+    got = None
+    for one in (learned, learned.get("match") or {}):
+        url = services(folder).get(one.get("skill"))
+        if not url or not one.get("episode_id"):
+            continue
+        try:
+            got = post(url + "/v1/s1/outcome", {"episode_id": one["episode_id"], "label_source": "human",
+                                                "feedback": "accept" if yes else "reject",
+                                                "label": "optimal" if yes else "wrong"})
+        except (OSError, ValueError):
+            pass
+    return got
 
 
 def describe(term, folder):

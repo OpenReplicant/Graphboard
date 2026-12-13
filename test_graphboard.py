@@ -2249,8 +2249,10 @@ class Decider(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         req = json.loads(self.rfile.read(int(self.headers["content-length"])))
         Decider.seen.append((self.path, req))
-        word = (req.get("raw") or {}).get("word")
-        got = {"recorded": True} if self.path == "/v1/s1/outcome" else Decider.answers.get(word, {})
+        raw = req.get("raw") or {}
+        word = raw.get("word") or (f"match {raw['a']['term']}" if isinstance(raw.get("a"), dict) else None)
+        got = {"recorded": True} if self.path == "/v1/s1/outcome" else Decider.answers.get(
+            word, {"status": "decided", "actor": "s1", "action": "exact_match"} if str(word).startswith("match ") else {})
         body = json.dumps({"episode_id": f"ep-{word}", **got}).encode()
         self.send_response(200)
         self.send_header("content-type", "application/json")
@@ -2287,11 +2289,13 @@ class LearnerTest(unittest.TestCase):
         Decider.seen = []
 
     def test_each_word_with_no_term_is_put_to_the_skill_with_the_catalog_terms_nearest_it(self):
-        Decider.answers = {"pump": {"status": "decided", "actor": "s1", "action": "adopt",
-                                    "params": {"term": "gist:Equipment", "match": "broad"}},
+        Decider.answers = {"pump": {"status": "decided", "actor": "s1", "action": "adopt", "params": {"term": "gist:Equipment"}},
+                           "match pump": {"status": "decided", "actor": "s1", "action": "broad_match"},
                            "feeds": {"status": "decided", "actor": "s2", "action": "none_fits"}}
         lines = self.learner.learn(self.folder)
-        raws = {r["raw"]["word"]: r["raw"] for p, r in Decider.seen if p == "/v1/s1/decide"}
+        raws = {r["raw"].get("word") or "match": r["raw"] for p, r in Decider.seen if p == "/v1/s1/decide"}
+        self.assertEqual(raws["match"]["a"], {"term": "pump", "label": "pump", "definition": "moves water"})
+        self.assertEqual(raws["match"]["b"], {"term": "gist:Equipment", "label": "Equipment", "definition": "a physical thing used"})
         self.assertEqual(raws["pump"]["kind"], "type")
         self.assertEqual(raws["pump"]["note"], "moves water")
         self.assertEqual(raws["pump"]["examples"], ["Pump one"])
@@ -2302,41 +2306,55 @@ class LearnerTest(unittest.TestCase):
         import approval
         (entry,) = approval.queue(self.folder)          # a term is an ontology change: it waits for the person
         self.assertEqual(entry["change"], {"define_type": "pump", "term": "gist:Equipment", "match": "broad"})
-        self.assertEqual(entry["learned"], {"skill": "adopt-term", "episode_id": "ep-pump", "actor": "s1"})
+        self.assertEqual(entry["learned"], {"skill": "adopt-term", "episode_id": "ep-pump", "actor": "s1",
+                                            "match": {"skill": "match-terms", "episode_id": "ep-match pump", "actor": "s1"}})
 
     def test_a_held_pick_waits_as_unsure_and_a_reversed_one_reads_from_the_other_end(self):
-        Decider.answers = {"pump": {"status": "held", "actor": "s1", "action": "adopt", "params": {"term": "gist:Equipment"}},
+        Decider.answers = {"pump": {"status": "decided", "actor": "s1", "action": "adopt", "params": {"term": "gist:Equipment"}},
+                           "match pump": {"status": "held", "actor": None, "action": "exact_match"},
                            "feeds": {"status": "decided", "actor": "s1", "action": "adopt_reversed",
-                                     "params": {"term": "gist:isConnectedTo", "match": "related"}}}
+                                     "params": {"term": "gist:isConnectedTo"}},
+                           "match feeds": {"status": "decided", "actor": "s1", "action": "related_match"}}
         self.learner.learn(self.folder)
+        a = [r["raw"]["a"] for p, r in Decider.seen if p == "/v1/s1/decide" and "a" in r["raw"]]
+        self.assertEqual(a[-1]["label"], "fed by")           # a reversed term is matched by the word read the other way
         import approval
         got = {e["change"].get("define_type") or e["change"].get("define_relation"): e for e in approval.queue(self.folder)}
         self.assertEqual(got["pump"]["why"], "the learner is unsure of this term")
         self.assertEqual(got["pump"]["change"], {"define_type": "pump", "term": "gist:Equipment"})
-        self.assertEqual(got["feeds"]["change"]["term"], "^gist:isConnectedTo")
+        self.assertEqual(got["feeds"]["change"], {"define_relation": "feeds", "term": "^gist:isConnectedTo", "match": "related"})
+
+    def test_a_term_the_word_does_not_match_is_not_proposed(self):
+        Decider.answers = {"pump": {"status": "decided", "actor": "s1", "action": "adopt", "params": {"term": "gist:Equipment"}},
+                           "match pump": {"status": "decided", "actor": "s2", "action": "no_match"},
+                           "feeds": {"status": "decided", "actor": "s1", "action": "none_fits"}}
+        lines = self.learner.learn(self.folder)
+        import approval
+        self.assertEqual(approval.queue(self.folder), [])
+        self.assertTrue(any(line.startswith("pump: no term yet (no_match, decided, by s2") for line in lines), lines)
 
     def test_the_persons_verdict_is_the_outcome_and_the_term_is_saved_without_the_learners_note(self):
-        Decider.answers = {"pump": {"status": "decided", "actor": "s1", "action": "adopt",
-                                    "params": {"term": "gist:Equipment", "match": "broad"}},
+        Decider.answers = {"pump": {"status": "decided", "actor": "s1", "action": "adopt", "params": {"term": "gist:Equipment"}},
+                           "match pump": {"status": "decided", "actor": "s1", "action": "broad_match"},
                            "feeds": {"status": "decided", "actor": "s1", "action": "none_fits"}}
         self.learner.learn(self.folder)
         from board import Board
         Board(self.folder, "Ann").decide("approve", "all", "review")
         outcomes = [r for p, r in Decider.seen if p == "/v1/s1/outcome"]
-        self.assertEqual(outcomes, [{"episode_id": "ep-pump", "label_source": "human", "feedback": "accept", "label": "optimal"}])
+        self.assertEqual(outcomes, [{"episode_id": e, "label_source": "human", "feedback": "accept", "label": "optimal"}
+                                    for e in ("ep-pump", "ep-match pump")])     # the term's decision and the match's
         own = graphboard.build(self.folder)["style"]["types"]["pump"]
         self.assertEqual((own["term"], own["match"], own["note"]), ("gist:Equipment", "broad", "moves water"))
         self.assertNotIn("learned", own)
         self.assertEqual(self.learner.learn(self.folder)[-1][:5], "feeds")      # only the word still with none is asked
 
     def test_what_system_2_decided_is_system_1s_outcome_as_s2_audit(self):
-        Decider.answers = {"pump": {"status": "decided", "actor": "s2", "action": "adopt",
-                                    "params": {"term": "gist:Equipment", "match": "broad"}},
+        Decider.answers = {"pump": {"status": "decided", "actor": "s2", "action": "adopt", "params": {"term": "gist:Equipment"}},
                            "feeds": {"status": "held", "actor": None, "action": "none_fits"}}
         self.learner.learn(self.folder)
         outcomes = [r for p, r in Decider.seen if p == "/v1/s1/outcome"]
         self.assertEqual(outcomes, [{"episode_id": "ep-pump", "label_source": "s2_audit",
-                                     "correct": {"action": "adopt", "params": {"term": "gist:Equipment", "match": "broad"}}}])
+                                     "correct": {"action": "adopt", "params": {"term": "gist:Equipment"}}}])
 
     def test_an_approval_with_no_person_behind_it_is_not_an_outcome(self):
         Decider.answers = {"pump": {"status": "decided", "action": "adopt", "params": {"term": "gist:Equipment"}}}
@@ -2357,6 +2375,9 @@ class LearnerTest(unittest.TestCase):
         seen = observer("adopt-term")(raw, "", None)
         self.assertEqual(list(seen["candidates"]["terms"]), ["gist:Equipment"])
         self.assertIn("moves water", seen["text"])
+        seen = observer("adopt-term")({"word": "at", "kind": "relation", "terms": [
+            {"term": "gist:hasPhysicalLocation", "label": "has location", "range": ["gist:GeoLocation"]}]}, "", None)
+        self.assertIn("has location (from anything to gist:GeoLocation)", seen["text"])
         seen = observer("match-terms")({"a": {"term": "gist:Equipment"}, "b": {"term": "schema:Product", "label": "Product"}}, "", None)
         self.assertIn("schema:Product", seen["text"])
 
@@ -2396,12 +2417,12 @@ class LearnerTest(unittest.TestCase):
     def test_off_without_a_service_and_only_on_this_computer(self):
         (self.folder.parent / "graphboard.yaml").write_text("same: {}\n")
         self.assertIn("off", self.learner.learn(self.folder)[0])
-        (self.folder.parent / "graphboard.yaml").write_text("learner: {adopt-term: http://example.com:8098}\n")
+        (self.folder.parent / "graphboard.yaml").write_text("learner: {adopt-term: http://example.com:8098, match-terms: http://example.com:8099}\n")
         with self.assertRaises(ValueError):
             self.learner.learn(self.folder)
 
     def test_match_gives_the_line_a_bridge_takes(self):
-        Decider.answers = {None: {"status": "decided", "actor": "s1", "action": "close_match"}}
+        Decider.answers = {"match gist:Equipment": {"status": "decided", "actor": "s1", "action": "close_match"}}
         line, got = self.learner.match("gist:Equipment", "schema:Product", self.folder)
         self.assertEqual(line, "gist:Equipment skos:closeMatch schema:Product .")
         self.assertEqual(Decider.seen[-1][1]["raw"]["a"]["term"], "gist:Equipment")

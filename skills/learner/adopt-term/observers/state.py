@@ -10,6 +10,12 @@ Pure function: standard library only, no I/O, no clock, no randomness.
 LIMIT = 300       # characters of each definition shown
 
 
+def ends(v):
+    """A property's domain or range as words: 'anything' when it has none."""
+    v = v if isinstance(v, list) else [v] if v else []
+    return " or ".join(map(str, v)) or "anything"
+
+
 def line(t):
     text = str(t.get("label") or "")
     if t.get("definition"):
@@ -17,7 +23,7 @@ def line(t):
     if t.get("parents"):
         text += " (a kind of " + ", ".join(map(str, t["parents"][:3])) + ")"
     if t.get("domain") or t.get("range"):
-        text += f" (from {t.get('domain') or 'anything'} to {t.get('range') or 'anything'})"
+        text += f" (from {ends(t.get('domain'))} to {ends(t.get('range'))})"
     return text
 
 

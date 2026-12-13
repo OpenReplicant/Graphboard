@@ -8,7 +8,7 @@ observers:
       text: Which action comes next?
       instructions: Answered by the Cascode harness; its text is x-cascode.instructions in this file.
       options:
-        adopt: the word means this term, as near as the match says
+        adopt: the word means this term, or is one kind of it
         adopt_reversed: 'for a relation: the word means this property read from the other end (owned by: owns)'
         none_fits: no listed term fits; the word keeps no term for now
     adapters:
@@ -54,10 +54,9 @@ x-cascode:
   spec: 0-draft
   config_version: 1
   instructions: 'A board has a word of its own, a type of item or a relation between items, and the catalog search
-    found the published terms nearest in meaning. Choose adopt with the one term the word means, and say how near
-    it is: exact when the term means just what the word means, close when it is near enough to use, broad when the
-    term is wider (the word is one kind of it), narrow when the term is narrower, related when it is only related.
-    Prefer the nearest exact term; prefer a wider true term to a narrower wrong one. For a relation, the property
+    found the published terms nearest in meaning. Choose adopt with the one term nearest to what the word means:
+    the same meaning if one is listed, else the nearest wider term (the word is one kind of it); prefer a wider
+    true term to a narrower wrong one. How near it is is asked next, with the term shown. For a relation, the property
     must join the same kinds of thing; choose adopt_reversed when it reads from the other end (the word owned by,
     the property owns). Choose none_fits when no listed term is even broadly what the word means.'
   gate:
@@ -71,28 +70,17 @@ x-cascode:
   escalate: true
   actions:
     adopt:
-      description: the word means this term, as near as the match says
+      description: the word means this term, or is one kind of it
       params:
         term:
           from: terms
           instructions: Which listed term does the word mean?
-        match:
-          choices: &id001
-            exact: the word means just what the term means
-            close: near enough to use the term, but not the same
-            broad: 'the term is wider: the word is one kind of it'
-            narrow: 'the term is narrower: one kind of what the word means'
-            related: related, neither the same nor one a kind of the other
-          instructions: How near is the word to that term?
     adopt_reversed:
       description: 'for a relation: the word means this property read from the other end (owned by: owns)'
       params:
         term:
           from: terms
           instructions: Which listed property, read the other way, does the word mean?
-        match:
-          choices: *id001
-          instructions: How near is the word to that property?
     none_fits:
       description: no listed term fits; the word keeps no term for now
   environments:
@@ -101,8 +89,8 @@ x-cascode:
     ref: cascode.serve.RequestEnv
   state_observer: observers/state.py
   pins:
-    skill_md_sha256: 70a94bfce5cf59e9ff8f8284481b7313607e71f2a3e5cde5cec79e1d73933fb4
+    skill_md_sha256: 5e5a686cdbab11539c9ec385b322fb200cf14cdc17f0b7c2e8de45d5abcfffa0
     files:
       observers/next-action.cascode.yaml: 30aac240953d0a706132bf11b2381d7e933246551b087211acdf655ed01551c8
-      observers/state.py: 68d438bb1dec6e47a75c9e9691030fdc75ee2c9756df7417b1ad085e75678993
+      observers/state.py: 56bbc128f28df8dc20d44720f394d90e77bd8398dc96d0c77128585d400a1b7e
       scripts/act.py: eedddfd87869553b243af3f1c472b10a3f79fcba6c1de4e6eb582e543de04615

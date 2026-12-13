@@ -89,10 +89,11 @@ fallback: model
 x-cascode:
   spec: 0-draft
   config_version: 1
-  instructions: 'Two terms from published ontologies are shown with their definitions. Say how A matches B: exact_match
-    when they mean the same and either can stand for the other; close_match when near enough to use one for the
-    other in most cases; broad_match when B is wider than A (A is one kind of B); narrow_match when B is narrower
-    than A; related_match when they are related but neither the same nor one a kind of the other; no_match otherwise.'
+  instructions: 'Two terms are shown with their definitions: A from a published ontology or a board''s own word,
+    B from a published ontology. Say how A matches B: exact_match when they mean the same and either can stand for
+    the other; close_match when near enough to use one for the other in most cases; broad_match when B is wider
+    than A (A is one kind of B); narrow_match when B is narrower than A; related_match when they are related but
+    neither the same nor one a kind of the other; no_match otherwise.'
   gate:
     read: 0.5
     write: 0.7
@@ -121,7 +122,7 @@ x-cascode:
     ref: cascode.serve.RequestEnv
   state_observer: observers/state.py
   pins:
-    skill_md_sha256: 623eaaac0021de23594ab26975f64cdc254694689521690a070bcdf50f65ed31
+    skill_md_sha256: 62706c1013cf71a8bc665769972c9ee25cc5b36c229059af1606ee618b81a030
     files:
       observers/next-action.cascode.yaml: 30aac240953d0a706132bf11b2381d7e933246551b087211acdf655ed01551c8
       observers/state.py: 356332067c6868e1799cb50e8082343e3e0baed325bd4eefb57a2c2c2e26ff46

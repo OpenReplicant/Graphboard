@@ -1,7 +1,8 @@
 ---
 name: match-terms
-description: 'Say how two terms of the catalog match, as SKOS''s mapping properties: exact, close, broad, narrow,
-  related, or not at all. Use when two terms from different ontologies may mean the same.'
+description: 'Say how two terms match, as SKOS''s mapping properties: exact, close, broad, narrow, related, or not at
+  all. Use when two terms from different ontologies may mean the same, or for how near a board''s word is to the
+  term adopt-term picked.'
 license: MIT
 metadata:
   system1-spec: v0
@@ -12,11 +13,11 @@ metadata:
 
 # match-terms
 
-Two terms from published ontologies are shown with their definitions. Say how A matches B: exact_match when they mean the same and either can stand for the other; close_match when near enough to use one for the other in most cases; broad_match when B is wider than A (A is one kind of B); narrow_match when B is narrower than A; related_match when they are related but neither the same nor one a kind of the other; no_match otherwise.
+Two terms are shown with their definitions: A from a published ontology or a board's own word, B from a published ontology. Say how A matches B: exact_match when they mean the same and either can stand for the other; close_match when near enough to use one for the other in most cases; broad_match when B is wider than A (A is one kind of B); narrow_match when B is narrower than A; related_match when they are related but neither the same nor one a kind of the other; no_match otherwise.
 
 ## When to use
 
-graphboard's learner asks it when a bridge between two ontologies is written (`graphboard.py learn match A B`).
+graphboard's learner asks it when a bridge between two ontologies is written (`graphboard.py learn match A B`), and after adopt-term picks a term for a board's word, for how near the word is to it.
 
 ## Actions
 
