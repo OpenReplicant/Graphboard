@@ -254,47 +254,6 @@ class GeneralMapTest(unittest.TestCase):
             bad = graphboard.edit_map(folder, [{"set": "fit", "proof": {"flowsTo": q(2, "Sam paints")}}])[1]
             self.assertNotEqual(bad, [])
 
-    def test_extraction_stages_without_a_model(self):
-        import extract
-        self.assertEqual(extract.candidates("- Sian Hollis (managing director), Mark Hollis"),
-                         ["managing director", "Mark Hollis", "Sian Hollis"])
-        self.assertEqual(extract.candidates("Showroom open Tuesday to Saturday."), [])       # days are not things
-        self.assertEqual(extract.candidates("| Surveyor | 0 | surveys are done by the designers |")[0], "Surveyor")
-        self.assertEqual(extract.candidates("Owen and Priya design.", ), ["Priya", "Owen"])
-        said = extract.meanings({"person": {"term": "foaf:Person"}, "thing": {"term": "mk:thing"}})
-        self.assertIn("person", said["person"].lower())
-        self.assertEqual(said["thing"], "a thing")
-        with tempfile.TemporaryDirectory() as d:
-            folder = graphboard.new_client(d, "Acme")
-            (folder / "material/a.md").write_text("Dee Grant does the invoices.\n")
-            asked = []
-            def ask(state, questions):
-                asked.append((state["words"], sorted(questions)))
-                return ({n: 0.99 if n in ("gate", "person") else 0.01 for n in questions}, "m")
-            out = extract.run(folder, folder / "material/a.md", ask)
-            self.assertEqual([c["title"] for c in out["changes"]], ["Dee Grant"])
-            self.assertEqual(out["changes"][0]["type"], "person")
-            self.assertEqual(graphboard.edit_map(folder, [{k: v for k, v in c.items() if not k.startswith("_")} for c in out["changes"]])[1], [])
-
-    def test_extraction_first_tier_and_escalation(self):
-        import extract
-        with tempfile.TemporaryDirectory() as d:
-            folder = graphboard.new_client(d, "Acme")
-            (folder / "material/a.md").write_text("Dee Grant does the invoices for Stonecraft.\n")
-            proposed = lambda texts, labels: [[("Dee Grant", "person", 0.99), ("Stonecraft", "organisation", 0.60)] for _ in texts]
-            asked = []
-
-            def ask(state, questions):
-                asked.append(state["words"])
-                yes = ("gate", "also") if state["words"] == "Dee Grant" else ("gate", "organisation")
-                return ({n: 0.99 if n in yes else 0.01 for n in questions}, "m")
-            out = extract.run(folder, folder / "material/a.md", ask, "none", proposed)
-            self.assertEqual(asked, ["Dee Grant", "Stonecraft", "Stonecraft"])   # gate and check for both; the types only for Stonecraft
-            self.assertEqual({c["title"]: c["_by"] for c in out["changes"]}, {"Dee Grant": "first tier, checked", "Stonecraft": "decision model"})
-            self.assertEqual(out["tier1"], 1)
-            held = extract.run(folder, folder / "material/a.md", None, "none", proposed)   # no decision model: the doubtful one waits
-            self.assertEqual([c["title"] for c in held["held"]], ["Stonecraft"])
-
     def test_the_seed_catalog_is_clean(self):
         self.assertEqual(graphboard.build(HERE / "catalogs/seed")["problems"], [])
 
@@ -2327,7 +2286,7 @@ class WithoutCascodeTest(unittest.TestCase):
         import subprocess
         here = Path(__file__).resolve().parent
         code = ("import sys; sys.modules['cascode'] = None\n"
-                "import calibrate, same, approval, extract, graphboard, agent, mcp_server\n"
+                "import calibrate, same, approval, graphboard, agent, mcp_server\n"
                 "try:\n    calibrate.needed()\nexcept ImportError as e:\n    print(e)\n"
                 "else:\n    raise SystemExit('calibration ran without Cascode')\n")
         done = subprocess.run([sys.executable, "-c", code], cwd=here, env={"PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(here)},

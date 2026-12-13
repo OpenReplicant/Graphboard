@@ -42,7 +42,7 @@ Old names still around, and when each goes: `docs/deprecations.md`.
 
 Demo run, 2026-12-08 (throwaway folder): Sonnet and Haiku both remembered, recalled, made a skill and decided; neither
 recorded an outcome in a later session or got a verdict. The harness has since added `recent_decisions`; not rerun.
-Morphogen's first cell is `policy/` (`docs/morphogen-cell-draft.md`), not yet marked.
+The draft PET cell (`policy/`) went with the GLiNER extraction stack on 2026-12-12; no Morphogen cell is marked here.
 
 ## Next
 The observation record (`docs/architecture.md`; open: a hand edit of `board.yaml` becomes an observation, proposed), pack
@@ -53,7 +53,11 @@ Cognee is the memory engine (Substrate S-246) and Postgres is not required (S-24
 run inside Cognee's process: the NuExtract extractor under the quote rule, the server with `POST /graphboard/v1/index`);
 `recall.py` takes "near in meaning" from Cognee (`recall: {cognee: URL}`) in place of a local embeddings server. Removed:
 `engine.py`, `enginewire.py` and the dashboard's `/engine/` route; `providers.py`; the `instance` and `gateway` commands
-(Substrate writes the instance and runs the gateway). Left: the agent hooks on Cognee's own Claude Code plugin (after
+(Substrate writes the instance and runs the gateway); `extract.py` (GLiNER and the decision model; Cognee extracts now),
+`policy/` and the extraction benches (`bench/pet_*`, `bench/redocred*`, `bench/against.py`), `mockups/`. Still here and why:
+`dashboard.py`, `chat.py`, `cms.py` until the desktop shows boards and the Review page; `agent.py` and `local.py` until the
+manager (S-239) replaces `graphboard.py agent`; `bench/run.py` and `neutral.py` with them; the word scorer in `recall.py`
+as the fallback when Cognee is not set or is down; `same.py` and `calibrate.py` for same-or-new on board edits. Left: the agent hooks on Cognee's own Claude Code plugin (after
 reading it), board sync by item rather than by whole dataset, and a Cascode decision task in Cognee's pipeline.
 Rewrite the README opening.
 
@@ -61,7 +65,6 @@ Rewrite the README opening.
 - Claude Code memory is keyed by path. Copy it, NEW being the new folder name:
   `cp -r ~/.claude/projects/-home-pete-Projects-mapkit/memory ~/.claude/projects/-home-pete-Projects-NEW/`
 - `.mcp.json` and `CLAUDE.md` in boards under `~/Clients` name the old path (`self/` is rebuilt by the agent; check the others).
-- `.venv-extract` may need remaking if its scripts fail.
 - Tell the harness session: Substrate's `scripts/start.sh` and its `agent-servers.json` name the path.
 - `order-desk-world` and `babyai-world` in `~/Clients` still have `.mapkit/`; rename to `.graphboard/` to keep their queue,
   log and undo.
@@ -69,7 +72,7 @@ Rewrite the README opening.
 ## The other parts
 - **Dual-Process Harness** (`../Dual-Process Harness`): Cascode (formerly s1pair): decisions, calibration, `cascode mcp`. Its session was last
   listed as "Feelings about this project". Rules and cache tiers belong there.
-- **Morphogen** (`../Morphogen`, session `morphogen-4b`): the judge; pin 7447696. Draft PET cell: `docs/morphogen-cell-draft.md`.
+- **Morphogen** (`../Morphogen`, session `morphogen-4b`): the judge; pin 7447696.
   A person marks cells. The owner creates the judge user, `morphogen.local.yaml` and the sandbox image.
 - **Substrate**: composes them (`scripts/start.sh`, `repos.yaml` pins); home of the manager (S-239).
 - `agent.py` reads `<root>/agent-servers.json` (servers, `allow`, `plugins`). Start: `graphboard.py agent <root>`; the repo
@@ -78,7 +81,7 @@ Rewrite the README opening.
 ## Measured (details in docs/principles.md)
 - PET: spaCy candidates 0.994 overlap recall; test accuracy: harness span classifier 0.718, System 1 0.676, System 2 0.658.
 - Re-DocRED same-or-new: the string rule beats the decision model except on new names; costs 5/2/1 are assumed.
-- Data, git-ignored: `bench/data/pet`, `pet-spacy`, `redocred/dev_revised.json`.
+- Data, git-ignored: `bench/data/longmemeval`; `bench/data/pet`, `pet-spacy` and `redocred/` belonged to removed benches and can be deleted.
 
 ## Not proven
 The agent has never run end to end with a model, nor with Cascode and Morphogen. No Morphogen verdict yet. No recall

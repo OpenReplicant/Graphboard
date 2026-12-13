@@ -13,7 +13,7 @@ import graphboard
 import storage
 
 SUFFIXES = {".py", ".html", ".js", ".yaml", ".md", ".sh"}   # selfruntime.yaml among them
-SKIP = ("vendor/", "examples/", "mockups/", "docs/")
+SKIP = ("examples/", "docs/")
 FROM_CODE = ("imports", "reads")
 
 

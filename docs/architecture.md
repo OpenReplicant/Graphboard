@@ -40,7 +40,7 @@ with the types and relations they use.
 | Kind | In -> out | Today |
 |---|---|---|
 | observer | a condition -> run a module | nothing (the agent's session and prompt hooks aside) |
-| encoder | source -> observations | pack scripts (board folder, 120 s limit); `extract.py`, `selfmap.py` stand outside |
+| encoder | source -> observations | pack scripts (board folder, 120 s limit); `selfmap.py` stands outside; text into Cognee's graph: `graphboard_cognee/extractor.py` |
 | processor | graph -> observations or an answer | pack scripts; `same.py`, `compat.py` stand outside |
 | decoder | graph -> output | pack scripts |
 

@@ -52,7 +52,7 @@ Everything else is a proposal too, to accept, change or drop.
 | Part | Does | Today |
 |---|---|---|
 | Channels | where inputs come from: files, repos, databases, APIs, messages, other boards | `sources.py`, notes, fetch |
-| Encoders | turn an input into claims in the board's vocabulary | pack encoders, `extract.py` |
+| Encoders | turn an input into claims in the board's vocabulary | pack encoders, the Cognee extractor (`graphboard_cognee`) |
 | Processors | read claims, write claims or answers, on a trigger | pack processors, `same.py`, `compat.py` |
 | Actions | change something outside the board | nothing yet (section 5.4) |
 | Decoders | turn claims into an output for a reader | `export`, `render`, `context` |
@@ -757,7 +757,7 @@ network above. One adapter is one source kind's or one format's:
 | Direction | Operation | Today |
 |---|---|---|
 | in | `list`, `read`, `locate` (a locator with a fingerprint), `changed(since)` | folders and git repos (`sources.py`) |
-| in | encode: source to claims in the board's vocabulary, each with its locator | pack encoders, `extract.py`, `python_map.py` |
+| in | encode: source to claims in the board's vocabulary, each with its locator | pack encoders, the Cognee extractor, `python_map.py` |
 | out | decode or format: board to a format (Turtle, JSON lines, Backstage files, SSSOM, a report) | `export`, `render`, pack decoders |
 | out | act: change the source (create an event, write a row) | nothing |
 
