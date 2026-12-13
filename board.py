@@ -1,4 +1,4 @@
-"""The board, the shared space of the blackboard graph (docs/architecture.md): what modules and interfaces use instead of reaching into a board folder.
+"""The board, the shared space of the blackboard graph: what modules and interfaces use instead of reaching into a board folder.
 
     observe, remember     propose changes; the checks and the board's approval setting decide what saves
     decide                a person's judgment on what waits, or an undo

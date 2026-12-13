@@ -1,7 +1,6 @@
-"""Turn graphboard on as an agent: Claude Code with a long-term memory board and a board of its own code.
+"""Turn graphboard on as an agent: Claude Code with a long-term memory board.
 
     memory   <clients>/memory            grows from what is said; saves go through the memory board's approval setting
-    self     <clients>/self              rebuilt from the running code at each start
     work     <clients>/agent-workspace   a git worktree on the branch self/workspace (or self/workspace-… for a second
                                          agent folder), where it may change its code
 
@@ -23,7 +22,6 @@ import yaml
 import approval
 import local
 import graphboard
-import selfmap
 from board import Board
 
 BRANCH = "self/workspace"
@@ -77,12 +75,12 @@ def extras(root):
         return {}, [], [], []
     data = json.loads(path.read_text())
     servers = data.get("mcpServers", {})
-    if {"memory", "self"} & set(servers):
-        raise ValueError(f"{path}: the names memory and self are reserved")
+    if "memory" in servers:
+        raise ValueError(f"{path}: the name memory is reserved")
     dirs = [Path(d).expanduser().resolve() for d in data.get("dirs", [])]
-    boards = [(Path(root) / name).resolve() for name in ("memory", "self")]
+    boards = [(Path(root) / "memory").resolve()]
     if inside := [str(d) for d in dirs if any(d.is_relative_to(b) for b in boards)]:
-        raise ValueError(f"{path}: dirs inside the memory or self board cannot be added: {', '.join(inside)}")
+        raise ValueError(f"{path}: dirs inside the memory board cannot be added: {', '.join(inside)}")
     allow = [f"mcp__{name}__{tool}" for name, tools in data.get("allow", {}).items() if name in servers for tool in tools]
     allow += [str(rule) for rule in data.get("tools", [])]
     return servers, allow, [str(Path(p).expanduser()) for p in data.get("plugins", [])], [str(d) for d in dirs]
@@ -96,21 +94,20 @@ def command(root, claude, model=None):
     """(arguments, folder to start in). Sets up the three folders."""
     root = Path(root).expanduser().resolve()
     root.mkdir(parents=True, exist_ok=True)
-    remembers, own, work = memory(root), root / "self", workspace(root)
-    selfmap.refresh(own)
+    remembers, work = memory(root), workspace(root)
     graphboard.shared_catalog(root)
-    servers = {name: graphboard.mcp_config(folder)["mcpServers"]["graphboard"] for name, folder in (("memory", remembers), ("self", own))}
+    servers = {name: graphboard.mcp_config(folder)["mcpServers"]["graphboard"] for name, folder in (("memory", remembers),)}
     added, allowed, plugins, dirs = extras(root)
     servers.update(added)
     run = f"UV_OFFLINE=1 {shlex.quote(str(graphboard.HERE / 'graphboard.py'))} hook"
     hook = lambda what: [{"hooks": [{"type": "command", "command": f"{run} {what} {shlex.quote(str(remembers))}"}]}]
     # The boards are changed through their servers, which apply the approval setting; never by writing the files.
-    guarded = [remembers, own.resolve(), (root / "catalog").resolve(), work / ".claude", graphboard.HERE]
+    guarded = [remembers, (root / "catalog").resolve(), work / ".claude", graphboard.HERE]
     settings = {"hooks": {"SessionStart": hook("session"), "UserPromptSubmit": hook("prompt")},
                 "permissions": {"deny": [*[f"Edit(/{folder}/**)" for folder in guarded],
                                          *[f"Edit(/{root / name})" for name in ("graphboard.yaml", "same-lines.yaml")]]}}
     about = (SKILL.read_text() + f"\n\nYour running code: {graphboard.HERE} (read only). Your workspace: {work} (branch {branch_of(work)}). "
-             f"The memory board: {remembers}. The self board: {own.resolve()}.")
+             f"The memory board: {remembers}.")
     args = [claude, "--permission-mode", "manual", "--setting-sources", "project", "--strict-mcp-config",
             "--mcp-config", json.dumps({"mcpServers": servers}), "--settings", json.dumps(settings),
             "--append-system-prompt", about, "--add-dir", str(graphboard.HERE), *[a for d in dirs for a in ("--add-dir", d)],
@@ -124,7 +121,7 @@ def start(root, model=None):
         raise ValueError("the claude command is not installed or not on the PATH")
     cfg = local.config(Path(root).expanduser())
     args, work = command(root, claude, str(cfg["name"]) if cfg else model)
-    print(f"memory and self boards in {Path(root).expanduser()}; workspace {work}", file=sys.stderr)
+    print(f"memory board in {Path(root).expanduser()}; workspace {work}", file=sys.stderr)
     os.chdir(work)
     os.execve(claude, args, local.environment(Path(root).expanduser(), cfg) if cfg else dict(os.environ))
 

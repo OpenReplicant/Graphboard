@@ -1,7 +1,8 @@
 # graphboard
 
-A tool for mapping anything as a typed graph with cited sources: one folder per board, checks, computation over the
-graph, a local dashboard with chat, an MCP server. Business mapping is one pack.
+Substrate's map and memory: boards are typed graphs of anything with cited sources, each kept in its Cognee dataset,
+their words terms from published ontologies; checks, review and undo, computation over the graph, an MCP server.
+Business mapping is one pack.
 
 This is a prototype: everything is open to change. Keep it simple.
 

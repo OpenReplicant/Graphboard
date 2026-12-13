@@ -26,8 +26,7 @@ What a board may contain comes from a pack under packs/ (client.yaml names it) a
     graphboard.py undo FOLDER                put the board back as it was before the last approved or automatic save
     graphboard.py ledger FOLDER              what was done to the board, line by line (--since N, --see); --verify
                                          checks the hash chain and that replaying the ledger gives the board back
-    graphboard.py self [CLIENTS]             build or refresh graphboard's board of its own code
-    graphboard.py agent [CLIENTS]            turn it on: Claude Code with a long-term memory board and the self board
+    graphboard.py agent [CLIENTS]            turn it on: Claude Code with a long-term memory board
     graphboard.py instance ROOT --model NAME a blank mind on a local model (--gateway, --upstream, --token-env)
     graphboard.py instance ROOT --check      one request through the gateway: does the model answer and call tools?
     graphboard.py gateway ROOT [--down]      start or stop Bifrost for an instance (docker, this machine only)
@@ -43,7 +42,7 @@ What a board may contain comes from a pack under packs/ (client.yaml names it) a
     graphboard.py candidates|connections     from the design module (packs/design): slots filled, ports joined
 
 Who did a change, in the board's ledger, is the person at this computer (named person, unless graphboard.yaml's
-people: maps the login to a name); --actor NAME on edit, review, undo, run, watch and self records NAME instead.
+people: maps the login to a name); --actor NAME on edit, review, undo, run and watch records NAME instead.
 """
 
 import argparse
@@ -999,13 +998,9 @@ def main(argv=None):
     s.add_argument("--since", type=int, help="only the lines after this seq")
     s.add_argument("--see", action="store_true", help="the see lines (what agents' windows held) instead")
     s.add_argument("--verify", action="store_true", help="check the chain and replay the ledger against the board")
-    for name in ("self", "agent"):
-        s = sub.add_parser(name)
-        s.add_argument("clients", type=Path, nargs="?", default=CLIENTS)
-        if name == "agent":
-            s.add_argument("--model")
-        else:
-            s.add_argument("--actor")
+    s = sub.add_parser("agent")
+    s.add_argument("clients", type=Path, nargs="?", default=CLIENTS)
+    s.add_argument("--model")
     s = sub.add_parser("memory")
     s.add_argument("root", type=Path)
     s = sub.add_parser("hook")
@@ -1136,10 +1131,9 @@ def main(argv=None):
         import agent
         print(agent.memory(args.root.expanduser()))
         return 0
-    if args.command in ("review", "undo", "self", "agent", "hook"):
+    if args.command in ("review", "undo", "agent", "hook"):
         import agent
         import approval
-        import selfmap
         from board import Board
         try:
             if args.command == "review":
@@ -1156,8 +1150,6 @@ def main(argv=None):
                     print(f"  {e['id']}  {approval.describe(e['change'])}   [{e.get('why') or approval.WHY[e['kind']]}]")
             elif args.command == "undo":
                 print("undone: " + "; ".join(Board(args.folder, args.actor).decide("undo")))
-            elif args.command == "self":
-                print(selfmap.refresh(args.clients.expanduser() / "self", agent=args.actor))
             elif args.command == "agent":
                 agent.start(args.clients, args.model)
             elif args.what == "session":

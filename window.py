@@ -1,4 +1,4 @@
-"""The window: what one agent sees of a board now, under a budget (docs/boards-design-2026-12-11.md, section 5.3).
+"""The window: what one agent sees of a board now, under a budget.
 
     window(folder, agent="agent", message="", budget=None, record=True) -> {text, claims, budget, fields, candidates,
                                                                             actions, see, based_on}

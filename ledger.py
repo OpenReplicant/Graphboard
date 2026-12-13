@@ -1,5 +1,5 @@
 """The ledger: one line for every operation on a board, in order, kept in the board's Cognee dataset beside it
-(docs/boards-design-2026-12-11.md, section 2; storage.py). The board is what it holds now; the ledger is what happened.
+(storage.py). The board is what it holds now; the ledger is what happened.
 
     main    observe and decide lines (later act, archive, restore, forget, settings): seq 1, 2, ...
     see     see lines: what an agent's window held when it acted: seq "s1", "s2", ...

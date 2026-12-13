@@ -1,4 +1,4 @@
-# The agent module: any board as an agent's context (docs/boards-design-2026-12-11.md, section 5). A board has it when
+# The agent module: any board as an agent's context. A board has it when
 # its client.yaml says  modules: [agent],  or as soon as it speaks one of these words. It adds to the board's own pack;
 # where that pack defines a word too (the memory pack's goal), the pack's own definition is the one used.
 title: Agent

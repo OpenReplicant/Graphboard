@@ -663,28 +663,6 @@ class ParameterTest(unittest.TestCase):
         self.assertNotIn("value", self.items()["speed"]["values"])
         self.assertEqual(graphboard.build(self.folder)["problems"], [])
 
-    def test_every_runtime_entry_still_points_at_a_line_in_the_code(self):
-        for entry in yaml.safe_load((HERE / "selfruntime.yaml").read_text()):
-            if "code" in entry:
-                self.assertIn(entry["code"][1], (HERE / entry["code"][0]).read_text(), entry["id"])
-
-    def test_the_self_map_names_processes_slots_and_knobs_and_keeps_a_users_choice(self):
-        import cms, selfmap
-        own = Path(self.tmp.name) / "self"
-        help_text = "Claude Code - starts an interactive session by default\n  --model <model>  x\n  (low, medium, high, xhigh, max)\n"
-        selfmap.refresh(own, help_text=help_text)
-        data = cms.data(own)
-        found = {i["id"]: i for i in data["items"]}
-        self.assertEqual(data["problems"], [])
-        self.assertTrue({"dashboard", "map-server", "claude-model", "claude-effort", "approve-setting", "skill-graph"} <= set(found))
-        self.assertNotIn("claude-plugins", found)          # nothing said it: left out
-        self.assertEqual({o["id"] for o in data["slots"]["claude-model"]}, {"model-haiku", "model-sonnet", "model-opus"})
-        cms.act(own, {"do": "tune", "item": "claude-effort", "value": "low"})
-        selfmap.refresh(own, help_text=help_text)
-        effort = {i["id"]: i for i in graphboard.build(own)["items"]}["claude-effort"]
-        self.assertEqual((effort["values"]["value"], effort["proof"]["value"]["status"]), ("low", "found"))
-
-
 class DesignModuleTest(unittest.TestCase):
     """Slots, parameters and connections are a module: a plain board has none of it until it speaks its words."""
     WORDS = ({"parameter", "slot", "option", "catalog", "port", "connection"}, {"paramOf", "fills", "listedIn", "portOf", "joins"})
@@ -1463,27 +1441,6 @@ class AgentTest(unittest.TestCase):
         self.assertIn("notes/", agent.at_prompt(self.memory, {"prompt": "We ship on Fridays."}))
         self.assertIn("Long-term memory", agent.at_start(self.memory))
 
-    def test_the_self_map_follows_the_code_and_keeps_what_was_added(self):
-        import selfmap, subprocess
-        code = self.root / "code"
-        code.mkdir()
-        subprocess.run(["git", "init", "-q", str(code)], check=True)
-        (code / "a.py").write_text('"""Does the thing."""\nimport b\n')
-        (code / "b.py").write_text("x = 1\n")
-        folder = self.root / "self"
-        selfmap.refresh(folder, code)
-        graphboard.edit_map(folder, [{"set": "store", "type": "slot", "evidence": ["recalled | model | needed"]},
-                                 {"set": "b-py", "needs": "store", "add_evidence": ['stated | material/code/b.py:L1 | "x = 1"']}])
-        (code / "b.py").write_text("# moved\nx = 1\n")
-        selfmap.refresh(folder, code)
-        data = graphboard.build(folder)
-        items = {i["id"]: i for i in data["items"]}
-        self.assertEqual((data["problems"], items["a-py"]["fields"]["description"], items["b-py"]["rel"]["needs"]),
-                         ([], "Does the thing.", ["store"]))
-        (code / "a.py").unlink()
-        selfmap.refresh(folder, code)
-        self.assertEqual(sorted(i["id"] for i in graphboard.build(folder)["items"]), ["b-py", "store"])
-
     def test_a_folder_holding_only_skills_still_gets_a_memory_map(self):
         import agent
         root = self.root / "fresh"
@@ -1535,8 +1492,7 @@ class AgentTest(unittest.TestCase):
         settings = json.loads(args[args.index("--settings") + 1])
         self.assertTrue(any("memory" in rule for rule in settings["permissions"]["deny"]))
         self.assertEqual(args[args.index("--permission-mode") + 1], "manual")
-        self.assertEqual(sorted(json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]), ["memory", "self"])
-        self.assertEqual(graphboard.build(self.root / "self")["problems"], [])
+        self.assertEqual(sorted(json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]), ["memory"])
 
     def test_the_agent_takes_extra_servers_from_a_file_and_allows_only_what_is_listed(self):
         import agent
@@ -1544,7 +1500,7 @@ class AgentTest(unittest.TestCase):
             {"mcpServers": {"cascode": {"command": "cascode", "args": ["mcp"]}}, "allow": {"cascode": ["skills", "decide"]}, "plugins": ["/x/morphogen"]}))
         with unittest.mock.patch.object(agent, "workspace", lambda root: root / "work"):
             args, work = agent.command(self.root, "claude")
-        self.assertEqual(sorted(json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]), ["cascode", "memory", "self"])
+        self.assertEqual(sorted(json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]), ["cascode", "memory"])
         allowed = args[args.index("--allowedTools") + 1:]
         self.assertIn("mcp__cascode__decide", allowed)
         self.assertNotIn("mcp__cascode__refit", allowed)
@@ -2298,7 +2254,7 @@ class LearnerTest(unittest.TestCase):
                                     "params": {"term": "gist:Equipment", "match": "broad"}},
                            "feeds": {"status": "decided", "actor": "s2", "action": "none_fits"}}
         lines = self.learner.learn(self.folder)
-        raws = {r["raw"]["word"]: r["raw"] for p, r in Decider.seen}
+        raws = {r["raw"]["word"]: r["raw"] for p, r in Decider.seen if p == "/v1/s1/decide"}
         self.assertEqual(raws["pump"]["kind"], "type")
         self.assertEqual(raws["pump"]["note"], "moves water")
         self.assertEqual(raws["pump"]["examples"], ["Pump one"])
@@ -2336,6 +2292,15 @@ class LearnerTest(unittest.TestCase):
         self.assertNotIn("learned", own)
         self.assertEqual(self.learner.learn(self.folder)[-1][:5], "feeds")      # only the word still with none is asked
 
+    def test_what_system_2_decided_is_system_1s_outcome_as_s2_audit(self):
+        Decider.answers = {"pump": {"status": "decided", "actor": "s2", "action": "adopt",
+                                    "params": {"term": "gist:Equipment", "match": "broad"}},
+                           "feeds": {"status": "held", "actor": None, "action": "none_fits"}}
+        self.learner.learn(self.folder)
+        outcomes = [r for p, r in Decider.seen if p == "/v1/s1/outcome"]
+        self.assertEqual(outcomes, [{"episode_id": "ep-pump", "label_source": "s2_audit",
+                                     "correct": {"action": "adopt", "params": {"term": "gist:Equipment", "match": "broad"}}}])
+
     def test_an_approval_with_no_person_behind_it_is_not_an_outcome(self):
         Decider.answers = {"pump": {"status": "decided", "action": "adopt", "params": {"term": "gist:Equipment"}}}
         self.learner.learn(self.folder)
@@ -2367,6 +2332,29 @@ class LearnerTest(unittest.TestCase):
         self.assertTrue(all(graphboard.term_problem(g["word"], {"term": g["term"], "match": g["match"]}) is None for g in words))
         self.assertEqual(len({(g["kind"], g["word"]) for g in words}), len(words))
         self.assertIn("org", next(g for g in words if g["word"] == "organisation")["ontologies"])
+
+    def test_held_out_words_carry_no_answers_and_the_scorer_reads_them_apart(self):
+        sys.path.insert(0, str(Path(__file__).parent / "bench"))
+        self.addCleanup(sys.path.remove, str(Path(__file__).parent / "bench"))
+        import terms
+        import terms_score
+        (self.folder / "words.yaml").write_text(
+            '- {id: a, word: "gizmo", kind: type, pack: business, note: "a made-up thing"}\n'
+            '- {id: b, word: "zaps", kind: relation, pack: general, note: "made up"}\n')
+        words = terms.held_out(self.folder / "words.yaml")
+        self.assertIn("org", words[0]["ontologies"])
+        self.assertNotIn("org", words[1]["ontologies"])
+        self.assertNotIn("term", words[0])
+        answers = {"a": {"term": "gist:Equipment", "match": "close", "also": ["schema:Product"]},
+                   "b": {"term": "^gist:precedes", "match": "exact"}, "c": {"term": "gist:Task", "match": "exact"}}
+        rows = [{"id": "a", "picked": "gist:Equipment", "picked_match": "close", "status": "decided"},
+                {"id": "b", "picked": "gist:precedes", "picked_match": "exact", "status": "held"},
+                {"id": "pack:type:x", "picked": "gist:Task"}]
+        got = terms_score.score(rows, answers)
+        self.assertEqual((got["term"], got["match"], got["decided"]), (0.5, 1.0, 0.5))   # b is read the wrong way
+        self.assertEqual((got["cases_seen"], got["cases_expected"]), (2, 3))             # c never came: a short run
+        self.assertEqual(got["per_case"], {"a": {"term": 1}, "b": {"term": 0}})
+        self.assertTrue(terms_score.right("schema:Product", answers["a"]))
 
     def test_off_without_a_service_and_only_on_this_computer(self):
         (self.folder.parent / "graphboard.yaml").write_text("same: {}\n")

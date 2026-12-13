@@ -188,7 +188,7 @@ def save(folder, changes, agent=None, op="observe", activity="edit", cause=None,
 
 
 def put(folder, text, agent=None, activity="rewrite", **extra):
-    """Replace the whole board with TEXT (a module that rebuilds a board, such as the self board), recorded with the text."""
+    """Replace the whole board with TEXT (as ingest does), recorded with the text."""
     with writing(folder):
         noticed(folder)
         ledger.append(folder, "observe", agent or ledger.person(folder), activity, text=text, state=ledger.digest(text), **extra)

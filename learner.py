@@ -15,7 +15,9 @@ of. The learner only asks and proposes; the board's approval setting decides wha
   (`graphboard.py learn match A B`), the line a bridge file takes.
 
 What a person says of a proposal (approved or rejected in Review) goes back to the skill as the outcome of that
-decision (POST /v1/s1/outcome), which is what Cascode fits System 1's confidence on. Nothing else is learned from.
+decision (POST /v1/s1/outcome, label_source human), which is what Cascode fits System 1's confidence on. When System 2
+decided, its answer is sent as that decision's outcome too, labelled s2_audit (System 1 right if it answered the same):
+a second source, fitted on its own (`cascode calibrate --source s2_audit`), never mixed with the person's.
 CASCODE_TOKEN, when the services need one, is sent as a bearer token."""
 
 import json
@@ -117,9 +119,21 @@ def situation(word, kind, note="", labels=None, found=(), shown=(), pack=""):
             **({"pack": pack} if pack else {}), "terms": list(found)}
 
 
+def audited(url, got):
+    """When System 2 decided, its answer is the outcome of System 1's, labelled s2_audit. Best effort: the decision
+    stands without it."""
+    if got.get("actor") == "s2" and got.get("status") == "decided" and got.get("episode_id"):
+        try:
+            post(url + "/v1/s1/outcome", {"episode_id": got["episode_id"], "label_source": "s2_audit",
+                                          "correct": {"action": got.get("action"), "params": got.get("params") or {}}})
+        except (OSError, ValueError):
+            pass
+    return got
+
+
 def ask(url, raw, group=""):
-    return post(url + "/v1/s1/decide", {"raw": raw, "group": group,
-                                        "situation": f"{raw.get('kind')} {raw.get('word')!r}" if "word" in raw else ""})
+    return audited(url, post(url + "/v1/s1/decide", {"raw": raw, "group": group,
+                                                     "situation": f"{raw.get('kind')} {raw.get('word')!r}" if "word" in raw else ""}))
 
 
 def proposal(word, kind, got):
@@ -194,7 +208,7 @@ def match(a, b, folder):
     url = services(folder).get("match-terms")
     if not url:
         raise ValueError("the learner is off: graphboard.yaml names no learner.match-terms service")
-    got = post(url + "/v1/s1/decide", {"raw": {"a": describe(a, folder), "b": describe(b, folder)},
-                                       "situation": f"{a} and {b}"})
+    got = audited(url, post(url + "/v1/s1/decide", {"raw": {"a": describe(a, folder), "b": describe(b, folder)},
+                                                    "situation": f"{a} and {b}"}))
     predicate = PREDICATES.get(got.get("action"))
     return (f"{a} {predicate} {b} ." if predicate else None), got
