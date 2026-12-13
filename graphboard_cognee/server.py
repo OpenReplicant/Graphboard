@@ -1,10 +1,11 @@
 """Cognee's API server, with graphboard's plugins. Run it from Cognee's own environment, in a folder whose .env is
 Cognee's (Cognee reads a .env from the working folder or any folder above it):
 
-    python -m graphboard_cognee.server [--host 127.0.0.1] [--port 8096] [--extractor nuextract]
+    python -m graphboard_cognee.server [--host 127.0.0.1] [--port 8096] [--extractor nuextract] [--cascode URL]
 
 --extractor nuextract (or GRAPHBOARD_EXTRACTOR=nuextract) puts extractor.extract in Cognee's graph step; without it,
-Cognee's own extractor runs. The added route:
+Cognee's own extractor runs. --cascode URL (or CASCODE_URL) puts each extracted edge to Cascode's fact check
+(factcheck.py); without it, every edge the extractor keeps is stored. The added route:
 
     POST /graphboard/v1/index {"dataset": NAME}    chunk and embed what /api/v1/add put in NAME; no model call.
         A board's items are a graph already, so recall needs them searchable, not extracted again.
@@ -44,10 +45,16 @@ def main(argv=None):
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8096)
     p.add_argument("--extractor", choices=["cognee", "nuextract"], default=os.environ.get("GRAPHBOARD_EXTRACTOR", "cognee"))
+    p.add_argument("--cascode", default=os.environ.get("CASCODE_URL", ""), metavar="URL",
+                   help="Cascode's decision service with skills/factcheck (off when empty)")
     a = p.parse_args(argv)
     if a.extractor == "nuextract":
         from . import extractor
         extractor.install()
+    if a.cascode:
+        from . import factcheck
+        factcheck.URL = a.cascode.rstrip("/")
+        factcheck.install()
     import uvicorn
     from cognee.api.client import app
     routes(app)

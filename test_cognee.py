@@ -1,4 +1,5 @@
-"""graphboard's plugins for Cognee, without Cognee: the extractor against a stand-in NuExtract server."""
+"""graphboard's plugins for Cognee, without Cognee: the extractor against a stand-in NuExtract server, the fact check
+against a stand-in Cascode service."""
 import asyncio
 import http.server
 import json
@@ -6,7 +7,7 @@ import threading
 import logging
 import unittest
 
-from graphboard_cognee import extractor
+from graphboard_cognee import extractor, factcheck
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
@@ -72,6 +73,69 @@ class ExtractorTest(unittest.TestCase):
     def test_a_failed_reply_gives_an_empty_graph(self):
         got = self.run_on("text", "not json")
         self.assertEqual((got.nodes, got.edges, extractor.STATS["failed"]), ([], [], 1))
+
+
+class Cascode(http.server.BaseHTTPRequestHandler):
+    """Stands in for `cascode serve --skill skills/factcheck`: an answer per relation, and the requests it saw."""
+    answers, seen = {}, []
+
+    def log_message(self, *a): pass
+
+    def do_POST(self):
+        req = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        Cascode.seen.append((self.path, self.headers.get("authorization"), req))
+        got = Cascode.answers.get(req["raw"]["relation"], 500)
+        if got == 500:
+            self.send_error(500)
+            return
+        body = json.dumps(got).encode()
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class FactCheckTest(unittest.TestCase):
+    TEXT = "user: I adopted Max last spring. We moved to Lisbon. Max loves the beach."
+
+    def setUp(self):
+        httpd = http.server.HTTPServer(("127.0.0.1", 0), Cascode)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        for name, value in (("URL", f"http://127.0.0.1:{httpd.server_address[1]}"), ("TOKEN", "t0k"), ("_client", None)):
+            self.addCleanup(setattr, factcheck, name, getattr(factcheck, name))
+            setattr(factcheck, name, value)
+        for k in factcheck.STATS:
+            factcheck.STATS[k] = 0
+        Cascode.seen = []
+
+    def graph(self):
+        nodes = [{"id": "i", "name": "I"}, {"id": "max", "name": "Max"}, {"id": "lisbon", "name": "Lisbon"}]
+        edges = [{"source_node_id": a, "target_node_id": b, "relationship_name": r}
+                 for a, r, b in (("i", "adopted", "max"), ("max", "lives in", "lisbon"), ("i", "moved to", "lisbon"),
+                                 ("max", "loves", "lisbon"))]
+        return Graph(nodes, edges)
+
+    def test_only_a_confident_drop_removes_an_edge(self):
+        Cascode.answers = {"adopted": {"status": "decided", "action": "keep_fact"},
+                           "lives in": {"status": "decided", "action": "drop_fact"},
+                           "moved to": {"status": "held", "action": "drop_fact"}}      # "loves": the service fails
+        extract = factcheck.wrap(lambda content, model: asyncio.sleep(0, self.graph()))
+        got = asyncio.run(extract(self.TEXT, Graph))
+        self.assertEqual([e["relationship_name"] for e in got.edges], ["adopted", "moved to", "loves"])
+        self.assertEqual(factcheck.STATS, {"asked": 4, "kept": 1, "dropped": 1, "held": 1, "failed": 1})
+
+    def test_the_request_is_the_fact_and_the_sentences_naming_its_ends(self):
+        Cascode.answers = {r: {"status": "decided", "action": "keep_fact"}
+                           for r in ("adopted", "lives in", "moved to", "loves")}
+        asyncio.run(factcheck.check(self.TEXT, self.graph()))
+        path, auth, req = Cascode.seen[1]
+        self.assertEqual((path, auth), ("/v1/s1/decide", "Bearer t0k"))
+        self.assertEqual(req, {"raw": {"passage": "user: I adopted Max last spring. We moved to Lisbon. Max loves the beach.",
+                                       "subject": "Max", "relation": "lives in", "object": "Lisbon"}})
+        self.assertNotIn("label", json.dumps(Cascode.seen))           # nothing but the fact reaches a decision
+        self.assertEqual(factcheck.passage("A dog. The cat sat. A cow in a field.", ["cat", "I"]), "The cat sat.")
 
 
 if __name__ == "__main__":

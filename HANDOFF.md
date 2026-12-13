@@ -50,7 +50,8 @@ scripts get the board instead of the folder, one set of module kinds, `allowed`,
 
 ## Cognee overhaul (2026-12-12, one PR; supersedes the order in docs/plan-cognee-2026-12-12.md)
 Cognee is the memory engine (Substrate S-246) and Postgres is not required (S-247). Added: `graphboard_cognee/` (plugins
-run inside Cognee's process: the NuExtract extractor under the quote rule, the server with `POST /graphboard/v1/index`);
+run inside Cognee's process: the NuExtract extractor under the quote rule, Cascode's fact check on each extracted edge
+(`factcheck.py`, `--cascode URL`, off by default; Cascode's `skills/factcheck`), the server with `POST /graphboard/v1/index`);
 `recall.py` takes "near in meaning" from Cognee (`recall: {cognee: URL}`) in place of a local embeddings server. Removed:
 `engine.py`, `enginewire.py` and the dashboard's `/engine/` route; `providers.py`; the `instance` and `gateway` commands
 (Substrate writes the instance and runs the gateway); `extract.py` (GLiNER and the decision model; Cognee extracts now),
@@ -58,7 +59,8 @@ run inside Cognee's process: the NuExtract extractor under the quote rule, the s
 `dashboard.py`, `chat.py`, `cms.py` until the desktop shows boards and the Review page; `agent.py` and `local.py` until the
 manager (S-239) replaces `graphboard.py agent`; `bench/run.py` and `neutral.py` with them; the word scorer in `recall.py`
 as the fallback when Cognee is not set or is down; `same.py` and `calibrate.py` for same-or-new on board edits. Left: the agent hooks on Cognee's own Claude Code plugin (after
-reading it), board sync by item rather than by whole dataset, and a Cascode decision task in Cognee's pipeline.
+reading it), board sync by item rather than by whole dataset, same-or-new for extracted entities through Cascode (Cognee merges by
+name today), and a run of the fact check against a live decider.
 Rewrite the README opening.
 
 ## After renaming the folder
