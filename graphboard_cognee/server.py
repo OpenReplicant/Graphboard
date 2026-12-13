@@ -9,6 +9,8 @@ Cognee's own extractor runs. --cascode URL (or CASCODE_URL) puts each extracted 
 
     POST /graphboard/v1/index {"dataset": NAME}    chunk and embed what /api/v1/add put in NAME; no model call.
         A board's items are a graph already, so recall needs them searchable, not extracted again.
+    GET /graphboard/v1/boards/{name}               the board kept in dataset NAME, as YAML (board.py)
+    PUT /graphboard/v1/boards/{name} {"text": ...} replace it: items become nodes, links edges
 
 Cognee has no plugin loader, so the plugins are put in place here, before the app serves (S-247)."""
 import argparse
@@ -36,6 +38,8 @@ def routes(app):
                                   pipeline_name="indexing_pipeline", skip_connection_test=True)
         return {"dataset": body.dataset, "indexed": True}
 
+    from . import board
+    board.routes(router, get_authenticated_user)
     app.include_router(router, prefix="/graphboard/v1", tags=["graphboard"])
     return app
 

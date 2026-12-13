@@ -138,5 +138,24 @@ class FactCheckTest(unittest.TestCase):
         self.assertEqual(factcheck.passage("A dog. The cat sat. A cow in a field.", ["cat", "I"]), "The cat sat.")
 
 
+
+class BoardSplit(unittest.TestCase):
+    """board.py's parts that need no Cognee: a board split into items, and which fields are links."""
+
+    def test_split_keeps_order_and_the_rest(self):
+        from graphboard_cognee import board
+        top, items = board.split("domain: d\nitems:\n  unit:\n    b: {title: B}\n    a: {title: A, partOf: b}\n  role:\n    r: {}\n")
+        self.assertEqual(top, {"domain": "d"})
+        self.assertEqual([(t, s) for t, s, _ in items], [("unit", "b"), ("unit", "a"), ("role", "r")])
+
+    def test_links_name_items_only(self):
+        from graphboard_cognee import board
+        fields = {"title": "b", "partOf": "b", "uses": ["b", "elsewhere"], "teeth": 12,
+                  "link_fields": {"partOf:b": {"share": 0.5}}}
+        self.assertEqual(board.links("a", fields, {"a", "b"}),
+                         [("partOf", "b", {"share": 0.5}), ("uses", "b", {})])
+        self.assertEqual(board.links("a", {"partOf": "a"}, {"a"}), [])
+
+
 if __name__ == "__main__":
     unittest.main()
