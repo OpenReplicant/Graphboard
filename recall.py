@@ -9,11 +9,12 @@
     recall.py FOLDER MESSAGE            the same, as JSON
     recall.py FOLDER < request.json     {message, said, limit}
 
-Words and links need no model. Embeddings are optional, from a server on this computer only. In ROOT/graphboard.yaml,
-which only the user writes:
+Words and links need no model and no service. Meaning is optional, from Cognee's server on this computer only (the
+memory engine, S-246): the board is kept there as one dataset, one passage per item, and Cognee's vector search takes
+up to NEAREST places. In ROOT/graphboard.yaml, which only the user writes:
 
     recall: false                                   # off: the memory lists the first items, as before
-    recall: {embeddings: http://127.0.0.1:1234}     # also: model, and speaker / self (the user's and the mind's items)
+    recall: {cognee: http://127.0.0.1:8096}         # also: speaker / self (the user's and the mind's items)
 
 The numbers below were set by hand on the tuning half of bench/recall.yaml, made-up cases."""
 
@@ -24,6 +25,7 @@ import re
 import sys
 import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 
 import yaml
@@ -35,8 +37,8 @@ PARTIAL = 0.7                # what a word that only begins another is worth, ag
 HOP = 0.5                    # what a link passes on, per step
 REACH = 2                    # steps
 WINDOW = 2                   # source lines either side of a cited one
-NEAREST = 5                  # at most this many places go to embeddings
-EMBEDDER = "text-embedding-embeddinggemma"
+NEAREST = 5                  # at most this many places go to Cognee's search
+ITEM = re.compile(r"(?m)^ITEM (\S+)$")
 STOP = set("""a about again all also am an and any anyone anything are as at be been being but by can could day did do
 does doing done for from get got had has have having he hello her here hey hi him his how i if in into is it its just
 know like makes may me might mine much my no not now of off ok okay on one or our out please sense she should so some
@@ -86,9 +88,11 @@ def settings(folder):
     if found not in (None, True) and not isinstance(found, dict):
         raise ValueError("graphboard.yaml: recall is false, or a mapping")
     found = found if isinstance(found, dict) else {}
-    url = found.get("embeddings")
+    if found.get("embeddings"):
+        raise ValueError("graphboard.yaml: recall.embeddings is gone; name Cognee's server instead (recall.cognee)")
+    url = found.get("cognee")
     if url and urllib.parse.urlsplit(str(url)).hostname not in ("127.0.0.1", "localhost", "::1"):
-        raise ValueError("graphboard.yaml: recall.embeddings must be on this computer; what the board holds is sent to it")
+        raise ValueError("graphboard.yaml: recall.cognee must be on this computer; what the board holds is sent to it")
     return found
 
 
@@ -223,9 +227,9 @@ def followup(message, said, held):
 
 
 def described(item):
-    """An item as one line of text, for embedding."""
+    """An item as one passage of text, for Cognee. Its first line names the item, so a passage found maps back."""
     facts = [f"{k}: {v}" for k, v in item["fields"].items()] + [f"{r} {' '.join(t)}" for r, t in item["rel"].items()]
-    return f"title: {item['title']} | text: {item['type']}. {'; '.join(facts + quotes(item))}"[:600]
+    return f"ITEM {item['id']}\ntitle: {item['title']} | type: {item['type']}. {'; '.join(facts + quotes(item))}"[:1200]
 
 
 class Stay(urllib.request.HTTPRedirectHandler):
@@ -233,45 +237,64 @@ class Stay(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def send(url, body=None):
-    """JSON from a server on this computer: no proxy, and no following it elsewhere."""
+def send(url, body=None, method=None, form=None):
+    """JSON from a server on this computer: no proxy, and no following it elsewhere. FORM: [(name, text)], sent as
+    multipart/form-data."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), Stay)
-    request = urllib.request.Request(url, body and json.dumps(body).encode(), {"content-type": "application/json"})
-    with opener.open(request, timeout=60) as reply:
-        return json.load(reply)
+    headers, data = {"content-type": "application/json"}, body and json.dumps(body).encode()
+    if form is not None:
+        bound = "gb" + uuid.uuid4().hex
+        data = b"".join(f'--{bound}\r\ncontent-disposition: form-data; name="{n}"\r\n\r\n{v}\r\n'.encode() for n, v in form)
+        data += f"--{bound}--\r\n".encode()
+        headers = {"content-type": f"multipart/form-data; boundary={bound}"}
+    request = urllib.request.Request(url, data, headers, method=method)
+    with opener.open(request, timeout=600) as reply:
+        text = reply.read()
+    return json.loads(text) if text.strip() else None
 
 
-def embed(url, model, lines):
-    rows = []
-    for n in range(0, len(lines), 64):
-        data = send(url + "/v1/embeddings", {"model": model, "input": lines[n:n + 64]})["data"]
-        rows += [d["embedding"] for d in sorted(data, key=lambda d: d["index"])]
-    if len(rows) != len(lines):
-        raise ValueError("the server did not answer for every line")
-    return [[x / (math.hypot(*row) or 1) for x in row] for row in rows]
+def dataset(folder):
+    """The Cognee dataset that holds the board in FOLDER."""
+    folder = Path(folder).resolve()
+    return f"gb_{graphboard.slugify(folder.parent.name)}_{graphboard.slugify(folder.name)}"[:100]
+
+
+def synced(folder, items, url):
+    """Put the board's items in its Cognee dataset when they changed since the last time: the dataset is made again
+    whole (one passage per item), then chunked and embedded with no model call (graphboard's index route)."""
+    name = dataset(folder)
+    passages = [described(i) for i in items]
+    mark = hashlib.sha256("\n\0".join([url, name, *passages]).encode()).hexdigest()
+    store = Path(folder) / ".graphboard" / "cognee-sync.json"
+    try:
+        if json.loads(store.read_text()).get("mark") == mark:
+            return name
+    except (OSError, ValueError, AttributeError):
+        pass
+    for found in send(url + "/api/v1/datasets") or []:
+        if found.get("name") == name:
+            send(f"{url}/api/v1/datasets/{found['id']}", method="DELETE")
+    if passages:
+        send(url + "/api/v1/add", form=[("datasetName", name), *[("raw_data", p) for p in passages]])
+        send(url + "/graphboard/v1/index", {"dataset": name})
+    store.parent.mkdir(parents=True, exist_ok=True)
+    store.write_text(json.dumps({"mark": mark, "dataset": name}))
+    return name
 
 
 def nearest(folder, message, items, config):
-    """Item ids, nearest in meaning first, with likeness. Vectors are kept in .graphboard/ until an item's words change."""
-    url = str(config["embeddings"]).rstrip("/")
-    model = config.get("model") or next((m["id"] for m in send(url + "/v1/models")["data"] if m["id"].startswith(EMBEDDER)), None)
-    if not model:
-        raise ValueError(f"no {EMBEDDER}* model there; set recall.model")
-    store = Path(folder) / ".graphboard" / "recall-vectors.json"
-    try:
-        kept = json.loads(store.read_text())
-    except (OSError, ValueError):
-        kept = {}
-    lines = {i["id"]: described(i) for i in items}
-    keys = {n: hashlib.sha256(f"{model}\n{l}".encode()).hexdigest() for n, l in lines.items()}
-    missing = [n for n in lines if keys[n] not in kept]
-    if missing:
-        kept.update(zip([keys[n] for n in missing],
-                        [[round(x, 5) for x in v] for v in embed(url, model, [lines[n] for n in missing])]))
-        store.parent.mkdir(parents=True, exist_ok=True)
-        store.write_text(json.dumps({k: kept[k] for k in keys.values()}))
-    query = embed(url, model, [f"task: search result | query: {message}"])[0]
-    return sorted(((sum(a * b for a, b in zip(query, kept[keys[n]])), n) for n in lines), reverse=True)
+    """[(likeness, item id)], nearest in meaning first, from Cognee's vector search over the board's passages."""
+    url = str(config["cognee"]).rstrip("/")
+    name = synced(folder, items, url)
+    found = send(url + "/api/v1/search", {"search_type": "CHUNKS", "datasets": [name], "query": message,
+                                          "top_k": NEAREST * 3, "only_context": True})
+    known, out = {i["id"] for i in items}, []
+    for passage in found if isinstance(found, list) else [found]:
+        text = passage.get("text", "") if isinstance(passage, dict) else str(passage)
+        for at in ITEM.finditer(text):
+            if at[1] in known and at[1] not in [n for _, n in out]:
+                out.append((round(1 - len(out) / (NEAREST * 3), 3), at[1]))
+    return out
 
 
 def merge(ranked, near, limit):
@@ -309,12 +332,12 @@ def recall(folder, message, said=(), limit=LIMIT, data=None):
     ranked = sorted(scores.items(), key=lambda p: (-p[1][0], p[0]))
     out = {"total": len(items), "method": "words"}
     near = []
-    if config.get("embeddings") and items and asked(message):     # nothing to look for in "hi there"
+    if config.get("cognee") and items and asked(message):         # nothing to look for in "hi there"
         try:
             near = nearest(folder, message, items, config)
-            out["method"] = "words+embeddings"
-        except (OSError, ValueError, KeyError, TypeError) as error:
-            out["note"] = f"embeddings not used, words only: {graphboard.squash(error)[:150]}"
+            out["method"] = "words+cognee"
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            out["note"] = f"Cognee not used, words only: {graphboard.squash(error)[:150]}"
     out["items"] = merge(ranked, near, max(0, int(limit)))
     files, by = {}, {i["id"]: i for i in items}
     for entry in out["items"]:

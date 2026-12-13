@@ -17,8 +17,7 @@ see it, compute over it, and hand a slice of it to a model. One folder per board
     ./test.sh                           # offline, from the local package cache
 
 `./test.sh` needs `uv` and the packages in its cache. The calibration tests import Cascode from `../Dual-Process Harness`
-(or `CASCODE=<folder> ./test.sh`); without it they fail with an error saying so. One test is skipped unless
-`GRAPHBOARD_PG=postgresql://...` names a Postgres with pgvector.
+(or `CASCODE=<folder> ./test.sh`); without it they fail with an error saying so.
 
 **General boards:** "Start a new board" opens a blank graph beside a chat (`skills/graph/SKILL.md`). The ontology starts
 nearly empty and grows inside the map (`ontology:` in `board.yaml`). A shared catalog board,
@@ -106,8 +105,6 @@ cite. The board is `$GRAPHBOARD_ROOT/memory` (default `~/.graphboard/memory`), m
 **Answers:** questions registered in a board's `queries.yaml` are answered by SPARQL instead of a model, in the decision
 wire's shape: `./graphboard.py answer FOLDER JSON`, MCP `answer`, or `POST /c/<board>/v1/systemone` on the dashboard
 (`answers.py`). `sealed: true` in `client.yaml` keeps evaluation names out of the graph and its requests (`sealing.py`).
-The graph engine's operations (`engine.py`: files for reference, Postgres + pgvector when `GRAPHBOARD_PG` is set) are at
-`POST /engine/<graph>/v1/<op>` (`enginewire.py`).
 
 **Graph files:** each save writes `graph/nodes.jsonl`, `graph/edges.jsonl` and `graph/graph.ttl`. `board.yaml` is the
 original. Traversal is NetworkX, SPARQL is rdflib. `impact` follows only relations that declare `affects:`.
@@ -117,11 +114,9 @@ original. Traversal is NetworkX, SPARQL is rdflib. `impact` follows only relatio
 
 ## A blank mind on a local model
 
-Needs Docker with the `maximhq/bifrost` image already present, and a local OpenAI-compatible server (here LM Studio).
+A folder with a `graphboard.yaml` naming the model and a gateway that speaks Anthropic's Messages API (the fields are at
+the top of `local.py`), and one board in it. Substrate's `start.sh` writes both and runs the gateway; then:
 
-    ./graphboard.py instance ~/mind --model lmstudio/k2-horizon-3.7b
-    ./graphboard.py gateway ~/mind            # Bifrost, this machine only; --down stops it
-    ./graphboard.py instance ~/mind --check   # does the model answer and call tools?
     ./graphboard.py serve ~/mind
 
 Claude Code runs with its own config folder and a placeholder key, so your login is not sent. Anthropic does not
@@ -159,23 +154,30 @@ A local mind sends a board of up to 60 items whole, and of a larger one only wha
 
     ./recall.py ~/mind/mind "who had the bike before?"      # JSON; or {message, said, limit} on stdin; or MCP `recall`
 
-Words alone do not find a synonym. Embeddings from a server on this computer can, in the instance's `graphboard.yaml`
-(`recall: false` turns the module off):
+Words alone do not find a synonym. Cognee, the memory engine, can: the board is kept in a Cognee dataset, one passage
+per item, sent again only when the board changes, and Cognee's vector search takes up to five places. In the instance's
+`graphboard.yaml` (`recall: false` turns the module off):
 
-    recall: {embeddings: http://127.0.0.1:1234}             # uses text-embedding-embeddinggemma*, or set model:
+    recall: {cognee: http://127.0.0.1:8096}                 # on this computer only
 
-`bench/recall_score.py [--embed URL]` scores it on made-up cases (`bench/recall.yaml`).
+`bench/recall_score.py [--cognee URL]` scores it on made-up cases (`bench/recall.yaml`).
+
+## Cognee, the memory engine
+
+graphboard's plugins run inside Cognee's process (`graphboard_cognee/`); graphboard itself never imports Cognee and
+reaches it over HTTP. From Cognee's environment, in a folder holding Cognee's `.env`:
+
+    PYTHONPATH=/path/to/graphboard python -m graphboard_cognee.server --port 8096 [--extractor nuextract]
+
+`--extractor nuextract` puts NuExtract 2.0 (on llama.cpp, `NUEXTRACT_URL`) in Cognee's graph step under graphboard's
+quote rule: what it extracts is kept only when the chunk says it. The server adds `POST /graphboard/v1/index`, which
+chunks and embeds a dataset with no model call. Substrate sets it up (S-247).
 
 ## Where it is kept
 
 A board is `board.yaml` and the approval state is under `.graphboard/`, behind one small interface (`storage.py`), so another
 store can be added without changing checks, approval or history. The ledger and the write lock are files under
 `.graphboard/` whatever the store, for now.
-
-## Other models for testing
-
-`./providers.py ROOT` adds OpenRouter, Gemini, Groq or Mistral to that instance's gateway, for whichever keys are in the
-environment or `.env`; the settings name the variables and hold no key.
 
 ## Business boards
 

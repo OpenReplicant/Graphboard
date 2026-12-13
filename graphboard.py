@@ -849,16 +849,6 @@ def main(argv=None):
     s = sub.add_parser("query")
     s.add_argument("folder", type=Path)
     s.add_argument("sparql")
-    s = sub.add_parser("instance")
-    s.add_argument("root", type=Path)
-    s.add_argument("--model")
-    s.add_argument("--gateway", default="http://127.0.0.1:8080/anthropic")
-    s.add_argument("--upstream", default="http://127.0.0.1:1234")
-    s.add_argument("--token-env")
-    s.add_argument("--check", action="store_true")
-    s = sub.add_parser("gateway")
-    s.add_argument("root", type=Path)
-    s.add_argument("--down", action="store_true")
     s = sub.add_parser("rollup")
     s.add_argument("folder", type=Path)
     s.add_argument("item")
@@ -981,23 +971,6 @@ def main(argv=None):
                 print(modules.listing(args.folder))
             else:
                 print(modules.run(args.folder, args.tool, args.dry_run, agent=args.actor))
-        except ValueError as e:
-            print(e, file=sys.stderr)
-            return 1
-        return 0
-    if args.command in ("instance", "gateway"):
-        import local
-        try:
-            if args.command == "gateway":
-                print(local.gateway(args.root, args.down))
-            elif args.check:
-                print(local.check(args.root))
-            elif not args.model:
-                raise ValueError("say which model, as the gateway names it: --model lmstudio/NAME")
-            else:
-                folder = local.create(args.root, args.model, args.gateway, args.upstream, args.token_env)
-                print(f"a blank mind at {folder}\nnext:  graphboard.py gateway {args.root}\n       graphboard.py instance {args.root} --check\n"
-                      f"       graphboard.py serve {args.root}")
         except ValueError as e:
             print(e, file=sys.stderr)
             return 1

@@ -54,9 +54,9 @@ with the types and relations they use.
   nothing, and a chain has a depth limit.
 
 ## Backends
-The current file store is the first. Postgres is the intended serious one (open source, many writers, full-text, pgvector,
-`LISTEN`/`NOTIFY`, row-level security), as a choice and not a requirement: no graph plugin until a measured traversal needs
-it, and RDF stays an export (`graph.py` writes Turtle). Two backends keep the interface honest; a third only on demand.
+The current file store is the first and the board's own. Memory beyond the board (passages, vectors, extracted graphs)
+is Cognee's (Substrate S-246, S-247), reached over HTTP; graphboard's plugins run inside Cognee (`graphboard_cognee/`).
+RDF stays an export (`graph.py` writes Turtle). A second board store only on demand.
 
 ## The other parts
 - **Harness (cascode):** fast calibrated decisions inside processors (typing, same-or-new); held cases go to a person.
@@ -79,12 +79,12 @@ it, and RDF stays an export (`graph.py` writes Turtle). Two backends keep the in
 3. Done 2026-12-07 for folders and git repos: locators, fingerprints, stale (`sources.py`).
 4. Done 2026-12-07 in a first form: `watch` on one folder or repo, cause logged; the chain stops at one step because a
    source may not hold the board. Observers of the board, and so a real depth limit, are not built.
-5. The Postgres backend, to find where the interface assumes files.
+5. Dropped 2026-12-12: Cognee holds memory beyond the board (S-247).
 6. A second source of a different shape, then an API with one safe action, then a UI for many sources.
 
 ## Reorganizing without losing work
 After step 1, in one commit with `git mv`: `core/` (board, graph, approval, storage, history, expr, reshape, the core of
-`graphboard.py`), `interfaces/` (mcp_server, agent, chat, dashboard, cms, pages, local, providers), `modules/` (extract, same,
+`graphboard.py`), `interfaces/` (mcp_server, agent, chat, dashboard, cms, pages, local), `modules/` (extract, same,
 recall, calibrate, compat, selfmap); `packs/`, `skills/`, `bench/`, `docs/` as they are. Imports are flat today, `selfmap.py`
 reads the layout, and Substrate's start script runs `graphboard.py` from the root: keep a root entry script and tell the
 harness first.

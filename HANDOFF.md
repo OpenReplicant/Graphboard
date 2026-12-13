@@ -25,18 +25,16 @@ It is Substrate's map and memory. Apache-2.0 (LICENSE still has the owner-name p
 
 ## Built 2026-12-07 (the owner asked for "all of it")
 - Harness requests: `link_fields` on links (exported as edge `fields`; reified in Turtle); the experience pack writes
-  `transition` links with counts; `engine.py` (reference in memory, Postgres + pgvector); `answers.py` (`queries.yaml`,
+  `transition` links with counts; `engine.py` (removed 2026-12-12: Cognee is the memory engine); `answers.py` (`queries.yaml`,
   MCP `answer`, `graphboard.py answer`, `POST /c/<board>/v1/systemone`; a request's `state.facts` joins the board for that
   call; a query's `known:` says what must be there before it answers).
 - `sealed: true` in `client.yaml` (`sealing.py`): no evaluation names in the graph or a request; check, export, query
   and answers only. A graph instance is called a **board**, not a map (owner, 2026-12-08);
   folders made before keep `map.yaml`. "Map" stays as the verb; code names, URLs and `skills/map` are unchanged.
 - Outside sources: `sources:` in `client.yaml`, `sources.py` (locator with fingerprint, stale, `graphboard.py watch`).
-- Postgres is the engine of choice (owner, 2026-12-07). Test it: run the `pgvector/pgvector:0.8.7-pg17-bookworm` image,
-  then `GRAPHBOARD_PG=postgresql://... ./test.sh`.
+- Postgres was the engine of choice (owner, 2026-12-07) until Cognee (Substrate S-246, S-247); see "Cognee overhaul" below.
 
-Gaps: the engine has no wire (the harness meets graphboard by files and wires, so it cannot call it yet) and no `query`
-operation; boards are not stored in Postgres; the first answer after a change rebuilds the graph (445 ms on 91 items, then 5 ms); nothing
+Gaps: the first answer after a change rebuilds the graph (445 ms on 91 items, then 5 ms); nothing
 starts `watch`; in `approve: add` mode a changed file's update waits for the user; the content screen cannot open an
 outside source's file; the stale display was not looked at in a browser.
 
@@ -48,7 +46,15 @@ Morphogen's first cell is `policy/` (`docs/morphogen-cell-draft.md`), not yet ma
 
 ## Next
 The observation record (`docs/architecture.md`; open: a hand edit of `board.yaml` becomes an observation, proposed), pack
-scripts get the board instead of the folder, one set of module kinds, Postgres as a second board store, `allowed`, actions.
+scripts get the board instead of the folder, one set of module kinds, `allowed`, actions.
+
+## Cognee overhaul (2026-12-12, one PR; supersedes the order in docs/plan-cognee-2026-12-12.md)
+Cognee is the memory engine (Substrate S-246) and Postgres is not required (S-247). Added: `graphboard_cognee/` (plugins
+run inside Cognee's process: the NuExtract extractor under the quote rule, the server with `POST /graphboard/v1/index`);
+`recall.py` takes "near in meaning" from Cognee (`recall: {cognee: URL}`) in place of a local embeddings server. Removed:
+`engine.py`, `enginewire.py` and the dashboard's `/engine/` route; `providers.py`; the `instance` and `gateway` commands
+(Substrate writes the instance and runs the gateway). Left: the agent hooks on Cognee's own Claude Code plugin (after
+reading it), board sync by item rather than by whole dataset, and a Cascode decision task in Cognee's pipeline.
 Rewrite the README opening.
 
 ## After renaming the folder

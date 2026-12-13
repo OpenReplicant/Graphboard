@@ -1,4 +1,4 @@
-import asyncio, subprocess, contextlib, http.server, io, unittest.mock, json, os, re, shutil, sys, time, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
+import asyncio, subprocess, contextlib, email, http.server, io, unittest.mock, json, os, re, shutil, sys, time, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 import yaml
@@ -446,95 +446,6 @@ class AnswerTest(unittest.TestCase):
             self.assertEqual((ok(order="#W1"), ok(order="#W1", facts=facts)["ok"]["noul"]), ({}, 1.0))
 
 
-class EngineTest(unittest.TestCase):
-    """The reference engine always; Postgres when GRAPHBOARD_PG holds a database's address."""
-
-    def exercise(self, one, other):
-        one.upsert_node("a", {"type": "fact"})
-        one.upsert_node("a", {"title": "A"})
-        self.assertEqual((one.get_node("a"), one.get_node("zz")), ({"type": "fact", "title": "A"}, None))
-        for child, parent in (("door-red", "door"), ("door", "thing"), ("door-blue", "door")):
-            one.upsert_edge(child, "parent", parent)
-        one.upsert_edge("thing", "parent", "door-red")                   # a cycle ends
-        self.assertEqual(one.ancestors("door-red", "parent"), [("door", 1), ("thing", 2)])
-        self.assertEqual((one.ancestors("door-blue", "parent", 1), one.ancestors("door-red", "other")), ([("door", 1)], []))
-        one.upsert_edge("a", "transition", "b", {"prior": 1})
-        self.assertEqual((one.count("a", "transition", "b", "turn"), one.count("a", "transition", "b", "turn", 2)), (1, 3))
-        self.assertEqual(one.neighbours("a"), [{"source": "a", "relation": "transition", "target": "b",
-                                                "fields": {"prior": 1, "turn": 3}}])
-        self.assertEqual((len(one.neighbours("b", back=True)), one.neighbours("b"), one.neighbours("a", "needs")), (1, [], []))
-        one.put("a", "m/1", [1, 0])
-        one.put("b", "m/1", [0, 1])
-        self.assertEqual([i for i, _ in one.nearest("m/1", [0.9, 0.1], 2)], ["a", "b"])
-        self.assertAlmostEqual(one.nearest("m/1", [1, 0], 1)[0][1], 1.0)
-        with tempfile.TemporaryDirectory() as d:
-            one.export(d)
-            other.load(d)
-        self.assertEqual(other.rows(), one.rows())
-
-    def test_reference(self):
-        import engine
-        self.exercise(engine.Files(), engine.Files())
-
-    @unittest.skipUnless(os.environ.get("GRAPHBOARD_PG"), "no database named in GRAPHBOARD_PG")
-    def test_postgres(self):
-        import engine, uuid
-        url = os.environ["GRAPHBOARD_PG"]
-        self.exercise(engine.Postgres(url, uuid.uuid4().hex), engine.Postgres(url, uuid.uuid4().hex))
-
-
-class EngineWireTest(unittest.TestCase):
-    """The engine's operations over HTTP (enginewire.py), on the reference engine: a caller that may not import graphboard."""
-
-    def setUp(self):
-        import enginewire
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        enginewire._open.clear()
-        self.addCleanup(enginewire._open.clear)
-        self.env = unittest.mock.patch.dict(os.environ)
-        self.env.start()
-        self.addCleanup(self.env.stop)
-        os.environ.pop("GRAPHBOARD_PG", None)
-        httpd = dashboard.server(self.tmp.name, 0)
-        threading.Thread(target=httpd.serve_forever, daemon=True).start()
-        self.addCleanup(httpd.server_close)
-        self.addCleanup(httpd.shutdown)
-        self.base = f"http://127.0.0.1:{httpd.server_address[1]}/engine/ledger/v1/"
-
-    def call(self, op, body):
-        request = urllib.request.Request(self.base + op, json.dumps(body).encode(), {"content-type": "application/json"})
-        with urllib.request.urlopen(request) as r:
-            return json.loads(r.read())["ok"]
-
-    def test_operations_and_a_reopened_engine_keeps_what_was_written(self):
-        import enginewire
-        self.call("node", {"id": "cache:1", "data": {"answers": {"x": 1}, "source": "s2"}})
-        self.assertEqual(self.call("get", {"id": "cache:1"}), {"answers": {"x": 1}, "source": "s2"})
-        self.assertIsNone(self.call("get", {"id": "cache:none"}))
-        edge = {"source": "situation:lookup", "relation": "tier", "target": "cache", "name": "right"}
-        self.assertEqual((self.call("count", edge), self.call("count", {**edge, "by": 2})), (1, 3))
-        self.assertEqual(self.call("neighbours", {"id": "situation:lookup"})[0]["fields"], {"right": 3})
-        self.call("edge", {"source": "door-red", "relation": "parent", "target": "door"})
-        self.assertEqual(self.call("ancestors", {"id": "door-red", "relation": "parent"}), [["door", 1]])
-        self.call("vector", {"id": "a", "model": "m/1", "vector": [1, 0]})
-        self.assertEqual(self.call("nearest", {"model": "m/1", "vector": [1, 0], "k": 1})[0][0], "a")
-        enginewire._open.clear()                                     # a new process opens the files again
-        self.assertEqual(self.call("get", {"id": "cache:1"})["source"], "s2")
-        self.assertEqual(self.call("neighbours", {"id": "situation:lookup"})[0]["fields"], {"right": 3})
-
-    def test_bad_requests_are_refused_and_nothing_runs_arbitrary_sql(self):
-        for op, body in (("get", {}), ("count", {"source": "a", "relation": "r", "target": "t", "name": "n", "by": "x"}),
-                         ("nearest", {"model": "m", "vector": [], "k": 1}), ("ancestors", {"id": "a", "relation": "r", "limit": 99}),
-                         ("sql", {"query": "select 1"}), ("node", {"id": "a", "data": []})):
-            with self.assertRaises(urllib.error.HTTPError, msg=op) as raised:
-                self.call(op, body)
-            self.assertEqual(raised.exception.code, 400)
-        bad = urllib.request.Request(self.base.replace("/ledger/", "/..%2Fx/") + "get", b"{}", {})
-        with self.assertRaises(urllib.error.HTTPError):
-            urllib.request.urlopen(bad)
-
-
 class OutsideSourceTest(unittest.TestCase):
     def test_a_source_is_cited_in_place_and_a_change_makes_the_claim_stale(self):
         import approval, sources
@@ -914,13 +825,26 @@ def graph_context(folder, name):
     return graph.context(folder, name)
 
 
+def local_mind(root, name):
+    """A blank mind on a local model, as Substrate's start.sh writes one: graphboard.yaml naming the model and one board."""
+    root = Path(root).expanduser().resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "graphboard.yaml").write_text(yaml.safe_dump({"model": {"gateway": "http://127.0.0.1:8080/anthropic", "name": name,
+                                                                    "max_output": 4096}}, sort_keys=False))
+    folder = graphboard.new_client(root, "mind", pack=graphboard.GENERAL)
+    info = yaml.safe_load((folder / "client.yaml").read_text()) or {}
+    info["web"] = False
+    (folder / "client.yaml").write_text(yaml.safe_dump(info, sort_keys=False, allow_unicode=True))
+    return folder
+
+
 class LocalInstanceTest(unittest.TestCase):
     def setUp(self):
         import local
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name) / "mind-root"
-        self.folder = local.create(self.root, "lmstudio/tiny")
+        self.folder = local_mind(self.root, "lmstudio/tiny")
         self.cfg = local.config(self.root)
 
     def test_a_new_instance_is_blank(self):
@@ -1168,37 +1092,6 @@ class LocalInstanceTest(unittest.TestCase):
         laser = next(i for i in graphboard.build(self.folder)["items"] if i["id"] == "laser")
         self.assertEqual((laser["rel"]["partOf"], laser["fields"]["watts"]), (["workshop"], "40"))
 
-    def test_the_check_wants_a_tool_call_and_the_gateway_stays_on_this_machine(self):
-        import local, subprocess
-        self.assertIn("can call tools", local.check(self.root, send=lambda: {"content": [{"type": "tool_use"}]}))
-        with self.assertRaises(ValueError):
-            local.check(self.root, send=lambda: {"content": [{"type": "text", "text": "hello"}]})
-        ran = []
-        local.gateway(self.root, run=lambda args, **k: ran.append(args) or subprocess.CompletedProcess(args, 0, "", ""))
-        self.assertIn("APP_HOST=127.0.0.1", ran[0])
-        self.assertEqual(ran[0][ran[0].index("--pull") + 1], "never")
-
-    def test_one_gateway_takes_other_providers_by_name_and_writes_no_key_down(self):
-        import local, providers, subprocess
-        env = self.root / ".env"
-        env.write_text("export OPENROUTER_API_KEY='secret-one'\nCLAUDE_CODE_OAUTH_TOKEN=secret-two\nGROQ_API_KEY=\n")
-        have = providers.keys(env, {})
-        self.assertEqual(list(have), ["OPENROUTER_API_KEY"])
-        config = self.root / ".gateway" / "config.json"
-        self.assertEqual(providers.add(config, have), ["openrouter"])
-        self.assertEqual(providers.add(config, have), [])
-        written = config.read_text()
-        self.assertEqual(sorted(json.loads(written)["providers"]), ["lmstudio", "openrouter"])      # one gateway, both
-        config.write_text(written.replace('"client"', '"stray": "env.CLAUDE_CODE_OAUTH_TOKEN", "client"'))
-        seen = {}
-        local.gateway(self.root, run=lambda args, **k: seen.update(args=args, **k) or subprocess.CompletedProcess(args, 0, "", ""),
-                      have={**have, "CLAUDE_CODE_OAUTH_TOKEN": "secret-two"})
-        self.assertIn("OPENROUTER_API_KEY", seen["args"])
-        for text in (config.read_text(), " ".join(seen["args"])):
-            self.assertNotIn("secret", text)
-        self.assertEqual(seen["env"]["OPENROUTER_API_KEY"], "secret-one")
-        self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", seen["args"])
-
 
 class CalibrationTest(unittest.TestCase):
     def setUp(self):
@@ -1206,7 +1099,7 @@ class CalibrationTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = (Path(self.tmp.name) / "mind-root").resolve()
-        self.folder = local.create(self.root, "lmstudio/tiny")
+        self.folder = local_mind(self.root, "lmstudio/tiny")
         config = self.root / "graphboard.yaml"
         config.write_text(config.read_text() + "same: {decider: 'http://127.0.0.1:9'}\n")
 
@@ -1477,36 +1370,74 @@ class RecallTest(unittest.TestCase):
         self.assertEqual(off.count("\n- "), local.SMALL + 1)
         self.assertIn("mcp__graphboard__recall", local.chat_command(self.folder, "claude", "hi", {"name": "x", "gateway": "g"}))
 
-    def test_embeddings_are_optional_local_and_fall_back(self):
+    def test_cognee_is_optional_local_and_falls_back(self):
         import recall
-        asked = []
+        calls, held = [], {}
 
-        def server(url, body=None):
-            asked.append(url)
-            if body is None:
-                return {"data": [{"id": "other"}, {"id": "text-embedding-embeddinggemma-test"}]}
-            self.assertEqual(body["model"], "text-embedding-embeddinggemma-test")
-            alike = lambda line: [1.0, 0.0] if "Sofa" in line or "couch" in line else [0.0, 1.0]
-            return {"data": [{"index": n, "embedding": alike(line)} for n, line in enumerate(body["input"])]}
+        class Cognee(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
 
+            def answer(self, body):
+                data = json.dumps(body).encode()
+                self.send_response(200)
+                self.send_header("content-type", "application/json")
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                calls.append(("GET", self.path))
+                self.answer([{"id": f"id-{n}", "name": n} for n in held])
+
+            def do_DELETE(self):
+                calls.append(("DELETE", self.path))
+                held.pop(self.path.rsplit("/id-", 1)[1], None)
+                self.answer({})
+
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["content-length"]))
+                calls.append(("POST", self.path))
+                if self.path == "/api/v1/add":
+                    form = email.message_from_bytes(b"content-type: " + self.headers["content-type"].encode() + b"\r\n\r\n" + body)
+                    parts = {}
+                    for part in form.get_payload():
+                        parts.setdefault(part.get_param("name", header="content-disposition"), []).append(part.get_payload())
+                    held[parts["datasetName"][0]] = parts["raw_data"]
+                    return self.answer({})
+                if self.path == "/graphboard/v1/index":
+                    return self.answer({"indexed": True})
+                asked = json.loads(body)
+                self.assertion = asked
+                alike = [p for p in held[asked["datasets"][0]] if "couch" in asked["query"] and "Sofa" in p]
+                self.answer(alike)
+
+        httpd = http.server.HTTPServer(("127.0.0.1", 0), Cognee)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
         ids = lambda found: [e["id"] for e in found["items"]]
         self.assertNotIn("sofa", ids(recall.recall(self.folder, "the couch", data=self.data)))
-        self.config.write_text("recall: {embeddings: 'http://127.0.0.1:9'}\n")
-        with unittest.mock.patch.object(recall, "send", server):
-            found = recall.recall(self.folder, "the couch", data=self.data)
-            self.assertEqual((ids(found)[0], found["method"], len(ids(found))), ("sofa", "words+embeddings", recall.NEAREST))
-            asked.clear()
-            recall.recall(self.folder, "the couch", data=self.data)
-            self.assertEqual(len(asked), 2)                         # the model's name and the question: items are kept
-            asked.clear()
-            recall.recall(self.folder, "hi there", data=self.data)
-            self.assertEqual(asked, [])
-        found = recall.recall(self.folder, "the sofa", data=self.data)          # nobody is listening on port 9
+        self.config.write_text(f"recall: {{cognee: 'http://127.0.0.1:{httpd.server_address[1]}'}}\n")
+        self.addCleanup((self.folder / ".graphboard" / "cognee-sync.json").unlink, missing_ok=True)
+        found = recall.recall(self.folder, "the couch", data=self.data)
+        self.assertEqual((ids(found)[0], found["method"]), ("sofa", "words+cognee"))
+        self.assertIn("near in meaning", found["items"][0]["why"])
+        name = recall.dataset(self.folder)
+        self.assertEqual(len(held[name]), len(self.data["items"]))           # one passage per item
+        self.assertEqual([c for c in calls if c[0] == "POST"][:2], [("POST", "/api/v1/add"), ("POST", "/graphboard/v1/index")])
+        calls.clear()
+        recall.recall(self.folder, "the couch", data=self.data)
+        self.assertEqual(calls, [("POST", "/api/v1/search")])               # an unchanged board is not sent again
+        calls.clear()
+        recall.recall(self.folder, "hi there", data=self.data)
+        self.assertEqual(calls, [])
+        self.config.write_text("recall: {cognee: 'http://127.0.0.1:9'}\n")           # nobody is listening on port 9
+        found = recall.recall(self.folder, "the sofa", data=self.data)
         self.assertEqual((ids(found)[0], found["method"]), ("sofa", "words"))
-        self.assertIn("embeddings not used", found["note"])
+        self.assertIn("Cognee not used", found["note"])
         import local
-        self.assertIn("embeddings not used", local.memory(self.folder, [], "the sofa"))
-        for bad in ("recall: {embeddings: 'http://embed.example.com'}\n", "recall: yes please\n"):
+        self.assertIn("Cognee not used", local.memory(self.folder, [], "the sofa"))
+        for bad in ("recall: {cognee: 'http://cognee.example.com'}\n", "recall: {embeddings: 'http://127.0.0.1:1234'}\n",
+                    "recall: yes please\n"):
             self.config.write_text(bad)
             with self.assertRaises(ValueError):
                 recall.recall(self.folder, "the couch", data=self.data)
