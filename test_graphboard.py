@@ -2245,3 +2245,138 @@ class WithoutCascodeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Decider(http.server.BaseHTTPRequestHandler):
+    """Stands in for `cascode serve --skill skills/learner/adopt-term`: an answer per word, and the requests it saw."""
+    answers, seen = {}, []
+
+    def log_message(self, *a): pass
+
+    def do_POST(self):
+        req = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        Decider.seen.append((self.path, req))
+        word = (req.get("raw") or {}).get("word")
+        got = {"recorded": True} if self.path == "/v1/s1/outcome" else Decider.answers.get(word, {})
+        body = json.dumps({"episode_id": f"ep-{word}", **got}).encode()
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class LearnerTest(unittest.TestCase):
+    """The learner (learner.py): the board's words with no term, put to a skill; its pick proposed; the verdict sent back."""
+
+    HITS = [{"name": "gist:Equipment", "label": "Equipment", "definition": "a physical thing used", "likeness": 0.8},
+            {"name": "gist:isConnectedTo", "label": "is connected to", "likeness": 0.7}]
+
+    def setUp(self):
+        import learner, ontologies
+        self.learner = learner
+        httpd = http.server.HTTPServer(("127.0.0.1", 0), Decider)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name).resolve()
+        self.folder = graphboard.new_client(root, "Plant", pack="general")
+        url = f"http://127.0.0.1:{httpd.server_address[1]}"
+        (root / "graphboard.yaml").write_text(f"learner:\n  adopt-term: {url}\n  match-terms: {url}\n")
+        graphboard.edit_map(self.folder, [{"define_type": "pump", "note": "moves water"},
+                                          {"define_relation": "feeds", "labels": ["feeds", "fed by"]},
+                                          {"set": "p1", "type": "pump", "title": "Pump one", "evidence": ["recalled | model | a test"]}])
+        patch = unittest.mock.patch.object(ontologies, "search", lambda q, kind, only, top, folder: [
+            h for h in self.HITS if (kind == "class") == h["name"][5].isupper()])
+        patch.start()
+        self.addCleanup(patch.stop)
+        Decider.seen = []
+
+    def test_each_word_with_no_term_is_put_to_the_skill_with_the_catalog_terms_nearest_it(self):
+        Decider.answers = {"pump": {"status": "decided", "actor": "s1", "action": "adopt",
+                                    "params": {"term": "gist:Equipment", "match": "broad"}},
+                           "feeds": {"status": "decided", "actor": "s2", "action": "none_fits"}}
+        lines = self.learner.learn(self.folder)
+        raws = {r["raw"]["word"]: r["raw"] for p, r in Decider.seen}
+        self.assertEqual(raws["pump"]["kind"], "type")
+        self.assertEqual(raws["pump"]["note"], "moves water")
+        self.assertEqual(raws["pump"]["examples"], ["Pump one"])
+        self.assertEqual([t["term"] for t in raws["pump"]["terms"]], ["gist:Equipment"])
+        self.assertNotIn("likeness", raws["pump"]["terms"][0])
+        self.assertEqual([t["term"] for t in raws["feeds"]["terms"]], ["gist:isConnectedTo"])
+        self.assertTrue(any(line.startswith("feeds: no term yet (none_fits") for line in lines), lines)
+        import approval
+        (entry,) = approval.queue(self.folder)          # a term is an ontology change: it waits for the person
+        self.assertEqual(entry["change"], {"define_type": "pump", "term": "gist:Equipment", "match": "broad"})
+        self.assertEqual(entry["learned"], {"skill": "adopt-term", "episode_id": "ep-pump", "actor": "s1"})
+
+    def test_a_held_pick_waits_as_unsure_and_a_reversed_one_reads_from_the_other_end(self):
+        Decider.answers = {"pump": {"status": "held", "actor": "s1", "action": "adopt", "params": {"term": "gist:Equipment"}},
+                           "feeds": {"status": "decided", "actor": "s1", "action": "adopt_reversed",
+                                     "params": {"term": "gist:isConnectedTo", "match": "related"}}}
+        self.learner.learn(self.folder)
+        import approval
+        got = {e["change"].get("define_type") or e["change"].get("define_relation"): e for e in approval.queue(self.folder)}
+        self.assertEqual(got["pump"]["why"], "the learner is unsure of this term")
+        self.assertEqual(got["pump"]["change"], {"define_type": "pump", "term": "gist:Equipment"})
+        self.assertEqual(got["feeds"]["change"]["term"], "^gist:isConnectedTo")
+
+    def test_the_persons_verdict_is_the_outcome_and_the_term_is_saved_without_the_learners_note(self):
+        Decider.answers = {"pump": {"status": "decided", "actor": "s1", "action": "adopt",
+                                    "params": {"term": "gist:Equipment", "match": "broad"}},
+                           "feeds": {"status": "decided", "actor": "s1", "action": "none_fits"}}
+        self.learner.learn(self.folder)
+        from board import Board
+        Board(self.folder, "Ann").decide("approve", "all", "review")
+        outcomes = [r for p, r in Decider.seen if p == "/v1/s1/outcome"]
+        self.assertEqual(outcomes, [{"episode_id": "ep-pump", "label_source": "human", "feedback": "accept", "label": "optimal"}])
+        own = graphboard.build(self.folder)["style"]["types"]["pump"]
+        self.assertEqual((own["term"], own["match"], own["note"]), ("gist:Equipment", "broad", "moves water"))
+        self.assertNotIn("learned", own)
+        self.assertEqual(self.learner.learn(self.folder)[-1][:5], "feeds")      # only the word still with none is asked
+
+    def test_an_approval_with_no_person_behind_it_is_not_an_outcome(self):
+        Decider.answers = {"pump": {"status": "decided", "action": "adopt", "params": {"term": "gist:Equipment"}}}
+        self.learner.learn(self.folder)
+        from board import Board
+        Board(self.folder, "agent").decide("approve", "all")
+        self.assertFalse([p for p, r in Decider.seen if p == "/v1/s1/outcome"])
+
+    def test_the_skills_observers_read_what_the_learner_sends(self):
+        import importlib.util
+        def observer(skill):
+            spec = importlib.util.spec_from_file_location(skill, Path(__file__).parent / "skills/learner" / skill / "observers/state.py")
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module.observe
+        raw = self.learner.situation("pump", "type", "moves water", None, self.learner.candidates("pump", "type", [], self.folder),
+                                     ["Pump one"], "general")
+        seen = observer("adopt-term")(raw, "", None)
+        self.assertEqual(list(seen["candidates"]["terms"]), ["gist:Equipment"])
+        self.assertIn("moves water", seen["text"])
+        seen = observer("match-terms")({"a": {"term": "gist:Equipment"}, "b": {"term": "schema:Product", "label": "Product"}}, "", None)
+        self.assertIn("schema:Product", seen["text"])
+
+    def test_the_bench_holds_back_every_pack_word_with_its_term(self):
+        sys.path.insert(0, str(Path(__file__).parent / "bench"))
+        self.addCleanup(sys.path.remove, str(Path(__file__).parent / "bench"))
+        import terms
+        words = terms.gold()
+        self.assertGreater(len(words), 60)
+        self.assertTrue(all(graphboard.term_problem(g["word"], {"term": g["term"], "match": g["match"]}) is None for g in words))
+        self.assertEqual(len({(g["kind"], g["word"]) for g in words}), len(words))
+        self.assertIn("org", next(g for g in words if g["word"] == "organisation")["ontologies"])
+
+    def test_off_without_a_service_and_only_on_this_computer(self):
+        (self.folder.parent / "graphboard.yaml").write_text("same: {}\n")
+        self.assertIn("off", self.learner.learn(self.folder)[0])
+        (self.folder.parent / "graphboard.yaml").write_text("learner: {adopt-term: http://example.com:8098}\n")
+        with self.assertRaises(ValueError):
+            self.learner.learn(self.folder)
+
+    def test_match_gives_the_line_a_bridge_takes(self):
+        Decider.answers = {None: {"status": "decided", "actor": "s1", "action": "close_match"}}
+        line, got = self.learner.match("gist:Equipment", "schema:Product", self.folder)
+        self.assertEqual(line, "gist:Equipment skos:closeMatch schema:Product .")
+        self.assertEqual(Decider.seen[-1][1]["raw"]["a"]["term"], "gist:Equipment")

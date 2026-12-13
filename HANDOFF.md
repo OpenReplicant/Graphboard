@@ -83,7 +83,14 @@ mapping properties where not); a load gives each term its `matches` (`graphboard
 puts the ontologies and bridges in Cognee's ontology store, which follows the axioms under `ONTOLOGY_REASONING=owl_rl`.
 SSSOM was dropped (owner: "keep it simple"). Step 4 (S-257): every pack word names a catalog term (`term`, `match`,
 `^` for a property read backwards), packs name their `ontologies`, SOSA joined the catalog, nothing is minted; a
-board's own word may wait for the learner (step 5, next) to adopt its term. Cognee grounds by local name only, so same-named classes collide (see the doc).
+board's own word may wait for the learner to adopt its term. Cognee grounds by local name only, so same-named classes collide (see the doc).
+Step 5 (S-258): `learner.py` puts each word with no term, with the catalog's 15 nearest terms, to the Cascode skill
+`skills/learner/adopt-term` (`cascode serve`, config `learner:` in graphboard.yaml); a pick waits in Review and the
+person's verdict goes back as the outcome; `skills/learner/match-terms` for bridges; same-or-new stays `same.py`.
+`bench/terms.py` on the packs' 73 words, held back: the chosen term is among the first 15 found for 67% (Qwen3's query
+instruction lifted the first 8 from 32% to 58%); System 1 alone, untrained, picks it for 30% and its confidence does not
+yet separate right from wrong. System 2 on the skill was not run: the gateway's NIM answered 429 and it has no route to
+the local decider. Next: that run, and the search for relations.
 
 ## Packs as dataset schemas (S-254, 2026-12-12)
 A save, an ingest and an undo send the board's words to its dataset as Cognee's graph schema (`graphboard.words_spec`,

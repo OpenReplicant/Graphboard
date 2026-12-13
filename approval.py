@@ -458,7 +458,7 @@ def _submit(folder, changes, dry_run, to_catalog, setting, hold, agent, activity
         queued = []
         for c, k in later:
             n += 1
-            note = hold if hold and "set" in c else {}
+            note = hold if hold and ("set" in c or "learned" in hold) else {}
             if not note and str(c.get("set")) in held:
                 note = {"why": held[str(c["set"])]}
             entries.append({"id": n, "kind": k, "change": c, **note})
@@ -507,6 +507,9 @@ def _decide(folder, which, yes, who, agent):
         if who and e.get("same") and str(e["change"].get("set")) not in saved_before:
             same.label(folder, e["same"], False if yes else None, "approved as a new item" if yes else "rejected",
                        who, str(which) == "all", save_id)
+        if who and e.get("learned"):      # a person's verdict on the learner's proposal: its decision's outcome
+            import learner
+            learner.told(folder, e["learned"], yes)
     decided = {e["id"] for e in chosen}
     keep_queue(folder, [e for e in queue(folder) if e["id"] not in decided])     # read again: saving may change it
     return len(chosen)

@@ -71,7 +71,7 @@ rank):
 
 schema.org's 922 classes crowd the rest out ("a company that supplies parts to us" finds `AutoPartsStore`), so a search
 is scoped to the ontologies a board uses. Qwen3's query instruction was tried and set aside: 6/10 and 10/10, MRR 0.38
-and 0.60, no better on ten cases. Ten cases measure little; the learner's own check (step 5) is the real measure.
+and 0.60, no better on ten cases. Ten cases measure little; on step 5's 73 words it helps (below).
 
 ## What is built (step 3): mappings
 
@@ -95,50 +95,14 @@ So a mapping is a statement in a Turtle file Cognee reads as it is, and `ontolog
 - Substrate's Cognee gets `owlrl` 7.1.4 (its `ontology` extra, the version its lock holds) and
   `ONTOLOGY_REASONING=owl_rl`.
 
-Checked live (scratch Cognee with access control on, the stack's Qwen3 embedder): 2,890 terms from 7 ontologies and the
-bridge in 2½ minutes; a reload with nothing changed in about a second; Cognee's own SPARQL on the dataset gives
-`gist:Organization rdfs:subClassOf BFO_0000027` under the real IRIs.
-
-**Search quality.** Ten descriptions, each with the terms that would be right (hit in the top 5, and mean reciprocal
-rank):
-
-| scope | hit@5 | MRR |
-|---|---|---|
-| all seven ontologies | 7/10 | 0.53 |
-| gist, BFO, ORG, FOAF, PROV-O, SKOS (no schema.org) | 9/10 | 0.61 |
-
-schema.org's 922 classes crowd the rest out ("a company that supplies parts to us" finds `AutoPartsStore`), so a search
-is scoped to the ontologies a board uses. Qwen3's query instruction was tried and set aside: 6/10 and 10/10, MRR 0.38
-and 0.60, no better on ten cases. Ten cases measure little; the learner's own check (step 5) is the real measure.
-
-## What is built (step 3): mappings
-
-Owner (2026-12-12): "go on with step 3, mappings"; and, of a word of mine, "'claim nodes'? is this more residue?" It
-was: SSSOM already names the thing. A mapping (`sssom:Mapping`) is one row of a mapping set: subject, predicate,
-object, justification, confidence, comment.
-
-- `ontologies.yaml` lists mapping sets under `mappings:` (a file in this repository, or a pinned URL). The first is the
-  business pack's `mappings.sssom.tsv` (35 rows).
-- Each mapping is a node in `gb_ontologies` (type `sssom:Mapping`, stored as `CatalogMapping`), joined to the
-  catalogued terms it names by `sssom:subject_id` and `sssom:object_id`; two catalogued terms also get a direct edge
-  under the mapping's predicate (`skos:exactMatch`, ...). Terms outside the catalog (Valueflows, BPMN) keep their
-  IRIs from the set's `curie_map`.
-- `graphboard.py ontologies mappings org:Organization` lists the mappings naming a term, most confident first.
-- A load also puts each ontology, each bridge and one file of axioms (`gb-mappings`) in Cognee's ontology store, under
-  keys a cognify names (`ontology_key`). The axioms: an exact match at 0.9 confidence or more becomes
-  `owl:equivalentClass` or `owl:equivalentProperty`, a broad or narrow match `rdfs:subClassOf` or
-  `rdfs:subPropertyOf`; close and related matches stay mappings only. Each file is replaced only when its text changes.
-- Substrate's Cognee gets `owlrl` 7.1.4 (its `ontology` extra, the version its lock holds) and
-  `ONTOLOGY_REASONING=owl_rl`.
-
 Checked live (scratch Cognee, then Cognee's own `RDFLibOntologyResolver` on the files as Cognee stored them):
 
 | ontologies named | reasoning | triples | time | what "person" grounds to, and its parents |
 |---|---|---|---|---|
-| FOAF, schema.org, mappings | none | 18,149 | 0.7 s | foaf:Person; agent, spatialthing |
-| FOAF, schema.org, mappings | owl_rl | 33,578 | 14 s | foaf:Person; also person, thing (schema.org's, through the exact match) |
-| gist, BFO, gistBFO, ORG, mappings | none | 4,176 | 0.2 s | gist:Person; a restriction only |
-| gist, BFO, gistBFO, ORG, mappings | owl_rl | 8,949 | 4.9 s | gist:Person; also BFO's entity, continuant, independent continuant (through the bridge) |
+| FOAF, schema.org, a bridge | none | 18,149 | 0.7 s | foaf:Person; agent, spatialthing |
+| FOAF, schema.org, a bridge | owl_rl | 33,578 | 14 s | foaf:Person; also person, thing (schema.org's, through the exact match) |
+| gist, BFO, gistBFO, ORG, a bridge | none | 4,176 | 0.2 s | gist:Person; a restriction only |
+| gist, BFO, gistBFO, ORG, a bridge | owl_rl | 8,949 | 4.9 s | gist:Person; also BFO's entity, continuant, independent continuant (through the bridge) |
 
 So equivalences and the bridge are followed. Two limits of Cognee's grounding showed:
 
@@ -178,6 +142,65 @@ comes in, any should do". So a pack keeps its words as labels, and each names a 
 Left for step 4: the wider catalogs (LOV, OBO Foundry) were not needed; a term chosen with `match: close` or `broad` is
 where a better one may be found later.
 
+## What is built (step 5): the learner
+
+Owner (2026-12-12): "go on with step 5, the learner". The learner asks; Cascode decides; the board's approval setting
+says what saves, and a person's verdict is what it learns from. `learner.py`:
+
+| decision | where |
+|---|---|
+| same item or new | `same.py`, as it was (the decider before `remember` makes an item, calibrated on the person's answers) |
+| which catalog class, which catalog property | the Cascode skill `skills/learner/adopt-term` |
+| does one term match another | the Cascode skill `skills/learner/match-terms` |
+
+- **adopt-term**: for a board's own word with no term, the learner searches the catalog (the board's ontologies, the
+  15 nearest) and sends the word, its note, its labels, examples from the board and those terms to `cascode serve
+  --skill skills/learner/adopt-term` (`POST /v1/s1/decide`). Actions: `adopt` {term from the found terms, match},
+  `adopt_reversed` (a relation read from the other end, written `^term`), `none_fits`. A pick becomes a
+  `define_type` or `define_relation` with the term and match, through `approval.submit` as any agent's edit (an
+  ontology change waits for the person unless the setting is auto); one Cascode held waits as "the learner is unsure".
+- **match-terms**: two catalog terms in, a SKOS mapping property (`exact_match` ... `related_match`) or `no_match`
+  out; `graphboard.py learn match A B` prints the Turtle line a bridge file takes.
+- **The outcome**: when a person approves or rejects a learner's proposal in Review (the `who` that already marks a
+  person's decision for `same.py`), the decision's outcome goes back, `POST /v1/s1/outcome` {feedback accept|reject,
+  label optimal|wrong, label_source human}. An agent's approval is not an outcome. Nothing else is learned from.
+- Configured beside the boards, local addresses only: `learner: {adopt-term: http://127.0.0.1:8098, match-terms: ...}`
+  in `graphboard.yaml`. Off when absent. `graphboard.py learn FOLDER [--dry-run]`; MCP tools `learn` and `terms` (the
+  catalog search for an agent picking a term itself).
+- The skills were written with Cascode's `write_skill` (system1-skills v0) and pinned with `cascode pin`.
+
+**Measured on held-back maps** (`bench/terms.py`): every word of the core and the packs with its hand-chosen term (73:
+38 types, 35 relations) is put to the learner as though it had none, and the choice compared. Scratch Cognee with the
+catalog (2,926 terms), the stack's Qwen3-Embedding-0.6B, and System 1 alone (`--arm s1_only`) on the local decider
+(pplx-decider-flash v1.3, untrained on this skill, no calibration yet):
+
+| | share of the 73 |
+|---|---|
+| chosen term first in the search, bare query (word: note) | 0.11 |
+| among the first 8, bare query | 0.32 |
+| first, with Qwen3's query instruction and the labels | 0.30 |
+| among the first 8 / 15 / 30, with them | 0.58 / 0.67 / 0.70 |
+| System 1's pick is the chosen term | 0.30 (0.45 where the search found it) |
+| of those, the match agrees too | 0.64 |
+| said none fits | 0.34 |
+
+- The query form was chosen on these same 73 words (four wordings, within 0.03 of one another), so 0.58 is a little
+  flattering; the instruction itself (0.32 to 0.56) is the finding.
+- The search, not the pick, is most of the loss: 22 of the 73 chosen terms are not in the first 30. 14 of the 22 are
+  relations, and 19 were chosen by hand as close or broad, far in meaning by nature (`tests` for gist:isAbout,
+  `makes` for prov:generated). schema.org crowds the software pack as it did in step 2 (`calls` finds
+  schema:callSign, `library` schema:Library). Some found terms are fair rivals to the hand choice (`produces` finds
+  gist:isProducedBy, which read reversed is right).
+- Some misses are fair: `person` picked gist:Person, not foaf:Person; `project` gist:Project, not foaf:Project. No
+  bridge says they are equivalent, so they count wrong (the bench counts a bridged equivalent as right).
+- System 1's confidence does not yet tell right from wrong (mean 0.49 on right picks, 0.48 on wrong), so there is
+  nothing to calibrate: every pick should wait for a person, which it does. It compiles as outcomes accumulate.
+- Not run: System 2 on the skill (`--arm pair_step`). Through Substrate's gateway NIM answered 429 and the gateway
+  has no route to the local decider, so the run was left. (`--out` keeps the rows; `bench/results/` is not committed.)
+
 ## Next
 
-5. **The learner's four decisions,** as a skill first, then measured: extraction and mapping on held-back maps.
+- System 2 on the skill, when the gateway's System 2 answers: it is the skill's own measure, and its decisions are
+  System 1's first cases.
+- The search: relations most; a bridge between same-meaning terms (gist:Person, foaf:Person) helps both search and
+  scoring.

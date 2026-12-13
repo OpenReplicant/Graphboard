@@ -129,6 +129,13 @@ sure, SKOS mapping properties where not): `graphboard.py ontologies mappings org
 names its ontologies and gives every type and relation a catalog `term` (and how near it is, `match`); a board's own
 words take one too, or none until the learner adopts one. Nothing is minted.
 
+**The learner** (`learner.py`, step 5): for each of a board's own words with no term, `graphboard.py learn FOLDER` (MCP
+`learn`) searches the catalog and asks Cascode's skill `skills/learner/adopt-term`, served by `cascode serve`, which
+term it means; the pick waits in Review like any ontology change, and the person's approve or reject goes back to
+Cascode as the decision's outcome. `learn match A B` asks `skills/learner/match-terms` how two terms match, for a
+bridge. Same-or-new stays with `same.py`. On by `learner: {adopt-term: URL, match-terms: URL}` in `graphboard.yaml`;
+measured by `bench/terms.py` on the packs' own words, held back.
+
 **Graph files:** `export` writes `graph/nodes.jsonl`, `graph/edges.jsonl`, `graph/graph.ttl` and `graph/board.yaml`
 (outputs; the dataset is the original). Traversal is NetworkX, and `query` is SPARQL with rdflib over the board's
 fields and adopted terms. Cognee's own `/api/v1/datasets/{id}/sparql` sees the same items and links under the same

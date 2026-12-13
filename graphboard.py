@@ -971,6 +971,11 @@ def main(argv=None):
     s.add_argument("--in", dest="only", default="", help="prefixes, comma-separated (gist,schema)")
     s.add_argument("--top", type=int, default=10)
     s.add_argument("--at", type=Path, default=Path("."), help="a board folder: its graphboard.yaml names Cognee")
+    s = sub.add_parser("learn", help="FOLDER: propose catalog terms for the board's words with none; "
+                                     "match A B: how term A matches B (learner.py)")
+    s.add_argument("what", nargs="+")
+    s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--at", type=Path, default=Path("."), help="for match: a board folder: its graphboard.yaml names the services")
     s = sub.add_parser("review")
     s.add_argument("folder", type=Path)
     s.add_argument("--approve")
@@ -1031,6 +1036,21 @@ def main(argv=None):
         return 0
     if args.command == "ledger":
         return ledger_command(args.folder, args.since, args.see, args.verify)
+    if args.command == "learn":
+        import learner
+        try:
+            if args.what[0] == "match" and len(args.what) == 3:
+                line, got = learner.match(args.what[1], args.what[2], args.at)
+                print(line or f"no match ({got.get('status')}, by {got.get('actor') or 'nobody'})")
+            elif len(args.what) == 1:
+                print("\n".join(learner.learn(Path(args.what[0]), args.dry_run)))
+            else:
+                print("learn FOLDER, or learn match A B", file=sys.stderr)
+                return 2
+        except (ValueError, OSError) as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
     if args.command == "ontologies":
         import ontologies
         try:

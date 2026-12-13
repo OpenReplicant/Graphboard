@@ -290,6 +290,25 @@ def server(folder, actor="agent"):
 
     @mcp.tool()
     @told
+    def terms(meaning: str, kind: str = "class", top: int = 8) -> str:
+        """Catalog terms nearest a meaning, from this board's ontologies: kind class (for a type) or property (for a
+        relation). A word of the board takes one as its term (define_type / define_relation, term, match)."""
+        import ontologies
+        only = graphboard.build(folder).get("ontologies") or []
+        return ontologies.shown(ontologies.search(meaning, kind if kind in ("class", "property") else None, only,
+                                                  max(1, min(int(top), 30)), folder))
+
+    @mcp.tool()
+    @told
+    def learn(dry_run: bool = False) -> str:
+        """Ask the learner (Cascode's adopt-term skill) for a catalog term for each of this board's words that has
+        none, and propose what it picks; the approval setting decides what saves. Off unless graphboard.yaml names
+        the service. To pick one yourself: ontologies search, then define_type / define_relation with term."""
+        import learner
+        return "\n".join(learner.learn(folder, dry_run, actor))
+
+    @mcp.tool()
+    @told
     def catalog_find(words: str = "", linked_to: str = "") -> str:
         """Search the shared catalog: ontologies, places to search, options that exist. linked_to: only entries
         linked to that one."""
