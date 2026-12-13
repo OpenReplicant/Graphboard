@@ -1,19 +1,25 @@
 """Adopt-term observer: one word of a board and the catalog terms found for it -> Observation (contracts section 1).
 
 raw: {"word", "kind": "type" | "relation", "note"?, "labels"?: [from, to], "examples"?: [text], "pack"?,
-      "terms": [{"term", "label"?, "definition"?, "parents"?: [..], "domain"?, "range"?}]}
+      "terms": [{"term", "label"?, "definition"?, "notes"?: [..], "examples"?: [..], "parents"?: [..], "domain"?,
+                 "range"?}]}  (notes and examples: the publisher's, on when the term applies and what it covers)
 graphboard's learner sends the terms its catalog search found, nearest first.
 
 Pure function: standard library only, no I/O, no clock, no randomness.
 """
 
 LIMIT = 300       # characters of each definition shown
+USE = 240         # characters of each term's notes, and of its examples, shown
 
 
 def line(t):
     text = str(t.get("label") or "")
     if t.get("definition"):
         text += ": " + str(t["definition"])[:LIMIT]
+    if t.get("notes"):
+        text += " Use: " + " ".join(map(str, t["notes"]))[:USE]
+    if t.get("examples"):
+        text += " Examples: " + " ".join(map(str, t["examples"]))[:USE]
     if t.get("parents"):
         text += " (a kind of " + ", ".join(map(str, t["parents"][:3])) + ")"
     if t.get("domain") or t.get("range"):

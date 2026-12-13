@@ -189,7 +189,9 @@ class OntologyCatalog(unittest.TestCase):
     UPPER = """@prefix u: <https://example.org/u/> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> . @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix o: <https://example.org/other/> .
-u:Organization a owl:Class ; skos:prefLabel "Organization"@en ; skos:definition "A structured entity."@en .
+u:Organization a owl:Class ; skos:prefLabel "Organization"@en ; skos:definition "A structured entity."@en ;
+  skos:scopeNote "Not all organizations have members."@en , "Members may be organizations."@en , "Pas tous."@fr ;
+  skos:example "A company, a club."@en .
 u:Old a owl:Class ; owl:deprecated true .
 u:isPartOf a owl:ObjectProperty ; rdfs:label "is part of" ; rdfs:domain u:Organization .
 o:Mentioned a owl:Class ; rdfs:subClassOf u:Organization ."""
@@ -209,6 +211,11 @@ u:Organization <http://www.w3.org/2000/01/rdf-schema#subClassOf> l:Aggregate .""
                                                         {"u": "https://example.org/u/"})}
         self.assertEqual(sorted(found), ["u:Organization", "u:isPartOf"])
         self.assertEqual(found["u:Organization"]["definition"], "A structured entity.")
+        self.assertEqual(found["u:Organization"]["notes"], ["Members may be organizations.", "Not all organizations have members."])
+        self.assertEqual(found["u:Organization"]["examples"], ["A company, a club."])
+        self.assertEqual(found["u:isPartOf"]["notes"], [])
+        self.assertEqual(ontologies._text_of(found["u:Organization"]),
+                         "Organization: A structured entity. For example: A company, a club.")
         self.assertEqual((found["u:isPartOf"]["kind"], found["u:isPartOf"]["domain"]), ("property", ["u:Organization"]))
 
     def test_a_bridge_adds_parents_across_ontologies(self):

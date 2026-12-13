@@ -95,7 +95,7 @@ def table(found):
 
 
 def shown(terms):
-    """Search results as lines: name, label, likeness, then the definition cut short."""
+    """Search results as lines: name, label, likeness, then the definition and the publisher's notes cut short."""
     lines = []
     for t in terms:
         extra = f"  parents {', '.join(t['parents'])}" if t.get("parents") else ""
@@ -104,4 +104,6 @@ def shown(terms):
         lines.append(f"{t['likeness']:.2f}  {t['name']}  ({t['label']}){extra}")
         if t.get("definition"):
             lines.append(f"      {t['definition'][:160]}")
+        if t.get("notes"):
+            lines.append(f"      use: {' '.join(t['notes'])[:160]}")
     return "\n".join(lines)

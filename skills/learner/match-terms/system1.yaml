@@ -121,8 +121,8 @@ x-cascode:
     ref: cascode.serve.RequestEnv
   state_observer: observers/state.py
   pins:
-    skill_md_sha256: 623eaaac0021de23594ab26975f64cdc254694689521690a070bcdf50f65ed31
+    skill_md_sha256: f3c96dd297027b280c8aa8e218dee0ca6193cc2f7152e4046793ff0ee9f932b8
     files:
       observers/next-action.cascode.yaml: 30aac240953d0a706132bf11b2381d7e933246551b087211acdf655ed01551c8
-      observers/state.py: 356332067c6868e1799cb50e8082343e3e0baed325bd4eefb57a2c2c2e26ff46
+      observers/state.py: 1d8dc1e77f450dec2fabcc323714680f2a448a087b43e444b1b1dc7a48021ee1
       scripts/act.py: eedddfd87869553b243af3f1c472b10a3f79fcba6c1de4e6eb582e543de04615
