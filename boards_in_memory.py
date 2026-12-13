@@ -25,12 +25,16 @@ def loaded(folder):
 
 
 def cognee_up():
-    """Whether a Cognee answers at the default address (for the few tests that run graphboard in another process)."""
+    """Whether a Cognee at the default address lets this caller in (for the few tests that run graphboard in another
+    process): with access control on, only with COGNEE_API_KEY set, as graphboard sends it."""
+    import os
     import urllib.request
+    key = os.environ.get("COGNEE_API_KEY")
+    asked = urllib.request.Request(storage.DEFAULT + "/api/v1/datasets", headers={"X-Api-Key": key} if key else {})
     try:
-        with urllib.request.urlopen(storage.DEFAULT + "/health", timeout=1):
+        with urllib.request.urlopen(asked, timeout=2):
             return True
-    except OSError:
+    except OSError:     # not there, or it refused (401)
         return False
 
 

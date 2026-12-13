@@ -62,7 +62,7 @@ def run(folder, name, dry_run=False, agent=None):
     try:
         if spec.get("prints") == "rdf":
             import graph
-            changes = graph.changes_from_rdf(done.stdout)
+            changes = graph.changes_from_rdf(done.stdout, folder=folder)
         else:
             changes = yaml.safe_load(done.stdout) or []
     except Exception as e:      # YAML or RDF that does not parse

@@ -4,7 +4,7 @@ Each item is a BoardItem node: its id is the slug's (one item is one node across
 the slug, its title is embedded (Cognee's search finds it), and the item's fields are kept whole on the node, so the
 board read back is the board written. Each link (a field whose value names another item) is an edge named after the
 field, carrying the link's link_fields. One BoardDoc node keeps the rest of the board (domain, ontology, ...) and the
-order of its types and items. An item's node carries graphboard's address for it (urn:graphboard:item:<name>) as its
+order of its types and items. An item's node carries graphboard's address for it (urn:graphboard:<board>:item:<name>) as its
 ontology_uri, and each edge graphboard's address for its relation as its predicate_uri, so Cognee's own SPARQL
 (POST /api/v1/datasets/{id}/sparql) names items and links as graphboard's query does.
 
@@ -84,8 +84,9 @@ def types():
     return _types
 
 
-def item_iri(slug):
-    return NS + "item:" + quote(slug, safe="-_.")
+def item_iri(board, slug):
+    """graphboard's address for an item: urn:graphboard:<board>:item:<name>, the board its dataset (graph.item_iri)."""
+    return NS + quote(board, safe="-_.") + ":item:" + quote(slug, safe="-_.")
 
 
 def relation_iri(relation):
@@ -132,9 +133,9 @@ def nodes_of(board, text):
         raise ValueError("an item's name is used twice")
     made, edges = {}, []
     for n, (kind, slug, fields) in enumerate(items):
-        made[slug] = BoardItem(id=node_id(board, slug), board=board, name=slug, kind=kind, ontology_uri=item_iri(slug),
+        made[slug] = BoardItem(id=node_id(board, slug), board=board, name=slug, kind=kind, ontology_uri=item_iri(board, slug),
                                title=str(fields.get("title") or slug), body=json.dumps(fields, ensure_ascii=False, default=str),
-                               position=n, digest=digest([kind, n, fields]))
+                               position=n, digest=digest([kind, n, fields, item_iri(board, slug)]))
         edges += [(slug, r, t, f) for r, t, f in links(slug, fields, known)]
     order = [kind for kind in dict.fromkeys(k for k, _, _ in items)]
     doc = BoardDoc(id=node_id(board, "\0board"), board=board, name=board, body=json.dumps(top, ensure_ascii=False, default=str),

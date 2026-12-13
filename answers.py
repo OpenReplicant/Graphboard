@@ -2,7 +2,7 @@ r"""Typed questions answered by a query over the board instead of a model, in th
 
 A person registers them in the board folder's queries.yaml:
 
-    confirmed: {type: noul,   sparql: "ASK { ?order mk:confirmed true }", params: [order]}
+    confirmed: {type: noul,   sparql: "ASK { ?order custom:confirmed true }", params: [order]}
     next:      {type: choice, sparql: "SELECT ?choice ?weight WHERE { ... }"}
     size:      {type: score,  sparql: "SELECT ?score WHERE { ... }"}
 
@@ -12,22 +12,21 @@ else a literal.
 An ASK that finds nothing says no, even when the fact was never there. known: is an ASK, with the same params, of what
 must be in the graph before the question is answered at all; if it fails, the question is left out:
 
-    delivered: {type: noul, params: [order], known: "ASK { ?order mk:status ?s }",
-                sparql: "ASK { ?order mk:status \"delivered\" }"}
+    delivered: {type: noul, params: [order], known: "ASK { ?order custom:status ?s }",
+                sparql: "ASK { ?order custom:status \"delivered\" }"}
 
 A request's state may carry facts for that one call, never saved, in the rows `export` writes:
 
     facts: {nodes: [{id, type, fields}], edges: [{source, relation, target, fields}]}
 
-They are queried together with the board: a node is item:<id> (joining the board's item of that name), mk:type "<type>",
-mk:<field> value; an edge is mk:<relation>. The sender answers for their being certain. What the graph says has probability 1; a choice with ?weight shares it in proportion. A question the
+They are queried together with the board: a node is item:<id> (joining the board's item of that name), custom:type "<type>",
+custom:<field> value; an edge is custom:<relation>. The sender answers for their being certain. What the graph says has probability 1; a choice with ?weight shares it in proportion. A question the
 graph cannot answer (not registered, a param missing, no rows, another type) is left out, for the next tier."""
 
 import json
 import time
 import uuid
 from pathlib import Path
-from urllib.parse import quote
 
 import yaml
 
@@ -55,21 +54,21 @@ def of_map(folder):
     mark = storage.of(folder).read(), card.read_text() if card.is_file() else None
     held = HELD.get(folder)
     if not held or held[0] != mark:
-        held = HELD[folder] = mark, graph.rdf(folder), {n["id"]: graph.item_iri(n["id"]) for n in graph.load(folder)[1]}
+        held = HELD[folder] = mark, graph.rdf(folder), {n["id"]: graph.item_iri(n["id"], folder) for n in graph.load(folder)[1]}
     return held[1], held[2]
 
 
-def with_facts(rdf, items, facts):
+def with_facts(rdf, items, facts, folder):
     """Copies of the graph and the names, holding the request's FACTS as well."""
     from rdflib import Graph, Literal, URIRef
     if not isinstance(facts, dict):
         raise ValueError("facts has nodes and edges")
     merged, names = Graph(), dict(items)
     merged += rdf
-    key = lambda name: URIRef(graph.NS + quote(str(name), safe="-_."))
+    key = lambda name: URIRef(graph.word(name))
 
     def node(id):
-        names[id] = graph.item_iri(id)
+        names[id] = graph.item_iri(id, folder)
         return URIRef(names[id])
 
     def add(subject, fields):
@@ -88,7 +87,7 @@ def with_facts(rdf, items, facts):
             s, r, t = node(e["source"]), key(e["relation"]), node(e["target"])
             merged.add((s, r, t))
             if e.get("fields"):
-                graph.describe_link(merged, e["source"], e["relation"], e["target"], e["fields"])
+                graph.describe_link(merged, e["source"], e["relation"], e["target"], e["fields"], folder)
     except (KeyError, TypeError, AttributeError) as error:
         raise ValueError(f"facts: a node needs id, an edge source, relation and target ({error!r})")
     return merged, names
@@ -118,6 +117,7 @@ def one(rdf, spec, asked, state, prefixes, items):
         return {"type": "noul", "noul": 1.0 if result.askAnswer else 0.0}
     names = [str(v) for v in result.vars]
     rows = [dict(zip(names, row)) for row in result]
+    named = {iri: name for name, iri in items.items()}     # an item's address back to its name
     if spec["type"] == "score":
         if len(rows) != 1 or rows[0].get("score") is None:
             return None
@@ -126,7 +126,7 @@ def one(rdf, spec, asked, state, prefixes, items):
     for row in rows:
         if row.get("choice") is None:
             continue
-        name = str(row["choice"]).removeprefix(graph.NS + "item:")
+        name = named.get(str(row["choice"]), str(row["choice"]))
         if asked.get("criteria") and name not in asked["criteria"]:
             continue
         weights[name] = float(row["weight"]) if row.get("weight") is not None else 1.0
@@ -153,10 +153,10 @@ def answer(folder, request):
         state = request.get("state") or {}
         rdf, items = of_map(folder)
         if state.get("facts"):
-            rdf, items = with_facts(rdf, items, state["facts"])
+            rdf, items = with_facts(rdf, items, state["facts"], folder)
         for name, asked in wanted.items():
             try:
-                found = one(rdf, known[name], asked, state, graph.prefixes(), items)
+                found = one(rdf, known[name], asked, state, graph.prefixes(folder), items)
             except Exception as e:  # rdflib raises many kinds for a bad query
                 raise ValueError(f"queries.yaml {name}: {str(e)[:200]}")
             if found:

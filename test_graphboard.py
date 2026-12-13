@@ -30,7 +30,7 @@ class MapTest(unittest.TestCase):
     def test_a_board_word_names_a_catalog_term_or_none_yet(self):
         with tempfile.TemporaryDirectory() as d:
             folder = graphboard.new_client(d, "Acme", pack="general")
-            for term, bad in (("gist:Category", False), (None, False), ("mk:widget", True), ("gist:", True)):
+            for term, bad in (("gist:Category", False), (None, False), ("custom:widget", True), ("gist:", True)):
                 change = {"define_type": "widget", **({"term": term} if term else {})}
                 problems = graphboard.edit_map(folder, [change], dry_run=True)[2]["problems"]
                 self.assertEqual(bool(problems), bad, (term, problems))
@@ -211,8 +211,8 @@ class GeneralMapTest(unittest.TestCase):
         self.assertEqual([i["id"] for i, _, _ in graph.impact(self.folder, "power")[0]], ["till", "shop"])
         self.assertEqual(graph.impact(self.folder, "shop")[0], [])
         self.assertIn("power feeds till", graph.context(self.folder, "till"))
-        self.assertEqual(graph.query(self.folder, "SELECT ?x WHERE { ?x mk:cost ?c FILTER(?c > 30) }"), "x\npower")
-        self.assertEqual(graph.query(self.folder, "ASK { item:shop mk:needs item:till . item:till a schema:Thing }"), "yes")
+        self.assertEqual(graph.query(self.folder, "SELECT ?x WHERE { ?x custom:cost ?c FILTER(?c > 30) }"), "x\npower")
+        self.assertEqual(graph.query(self.folder, "ASK { item:shop custom:needs item:till . item:till a schema:Thing }"), "yes")
         for outward in ("SELECT * WHERE { SERVICE <http://example.com/> { ?s ?p ?o } }",
                         "SELECT * WHERE { SERVICE #x\n <http://example.com/> { ?s ?p ?o } }",
                         "SELECT * FROM <file:///etc/passwd> WHERE { ?s ?p ?o }", "LOAD <http://example.com/>"):
@@ -397,6 +397,30 @@ class CoreTest(unittest.TestCase):
                       [(e["source"], e["quote"], e["status"]) for e in till["evidence"]])
 
 
+    def test_a_decision_record_becomes_decisions_valid_until_one_supersedes_them(self):
+        import graph, modules
+        folder = graphboard.new_client(self.tmp.name, "decisions", pack="memory")
+        (folder / "material/DECISIONS.md").write_text(
+            "| ID | Decision | Status |\n| --- | --- | --- |\n"
+            "| S-01 | **Use one store.** Owner (2026-01-01): \"one\". | decided |\n"
+            "| S-02 | **Name it.** (2026-01-02; owner: \"yes\") | adopted |\n"
+            "| S-03 | **Use two stores.** Owner (2026-02-01). Supersedes S-01; amends S-02's wording; carries out S-09. | decided |\n")
+        self.assertIn("decisions (encoder)", modules.listing(folder))
+        self.assertIn("added decision S-03", modules.run(folder, "decisions"))
+        items = {i["id"]: i for i in graphboard.build(folder)["items"]}
+        one, three = items["S-01"], items["S-03"]
+        self.assertEqual((one["title"], one["fields"]["status"]), ("Use one store", "decided"))
+        self.assertEqual((one["fields"]["validFrom"], one["fields"]["validThrough"]), ("2026-01-01", "2026-02-01"))
+        self.assertNotIn("validThrough", items["S-02"]["fields"])       # revised in part, not superseded
+        self.assertEqual(three["rel"], {"supersedes": ["S-01"], "revises": ["S-02"]})     # S-09 is not in the record
+        self.assertIn(("material/DECISIONS.md:L5", '"Supersedes S-01"', "found"),
+                      [(e["source"], e["quote"], e["status"]) for e in three["evidence"]])
+        held = lambda day: graph.query(folder, (
+            "SELECT ?d WHERE { ?d schema:validFrom ?f FILTER(?f <= '%s') "
+            "FILTER NOT EXISTS { ?d schema:validThrough ?t FILTER(?t <= '%s') } } ORDER BY ?d" % (day, day)))
+        self.assertEqual((held("2026-01-15"), held("2026-03-01")), ("d\nS-01\nS-02", "d\nS-02\nS-03"))
+
+
 class ChangesFromRdfTest(unittest.TestCase):
     def test_a_board_written_as_rdf_reads_back_as_the_changes_that_make_it(self):
         import graph
@@ -407,10 +431,32 @@ class ChangesFromRdfTest(unittest.TestCase):
                 {"set": "ledger", "type": "datafile", "evidence": proof},
                 {"set": "pay", "type": "service", "title": "Pay", "description": "Takes money.", "needs": ["ledger"],
                  "evidence": proof}])[1], [])
-            back = {c["set"]: c for c in graph.changes_from_rdf(graph.rdf(folder).serialize(format="nt"))}
+            back = {c["set"]: c for c in graph.changes_from_rdf(graph.rdf(folder).serialize(format="nt"), folder=folder)}
             self.assertEqual({k: back["pay"].get(k) for k in ("type", "title", "description", "needs", "evidence")},
                              {"type": "service", "title": "Pay", "description": "Takes money.", "needs": ["ledger"],
                               "evidence": ["notes.md"]})    # rdf() writes each evidence entry's source only
+
+    def test_two_boards_items_of_one_name_stay_two(self):
+        import graph
+        with tempfile.TemporaryDirectory() as d:
+            proof = ["stated | notes.md | pay needs the ledger"]
+            one, two = (graphboard.new_client(d, name, pack="software") for name in ("shop", "bank"))
+            for folder, title in ((one, "Till"), (two, "Wire")):
+                self.assertEqual(graphboard.edit_map(folder, [
+                    {"set": "ledger", "type": "datafile", "evidence": proof},
+                    {"set": "pay", "type": "service", "title": title, "needs": ["ledger"], "evidence": proof}])[1], [])
+            self.assertNotEqual(graph.item_iri("pay", one), graph.item_iri("pay", two))
+            both = graph.rdf(one) + graph.rdf(two)
+            self.assertEqual(sorted(str(s) for s in both.subjects(graph_label(), None) if str(s).endswith(":pay")),
+                             sorted([graph.item_iri("pay", one), graph.item_iri("pay", two)]))
+            self.assertEqual(graph.query(one, "SELECT ?t WHERE { item:pay rdfs:label ?t }"), "t\nTill")
+            back = graph.changes_from_rdf(both.serialize(format="nt"), folder=two)     # the other board's are left out
+            self.assertEqual({c["set"]: c.get("title") for c in back}, {"ledger": "ledger", "pay": "Wire"})
+
+
+def graph_label():
+    from rdflib import RDFS
+    return RDFS.label
 
 
 class LinkFieldsTest(unittest.TestCase):
@@ -424,7 +470,7 @@ class LinkFieldsTest(unittest.TestCase):
             self.assertNotEqual(graphboard.edit_map(folder, [{"set": "a", "link_fields": {"needs:zz": {"p": 1}}}])[1], [])
             self.assertEqual(graphboard.edit_map(folder, [{"rename": "b", "to": "c"}])[1], [])
             self.assertEqual(graph.load(folder)[2], [{"source": "a", "relation": "needs", "target": "c", "fields": {"p": 0.9}}])
-            self.assertEqual(graph.query(folder, "SELECT ?p WHERE { ?l mk:p ?p }"), "p\n0.9")
+            self.assertEqual(graph.query(folder, "SELECT ?p WHERE { ?l custom:p ?p }"), "p\n0.9")
 
 
 class AnswerTest(unittest.TestCase):
@@ -435,8 +481,8 @@ class AnswerTest(unittest.TestCase):
             item = lambda name, **more: {"set": name, "type": "thing", "evidence": ["recalled | model | test"], **more}
             graphboard.edit_map(folder, [{"define_type": "thing"}, item("b"), item("c"), item("a", needs=["b", "c"])])
             (folder / "queries.yaml").write_text(
-                'has: {type: noul, params: [x], sparql: "ASK { ?x mk:needs ?y }"}\n'
-                'which: {type: choice, params: [x], sparql: "SELECT ?choice WHERE { ?x mk:needs ?choice }"}\n')
+                'has: {type: noul, params: [x], sparql: "ASK { ?x custom:needs ?y }"}\n'
+                'which: {type: choice, params: [x], sparql: "SELECT ?choice WHERE { ?x custom:needs ?choice }"}\n')
             ask = lambda x: answers.answer(folder, {"state": {"x": x} if x else {}, "questions": {
                 "has": {"type": "noul", "instructions": "?"}, "other": {"type": "noul", "instructions": "?"},
                 "which": {"type": "choice", "instructions": "?", "criteria": {"b": "", "c": "", "d": ""}}}})["answers"]
@@ -445,8 +491,8 @@ class AnswerTest(unittest.TestCase):
             self.assertEqual((ask("b")["has"]["noul"], "which" in ask("b"), ask(None)), (0.0, False, {}))
             # Facts sent with a request join the board for that call only.
             (folder / "queries.yaml").write_text(
-                'ok: {type: noul, params: [order], sparql: "ASK { ?order mk:status \\"delivered\\" ; mk:user ?u . '
-                '?me mk:type \\"identity\\" ; mk:user ?u . ?order mk:has item:a }"}\n')
+                'ok: {type: noul, params: [order], sparql: "ASK { ?order custom:status \\"delivered\\" ; custom:user ?u . '
+                '?me custom:type \\"identity\\" ; custom:user ?u . ?order custom:has item:a }"}\n')
             facts = {"nodes": [{"id": "#W1", "type": "order", "fields": {"status": "delivered", "user": "u1"}},
                                {"id": "me", "type": "identity", "fields": {"user": "u1"}}],
                      "edges": [{"source": "#W1", "relation": "has", "target": "a"}]}
@@ -457,8 +503,8 @@ class AnswerTest(unittest.TestCase):
                 ok(order="#W1", facts={"nodes": [{}]})
             # A query can say what must be known first: without it the question is left out, not answered no.
             (folder / "queries.yaml").write_text(
-                'ok: {type: noul, params: [order], known: "ASK { ?order mk:status ?s }", '
-                'sparql: "ASK { ?order mk:status \\"delivered\\" }"}\n')
+                'ok: {type: noul, params: [order], known: "ASK { ?order custom:status ?s }", '
+                'sparql: "ASK { ?order custom:status \\"delivered\\" }"}\n')
             self.assertEqual((ok(order="#W1"), ok(order="#W1", facts=facts)["ok"]["noul"]), ({}, 1.0))
 
 
@@ -922,6 +968,11 @@ class LocalInstanceTest(unittest.TestCase):
         self.assertNotIn("was", saw["fields"])
         saw = change(partOf="shed", as_of="2026-01-02")["saw"]
         self.assertEqual((saw["was"][-1]["property"], saw["was"][-1]["value"], saw["was"][-1]["until"]), ("partOf", "shop", "2026-01-02"))
+        held = lambda day: graph.query(self.folder, (   # what saw was part of on DAY: now, unless replaced after DAY
+            "SELECT ?part WHERE { { item:saw custom:partOf ?part FILTER NOT EXISTS { ?w rdf:subject item:saw ; "
+            f"rdf:predicate custom:partOf ; schema:validThrough ?u FILTER(?u > '{day}') }} }} UNION {{ ?w rdf:subject item:saw ; "
+            f"rdf:predicate custom:partOf ; rdf:object ?part ; schema:validThrough ?u FILTER(?u > '{day}') }} }}"))
+        self.assertEqual((held("2026-01-01"), held("2026-01-03")), ("part\nshop", "part\nshed"))
         before = mem.board(self.folder)
         _, problems, _ = graphboard.edit_map(self.folder, [{"set": "saw", "status": "gone"}, {"set": "x", "type": "tool", "partOf": "nowhere"}])
         self.assertTrue(problems)                                # many changes at once pass the same checks
