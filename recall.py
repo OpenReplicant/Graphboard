@@ -21,6 +21,7 @@ The numbers below were set by hand on the tuning half of bench/recall.yaml, made
 import hashlib
 import json
 import math
+import os
 import re
 import sys
 import urllib.parse
@@ -239,7 +240,7 @@ class Stay(urllib.request.HTTPRedirectHandler):
 
 def send(url, body=None, method=None, form=None):
     """JSON from a server on this computer: no proxy, and no following it elsewhere. FORM: [(name, text)], sent as
-    multipart/form-data."""
+    multipart/form-data. With COGNEE_API_KEY set (Cognee with access control on), it goes as X-Api-Key."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), Stay)
     headers, data = {"content-type": "application/json"}, body and json.dumps(body).encode()
     if form is not None:
@@ -247,6 +248,8 @@ def send(url, body=None, method=None, form=None):
         data = b"".join(f'--{bound}\r\ncontent-disposition: form-data; name="{n}"\r\n\r\n{v}\r\n'.encode() for n, v in form)
         data += f"--{bound}--\r\n".encode()
         headers = {"content-type": f"multipart/form-data; boundary={bound}"}
+    if os.environ.get("COGNEE_API_KEY"):
+        headers["X-Api-Key"] = os.environ["COGNEE_API_KEY"]
     request = urllib.request.Request(url, data, headers, method=method)
     with opener.open(request, timeout=600) as reply:
         text = reply.read()
