@@ -51,8 +51,7 @@ scripts get the board instead of the folder, one set of module kinds, `allowed`,
 ## Cognee overhaul (2026-12-12, one PR; supersedes the order in docs/plan-cognee-2026-12-12.md)
 Cognee is the memory engine (Substrate S-246) and Postgres is not required (S-247). Added: `graphboard_cognee/` (plugins
 run inside Cognee's process: the NuExtract extractor under the quote rule, Cascode's fact check on each extracted edge
-(`factcheck.py`, `--cascode URL`, off by default; Cascode's `skills/factcheck`), a board as Cognee's ontology
-(`ontology.py`, for `ONTOLOGY_FILE_PATH`; read by Cognee's resolver on examples/fernhill: 9 classes, 43 individuals), the server with `POST /graphboard/v1/index`);
+(`factcheck.py`, `--cascode URL`, off by default; Cascode's `skills/factcheck`), the server with `POST /graphboard/v1/index`);
 `recall.py` takes "near in meaning" from Cognee (`recall: {cognee: URL}`) in place of a local embeddings server. Removed:
 `engine.py`, `enginewire.py` and the dashboard's `/engine/` route; `providers.py`; the `instance` and `gateway` commands
 (Substrate writes the instance and runs the gateway); `extract.py` (GLiNER and the decision model; Cognee extracts now),

@@ -9,7 +9,6 @@ graphboard is two things:
   what it lacks, in `graphboard_cognee/`:
   - an extractor that keeps only what the text says;
   - a fact check through Cascode;
-  - a board as Cognee's ontology;
   - a route that indexes a board without model calls.
 
   Recall on a board uses words first, then "near in meaning" from Cognee.
@@ -190,7 +189,6 @@ Each plugin fills one of Cognee's slots:
 |---|---|---|
 | `extractor.py` (`--extractor nuextract`) | graph extraction | NuExtract 2.0 on llama.cpp (`NUEXTRACT_URL`) under the quote rule: an entity or both ends of a relation must appear in the chunk |
 | `factcheck.py` (`--cascode URL`) | graph extraction, after the extractor | each kept relation goes to Cascode (`cascode serve --skill skills/factcheck`); only a confident `drop_fact` removes it |
-| `ontology.py` | ontology (`ONTOLOGY_FILE_PATH`) | `python -m graphboard_cognee.ontology BOARD OUT.owl` writes a board's types as classes and its items as individuals, so Cognee grounds what it extracts in the board; `ONTOLOGY_MODE=strict` drops what the board does not know |
 | `server.py` | API routes | `POST /graphboard/v1/index` chunks and embeds a dataset without model calls; a board is a graph already |
 
 Substrate sets this up with `scripts/memory.sh` (S-247, S-248). Every plugin is off until it is named.
