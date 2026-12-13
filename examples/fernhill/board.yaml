@@ -1,4 +1,4 @@
-# Fernhill Kitchens (made up). Terms: packs/business/ontology/vocabulary.yaml.
+# Fernhill Kitchens (made up). Terms: packs/business/pack.yaml, from the catalog (ontologies.yaml).
 domain: fernhill
 items:
   organisation:

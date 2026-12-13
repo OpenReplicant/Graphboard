@@ -22,19 +22,18 @@ agent, board flat, board per agent: the later wins; budget merges key by key):
                                             text; the board's own files and the person's stated words always are
     mounts:  []                             sibling board folders whose items enter by reference
 
-Window state, per agent, in .graphboard/windows/<agent>.json: {turn, seen: {id: turn}, salience: {id: 0..1}, evicted}.
+Window state, per agent, kept in the board's dataset as windows/<agent> (storage.py): {turn, seen: {id: turn}, salience: {id: 0..1}, evicted}.
 When record is true, the shown ids and the turn are saved there and a see line goes in the ledger. seen is the last turn
 an item was shown or cited. Salience is set by processors (score_salience; the rule is salience_rule) and changes
 nothing on the board: no approval, no ledger line.
 
-Archiving (section 6): archive(folder, id, agent) moves an item to .graphboard/archive/<id>.yaml with an `archive`
+Archiving (section 6): archive(folder, id, agent) moves an item to archive/<id>, kept in the board's dataset, with an `archive`
 ledger line (its changes drop it, so replay follows); restore(folder, id, agent) puts it back with a `restore` line.
 An agent may not archive a pinned item or a goal or task it has not taken. retention(folder) applies the board's
 keeps.retention rules (evict, archive); there are none unless the board declares them."""
 
 import datetime
 import hashlib
-import json
 import re
 from pathlib import Path
 
@@ -92,25 +91,19 @@ def always_of(said):
     return out
 
 
-def state_path(folder, agent):
-    return Path(folder).resolve() / ".graphboard" / "windows" / f"{SAFE.sub('_', str(agent))}.json"
+def state_key(agent):
+    return f"windows/{SAFE.sub('_', str(agent))}"
 
 
 def load_state(folder, agent):
-    try:
-        found = json.loads(state_path(folder, agent).read_text())
-    except (OSError, ValueError):
-        found = {}
+    found = storage.of(folder).get(state_key(agent))
+    found = found if isinstance(found, dict) else {}
     return {"turn": int(found.get("turn") or 0), "seen": dict(found.get("seen") or {}),
             "salience": dict(found.get("salience") or {}), "evicted": list(found.get("evicted") or [])}
 
 
 def save_state(folder, agent, state):
-    path = state_path(folder, agent)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, indent=1, sort_keys=True))
-    tmp.replace(path)
+    storage.of(folder).put(state_key(agent), state)
 
 
 # ---- reading items
@@ -454,10 +447,10 @@ def evict(folder, agent, ids):
     return state["evicted"]
 
 
-# ---- archiving (section 6): out of board.yaml, kept and citable, and back
+# ---- archiving (section 6): off the board, kept and citable, and back
 
-def archive_path(folder, id):
-    return Path(folder).resolve() / ".graphboard" / "archive" / f"{SAFE.sub('_', str(id))}.yaml"
+def archive_key(id):
+    return f"archive/{SAFE.sub('_', str(id))}"
 
 
 def refusal(item, agent):
@@ -473,7 +466,7 @@ def refusal(item, agent):
 
 
 def archive(folder, id, agent, person=False, cause=None):
-    """Move item ID out of board.yaml into .graphboard/archive/<id>.yaml, as AGENT, with an archive ledger line whose
+    """Move item ID off the board into archive/<id> in its dataset, as AGENT, with an archive ledger line whose
     changes drop it (the item goes in the line too). PERSON: a person's archive, which no refusal applies to. Returns the
     ledger line; raises ValueError when refused or when dropping it would leave a problem (a link to it, say)."""
     import approval
@@ -485,8 +478,7 @@ def archive(folder, id, agent, person=False, cause=None):
         why = None if person else refusal(item, str(agent))
         if why:
             raise ValueError(f"refused: {agent} may not archive {id}: {why}")
-        path = archive_path(folder, id)
-        if path.exists():
+        if storage.of(folder).get(archive_key(id)) is not None:
             raise ValueError(f"cannot archive {id}: an archived item has that id; restore it first")
         body = {k: v for k, v in item.items() if k != "__type"}
         kept = {"id": id, "type": item["__type"], "item": body}
@@ -494,8 +486,7 @@ def archive(folder, id, agent, person=False, cause=None):
                                   archived=kept)
         if new:
             raise ValueError(f"cannot archive {id}: " + "; ".join(map(str, new)))
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(yaml.safe_dump({**kept, "seq": ledger.last(folder)["seq"]}, sort_keys=False, allow_unicode=True))
+        storage.of(folder).put(archive_key(id), {**kept, "seq": ledger.last(folder)["seq"]})
         return ledger.last(folder)
 
 
@@ -506,10 +497,9 @@ def restore(folder, id, agent=None, cause=None):
     folder, id = Path(folder).resolve(), str(id)
     agent = agent or ledger.person(folder)
     with approval.writing(folder):
-        path = archive_path(folder, id)
-        if not path.is_file():
+        kept = storage.of(folder).get(archive_key(id))
+        if kept is None:
             raise ValueError(f"cannot restore {id}: not archived")
-        kept = yaml.safe_load(path.read_text())
         if id in raw_items(folder):
             raise ValueError(f"cannot restore {id}: the board has an item with that id")
         approval.noticed(folder)
@@ -525,9 +515,7 @@ def restore(folder, id, agent=None, cause=None):
         line = ledger.append(folder, "restore", agent, "restore", cause=cause, item=id, archived_at=kept.get("seq"),
                              text=text, state=ledger.digest(text))
         storage.of(folder).write(text)
-        path.unlink()
-    import graph
-    graph.export(folder)
+        storage.of(folder).drop(archive_key(id))
     return line
 
 

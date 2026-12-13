@@ -4,13 +4,13 @@
     add      sourced additions save; the rest waits (the default)
     auto     everything that passes the checks saves
 
-What waits sits in .graphboard/queue.json until approved or rejected; everything done to the board, saved, queued or
-decided, is a line in its ledger (ledger.py), and each save keeps the board as it was, so it can be undone. No setting
-saves a change the checks refuse.
+What waits is kept in the board's dataset (storage.py) until approved or rejected; everything done to the board,
+saved, queued or decided, is a line in its ledger (ledger.py), and each save keeps the board as it was, so it can be
+undone. No setting saves a change the checks refuse.
 
-One writer per board: every change goes through here, one at a time under .graphboard/write.lock. A change made to
-board.yaml some other way (by hand, or a module writing the file) is noticed at the next write, by the board's hash
-against the ledger's last state, and recorded first as an observation by the person. Who did each thing (agent) is
+One writer per board: every change goes through here, one at a time under the board's write lock (storage.lock_file).
+A change made to the board some other way (straight to Cognee) is noticed at the next write, by the board's hash against
+the ledger's last state, and recorded first as an observation by the person. Who did each thing (agent) is
 passed in by the caller, from how it connected, never read from a request."""
 
 import contextlib
@@ -121,8 +121,7 @@ def writing(folder):
         finally:
             held[folder] -= 1
         return
-    (folder / ".graphboard").mkdir(parents=True, exist_ok=True)
-    with open(folder / ".graphboard" / "write.lock", "a") as lock:
+    with open(storage.lock_file(folder, "write"), "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         held[folder] = 1
         try:
@@ -133,7 +132,7 @@ def writing(folder):
 
 
 def noticed(folder):
-    """If board.yaml changed since the ledger's last line, record that first, by the person: the whole new text, which
+    """If the board changed since the ledger's last line, record that first, by the person: the whole new text, which
     replay sets directly (boards are small; the cost is one copy of the board per hand edit). A board that was there
     before the ledger began is recorded the same way, as where the ledger starts."""
     text = storage.of(folder).read() or ""
@@ -459,7 +458,7 @@ def _submit(folder, changes, dry_run, to_catalog, setting, hold, agent, activity
         queued = []
         for c, k in later:
             n += 1
-            note = hold if hold and "set" in c else {}
+            note = hold if hold and ("set" in c or "learned" in hold) else {}
             if not note and str(c.get("set")) in held:
                 note = {"why": held[str(c["set"])]}
             entries.append({"id": n, "kind": k, "change": c, **note})
@@ -508,6 +507,9 @@ def _decide(folder, which, yes, who, agent):
         if who and e.get("same") and str(e["change"].get("set")) not in saved_before:
             same.label(folder, e["same"], False if yes else None, "approved as a new item" if yes else "rejected",
                        who, str(which) == "all", save_id)
+        if who and e.get("learned"):      # a person's verdict on the learner's proposal: its decision's outcome
+            import learner
+            learner.told(folder, e["learned"], yes)
     decided = {e["id"] for e in chosen}
     keep_queue(folder, [e for e in queue(folder) if e["id"] not in decided])     # read again: saving may change it
     return len(chosen)
@@ -570,6 +572,5 @@ def _undo(folder, agent):
         keep_queue(folder, [next((was for now, was in followed if now == e), e) for e in queue(folder)])
     kept.drop_undo(key)
     same.retract(folder, record["after"])      # an answer that was undone is no longer an answer
-    import graph
-    graph.export(folder)
+    graphboard.share_words(folder)             # an undone define_type takes its word back
     return record["done"]

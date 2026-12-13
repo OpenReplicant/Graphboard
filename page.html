@@ -125,7 +125,7 @@ function show(id) {
   const i = I[id]; if (!i) return;
   selected = id;
   panel(true);
-  const side = $('side'); side.replaceChildren(el('h2', i.title), el('div', `${i.type}${i.fields.kind ? ' · ' + i.fields.kind : ''} · ${i.term}${PACK.tag?.(i) || ''}`, 'dim'));
+  const side = $('side'); side.replaceChildren(el('h2', i.title), el('div', `${i.type}${i.fields.kind ? ' · ' + i.fields.kind : ''}${i.term ? " · " + i.term : ""}${PACK.tag?.(i) || ''}`, 'dim'));
   if (i.fields.description) side.append(el('p', i.fields.description));
   for (const [k, label] of Object.entries(PACK.fields || {})) if (i.fields[k]) side.append(el('div', `${label}: ${i.fields[k]}`));
   for (const [k, v] of Object.entries(i.fields)) if (!(PACK.fields || {})[k] && !['description', 'kind', 'from'].includes(k)) side.append(el('div', `${k}: ${v}${i.derive?.[k] ? '  (= ' + i.derive[k] + ')' : ''}`));

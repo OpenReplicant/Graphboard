@@ -3,10 +3,10 @@
 # requires-python = ">=3.12"
 # dependencies = ["pyyaml", "networkx==3.7", "rdflib==7.6.0"]
 # ///
-"""Score recall (recall.py) on the cases in bench/recall.yaml. No model unless --embed names a server here.
+"""Score recall (recall.py) on the cases in bench/recall.yaml. No model unless --cognee names a Cognee server here.
 
     bench/recall_score.py                      baseline, words only, words and links; both halves
-    bench/recall_score.py --embed http://127.0.0.1:1234
+    bench/recall_score.py --cognee http://127.0.0.1:8096
     bench/recall_score.py --without            also: each part taken out in turn, and which cases then fail
     bench/recall_score.py --half tune --misses
 
@@ -179,8 +179,7 @@ def broke(before, after):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--embed", help="an embeddings server on this computer")
-    p.add_argument("--model", help="its model, if not the default")
+    p.add_argument("--cognee", help="a Cognee server on this computer (graphboard_cognee.server)")
     p.add_argument("--filler", type=int, help="padding items per map")
     p.add_argument("--half", choices=["tune", "held"], nargs="+", default=["tune", "held"])
     p.add_argument("--without", action="store_true")
@@ -191,8 +190,8 @@ def main(argv=None):
     with tempfile.TemporaryDirectory() as tmp:
         arms = [("first60", None), ("words", ["links", "speaker and self", "follow-up", "lines beside the cited ones"]),
                 ("words+links", ["speaker and self", "follow-up", "lines beside the cited ones"]), ("recall", None)]
-        if args.embed:
-            arms += [("recall+embeddings", None), ("embeddings alone", None)]
+        if args.cognee:
+            arms += [("recall+cognee", None), ("cognee alone", None)]
         for half in args.half:
             root = Path(tmp) / half
             root.mkdir()
@@ -202,19 +201,19 @@ def main(argv=None):
             print(f"\n== {half}: {len(data['items'])} items")
             kept = {}
             for arm, out in arms:
-                config = {"embeddings": args.embed, **({"model": args.model} if args.model else {})} if "embed" in arm else {}
+                config = {"cognee": args.cognee} if "cognee" in arm else {}
                 (root / "graphboard.yaml").write_text(yaml.safe_dump({"recall": config or True}))
                 with contextlib.ExitStack() as stack:
                     for part in out or []:
                         stack.enter_context(without(part))
-                    if arm == "embeddings alone":
+                    if arm == "cognee alone":
                         stack.enter_context(unittest.mock.patch.object(recall, "by_words", lambda *a, **k: {}))
                         stack.enter_context(unittest.mock.patch.object(recall, "speakers", nothing))
                         stack.enter_context(unittest.mock.patch.object(recall, "NEAREST", recall.LIMIT))
                     if config:
                         began = time.perf_counter()
-                        run(folders, bench, arm, half)       # the first pass embeds the items; time the second
-                        print(f"   (first pass, embedding the map: {time.perf_counter() - began:.1f} s)")
+                        run(folders, bench, arm, half)       # the first pass sends the items to Cognee; time the second
+                        print(f"   (first pass, indexing the map in Cognee: {time.perf_counter() - began:.1f} s)")
                     rows = kept[arm] = run(folders, bench, arm, half)
                 print(f"{arm:18} {summary(rows, arm == 'first60')}")
                 if arm == "first60":

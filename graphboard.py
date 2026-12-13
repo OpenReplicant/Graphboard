@@ -12,7 +12,7 @@ What a board may contain comes from a pack under packs/ (client.yaml names it) a
     graphboard.py check FOLDER               are the quotes where they say, and do the references resolve?
     graphboard.py note FOLDER [TEXT]         save what was said or pasted (or --file, or stdin) in notes/, to cite it
     graphboard.py fetch FOLDER URL           save a public web page as text in material/public/, so it can be cited
-    graphboard.py edit FOLDER [FILE]         apply changes (YAML, in FILE or on stdin) to board.yaml: all of them, or
+    graphboard.py edit FOLDER [FILE]         apply changes (YAML, in FILE or on stdin) to the board: all of them, or
                                          none if any would add a problem; --dry-run checks without writing
     graphboard.py render FOLDER [-o OUT]     the board as one HTML file (default FOLDER/map.html)
     graphboard.py find FOLDER [WORDS]        items matching all the words; --linked ITEM: only those linked to ITEM
@@ -25,7 +25,7 @@ What a board may contain comes from a pack under packs/ (client.yaml names it) a
     graphboard.py memory ROOT                make (if need be) and print ROOT/memory, the agent's memory board (the plugin uses it)
     graphboard.py undo FOLDER                put the board back as it was before the last approved or automatic save
     graphboard.py ledger FOLDER              what was done to the board, line by line (--since N, --see); --verify
-                                         checks the hash chain and that replaying the ledger gives board.yaml back
+                                         checks the hash chain and that replaying the ledger gives the board back
     graphboard.py self [CLIENTS]             build or refresh graphboard's board of its own code
     graphboard.py agent [CLIENTS]            turn it on: Claude Code with a long-term memory board and the self board
     graphboard.py instance ROOT --model NAME a blank mind on a local model (--gateway, --upstream, --token-env)
@@ -36,7 +36,10 @@ What a board may contain comes from a pack under packs/ (client.yaml names it) a
     graphboard.py run FOLDER TOOL            run one (--dry-run); changes go through checks and approval
     graphboard.py watch FOLDER               read the sources client.yaml names where they are; mark what went stale
     graphboard.py answer FOLDER REQUEST      a decision request answered by the queries in queries.yaml
-    graphboard.py export FOLDER              write graph/nodes.jsonl, graph/edges.jsonl and graph/graph.ttl
+    graphboard.py export FOLDER              write graph/nodes.jsonl, graph/edges.jsonl, graph/graph.ttl, graph/board.yaml (only here)
+    graphboard.py ingest FOLDER FILE         bring a board written as YAML (as export writes it) into its dataset
+    graphboard.py ontologies load|search|list|mappings  the catalog of ontologies (ontologies.yaml) and the mappings
+                                             between them: load it into Cognee, search it
     graphboard.py candidates|connections     from the design module (packs/design): slots filled, ports joined
 
 Who did a change, in the board's ledger, is the person at this computer (named person, unless graphboard.yaml's
@@ -126,23 +129,50 @@ NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,59}$")
 RESERVED = {"title", "description", "evidence", "type", "types", "relations", "requires", "proof", "derive", "was", "aliases", "link_fields"}
 
 
+MATCH = ("exact", "close", "broad", "narrow", "related")
+
+
+@functools.cache
+def catalogued():
+    """{prefix: namespace}: the ontologies of the catalog (ontologies.yaml), whose terms a board's words name."""
+    import ontologies
+    return {p: str(e["namespace"]) for p, e in ontologies.manifest()["ontologies"].items()}
+
+
+def term_problem(name, spec):
+    """Why the term SPEC names for the word NAME is not a catalog term (a type's class or a relation's property, written
+    prefix:Name, ^prefix:name for a property read from target to source), or None. match: says how near the word is
+    (exact, the default; close, broad, narrow or related, as SKOS's mapping properties)."""
+    term = str(spec.get("term") or "")
+    prefix, _, local = term.removeprefix("^").partition(":")
+    if not term:
+        return f"{name} needs a term: a class or property from the catalog (graphboard.py ontologies search)"
+    if prefix not in catalogued() or not local:
+        return f"{name}: {term} is not a term of the catalog's ontologies ({', '.join(catalogued())})"
+    if spec.get("match", "exact") not in MATCH:
+        return f"{name}: match should be one of {', '.join(MATCH)}"
+    return None
+
+
 def type_spec(name, spec):
-    """A type as written (nothing, a term, or a mapping) made whole: it always has a term and a colour."""
+    """A type as written (a term, or a mapping with term) made whole: it always has a colour; term is None when
+    the word names none."""
     spec = {"term": spec} if isinstance(spec, str) else dict(spec or {})
-    spec["term"] = str(spec.get("term") or f"mk:{name}")
+    spec["term"] = str(spec["term"]) if spec.get("term") else None
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(spec.get("color"))):
         spec["color"] = PALETTE[sum(map(ord, str(name))) % len(PALETTE)]
     return spec
 
 
 def relation_spec(name, spec):
-    """(labels, affects, term). Written as [from-label, to-label], or {labels, affects: source|target, term}.
-    affects: source means a change to the target affects the item that has the relation; target, the other way; both."""
+    """(labels, affects, term). Written as {term, labels, affects: source|target|both, match}. affects: source means a
+    change to the target affects the item that has the relation; target, the other way; both. term is None when the
+    word names none."""
     spec = {"labels": spec} if isinstance(spec, list) else dict(spec or {})
     labels = spec.get("labels")
     labels = [str(l) for l in labels[:2]] if isinstance(labels, list) and len(labels) >= 2 else [str(name), f"{name} of"]
     affects = spec.get("affects") if spec.get("affects") in ("source", "target", "both") else None
-    return labels, affects, str(spec.get("term") or f"mk:{name}")
+    return labels, affects, str(spec["term"]) if spec.get("term") else None
 
 
 def vocabulary(types, relations):
@@ -237,7 +267,9 @@ def load_pack(name, also=()):
         raise ValueError(f"no module called {unknown[0]!r} in {PACKS}")
     cards = [yaml.safe_load(CORE.read_text()), *[modules_in(PACKS)[m] for m in taken if m != folder.name], spec]
     words = [vocabulary(c.get("types"), c.get("relations")) for c in cards]
-    return {"name": folder.name, "folder": folder, "card": spec, "modules": taken,
+    import ontologies
+    chosen = [*ontologies.manifest()["default"], *(o for c in cards for o in many(c.get("ontologies")))]
+    return {"name": folder.name, "folder": folder, "card": spec, "modules": taken, "ontologies": list(dict.fromkeys(chosen)),
             **{k: {n: v for w in words for n, v in w[k].items()} for k in words[0]},
             "gaps": getattr(code, "gaps", lambda items: []), "numbers": getattr(code, "numbers", lambda items: []),
             "module": code}
@@ -278,12 +310,17 @@ def map_vocabulary(pack, doc, problems):
     except (AttributeError, TypeError, ValueError):
         problems.append("ontology: should have types and relations, each a mapping")
         extra = vocabulary(None, None)
+    named = lambda v: v if isinstance(v, dict) else {}
     for kind in ("types", "relations"):
         for name in extra[kind]:
+            written = named(own.get(kind)).get(name)
             if not NAME.match(name) or (kind == "relations" and name in RESERVED):
                 problems.append(f"ontology: {name!r} cannot be used as a name")
             elif name in pack[kind]:
                 problems.append(f"ontology: the pack already defines {name}")
+            elif (spec := {"term": written} if isinstance(written, str) else named(written)).get("term") and (
+                    bad := term_problem(name, spec)):     # no term yet: the learner adopts one; none is minted
+                problems.append(f"ontology: {bad}")
     return {k: {**extra[k], **pack[k]} for k in ("types", "relations", "affects", "relation_terms")}
 
 
@@ -306,7 +343,7 @@ def build(folder, doc=None):
     except (ValueError, OSError, yaml.YAMLError, KeyError) as e:
         problems.append(f"pack cannot be loaded: {squash(e)}")
         return data
-    data["pack"], data["modules"] = pack["name"], list(pack["modules"])
+    data["pack"], data["modules"], data["ontologies"] = pack["name"], list(pack["modules"]), pack["ontologies"]
     info = folder / "client.yaml"
     try:
         data["title"] = str((yaml.safe_load(info.read_text()) or {}).get("name") or data["title"])
@@ -321,7 +358,7 @@ def build(folder, doc=None):
                 return data
             doc = yaml.safe_load(text) or {}
         pack = load_pack(pack["name"], (*pack["modules"], *spoken(pack, doc)))
-        data["modules"] = list(pack["modules"])
+        data["modules"], data["ontologies"] = list(pack["modules"]), pack["ontologies"]
         words = map_vocabulary(pack, doc, problems)
         TYPES, RELATIONS = words["types"], words["relations"]
         data["style"] = {"types": TYPES, "relations": RELATIONS}
@@ -331,7 +368,7 @@ def build(folder, doc=None):
     except FileNotFoundError:
         return data
     except (OSError, yaml.YAMLError, AttributeError) as e:
-        problems.append(f"board.yaml cannot be read: {squash(e)}")
+        problems.append(f"the board cannot be read: {squash(e)}")
         return data
     seen = {}
     for type_, slug, fields in entries:
@@ -434,8 +471,9 @@ def apply_changes(doc, changes, folder):
     - {drop: name}                                 remove the item.
     - {ask: text, about: name}                     add a question for the client.
     - {answered: text}                             remove the question with that text (or starting with it).
-    - {define_type: name, term: t, note: n}        add or change one of the board's own types.
-    - {define_relation: name, labels: [from, to], affects: source|target, term: t}
+    - {define_type: name, term: t, note: n}        add or change one of the board's own types; t is a class of the
+                                                   catalog (graphboard.py ontologies search), match: how near it is.
+    - {define_relation: name, term: t, labels: [from, to], affects: source|target}  t a property of the catalog.
     - {drop_type: name} / {drop_relation: name}    remove one of the board's own, if nothing uses it.
     - rename, merge, retype, rename_type, rename_relation: see reshape.py.
     """
@@ -536,11 +574,11 @@ class Written(yaml.SafeDumper):
         return True
 
 
-def edit_map(folder, changes, dry_run=False, record=None, export=True):
-    """Apply CHANGES to FOLDER/board.yaml if they add no problem. Returns (done, new problems, the checked board).
+def edit_map(folder, changes, dry_run=False, record=None, words=True):
+    """Apply CHANGES to the board in FOLDER if they add no problem. Returns (done, new problems, the checked board).
     RECORD(text), if given, is called with the new board just before it is written: the ledger line goes first. This
-    writes without a ledger line of its own; approval.save is the way in that records one. EXPORT: write graph/ after
-    (replaying the ledger does not)."""
+    writes without a ledger line of its own; approval.save is the way in that records one. WORDS: send the board's
+    words to its dataset after (replaying the ledger, on a copy, does not)."""
     folder = Path(folder)
     kept = storage.of(folder)
     before = build(folder)
@@ -560,9 +598,8 @@ def edit_map(folder, changes, dry_run=False, record=None, export=True):
         if record:
             record(text)
         kept.write(text)
-        if export:
-            import graph
-            graph.export(folder)
+        if words:
+            share_words(folder, after)
     return done, new, after
 
 
@@ -712,10 +749,13 @@ def find(folder, words="", linked=None):
 
 
 def shared_catalog(root):
-    """The catalog every board under ROOT searches and adds to: a board folder itself, started from catalogs/seed."""
+    """The catalog every board under ROOT searches and adds to: a board folder itself, started from catalogs/seed (its
+    board ingested into the catalog's dataset)."""
     folder = Path(root) / "catalog"
     if not folder.exists():
-        shutil.copytree(HERE / "catalogs" / "seed", folder)
+        seed = HERE / "catalogs" / "seed"
+        shutil.copytree(seed, folder, ignore=shutil.ignore_patterns("board.yaml"))
+        ingest(folder, seed / "board.yaml", agent="graphboard")
     return folder
 
 
@@ -782,8 +822,59 @@ def new_client(clients, name, pack=DEFAULT_PACK, website="", into=False):
     return folder
 
 
+def ingest(folder, file, agent=None):
+    """Bring a board written as a file (FILE: YAML, as export writes it) into the board's dataset, replacing what it
+    holds, with a ledger line carrying the text. Says what it did."""
+    import approval
+    folder, file = Path(folder), Path(file)
+    file = file if file.is_absolute() else Path.cwd() / file
+    text = file.read_text()
+    if not isinstance(yaml.safe_load(text) or {}, dict):
+        raise ValueError(f"{file}: a board is a mapping")
+    approval.put(folder, text, agent=agent, activity="ingest", source=str(file))
+    found = build(folder)
+    share_words(folder, found)
+    return f"ingested {file}: {len(found['items'])} items, {len(found['problems'])} problems"
+
+
+LINK = "Link"       # the entity of a board's schema whose relation field lists its relations
+IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+
+
+def words_spec(data):
+    """The words of DATA (a checked board) as a Cognee graph-model spec: each type an entity, and Link, whose relation
+    is one of the board's relations, as the root. It is the board dataset's graph schema; Cognee's graph step
+    (graphboard_cognee/extractor.py) extracts text added to the dataset in these words. A type whose name Cognee would
+    refuse, and types past Cognee's 50 entities, are left out; a board without relations has none."""
+    style = data.get("style") or {}
+    types = [t for t in style.get("types") or {} if IDENTIFIER.fullmatch(t) and t != LINK][:49]
+    relations = list(style.get("relations") or {})
+    entity = lambda t: {"name": t, **({"description": d} if (d := str(style["types"][t].get("note") or "")) else {})}
+    link = {"name": LINK, "description": "a link between two items, named by one of the board's relations",
+            "fields": [{"kind": "enum", "name": "relation", "enumValues": relations},
+                       {"kind": "primitive", "name": "subject"}, {"kind": "primitive", "name": "object"}]}
+    if not relations:                       # Link needs one; core.yaml gives every pack some
+        return {"entities": []}
+    return {"root": LINK, "entities": [*map(entity, types), link]}     # Cognee's model builder wants a capital root
+
+
+def share_words(folder, data=None):
+    """Send the board's words (words_spec) to its dataset, when there are any."""
+    spec = words_spec(build(folder) if data is None else data)
+    if spec["entities"]:
+        storage.of(folder).set_schema(spec)
+
+
+def export_board(folder):
+    """Write the board as YAML to FOLDER/graph/board.yaml (graphboard.py ingest reads it back). Returns the path."""
+    out = Path(folder) / "graph" / "board.yaml"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(storage.of(folder).read() or "")
+    return out
+
+
 def ledger_command(folder, since=None, see=False, verify=False):
-    """Print the ledger, one line each; with VERIFY, the chain check and the replay against board.yaml. Returns the
+    """Print the ledger, one line each; with VERIFY, the chain check and the replay against the board. Returns the
     exit status: 1 if either fails."""
     import ledger
     try:
@@ -801,8 +892,8 @@ def ledger_command(folder, since=None, see=False, verify=False):
             print(f"replay: {e}")
             return 1
         now = storage.of(folder).read() or ""
-        print("replay: gives board.yaml back" if again == now else
-              "replay: differs from board.yaml (changed since the last line? the next write records it as a hand edit)")
+        print("replay: gives the board back" if again == now else
+              "replay: differs from the board (changed since the last line? the next write records it as a hand edit)")
         return 0 if ok and again == now else 1
     except (ValueError, OSError) as e:
         print(e, file=sys.stderr)
@@ -849,16 +940,6 @@ def main(argv=None):
     s = sub.add_parser("query")
     s.add_argument("folder", type=Path)
     s.add_argument("sparql")
-    s = sub.add_parser("instance")
-    s.add_argument("root", type=Path)
-    s.add_argument("--model")
-    s.add_argument("--gateway", default="http://127.0.0.1:8080/anthropic")
-    s.add_argument("--upstream", default="http://127.0.0.1:1234")
-    s.add_argument("--token-env")
-    s.add_argument("--check", action="store_true")
-    s = sub.add_parser("gateway")
-    s.add_argument("root", type=Path)
-    s.add_argument("--down", action="store_true")
     s = sub.add_parser("rollup")
     s.add_argument("folder", type=Path)
     s.add_argument("item")
@@ -879,6 +960,22 @@ def main(argv=None):
     s.add_argument("request", help="a decision request as JSON")
     s = sub.add_parser("export")
     s.add_argument("folder", type=Path)
+    s = sub.add_parser("ingest")
+    s.add_argument("folder", type=Path)
+    s.add_argument("file", type=Path, help="a board as YAML (export writes graph/board.yaml)")
+    s.add_argument("--actor")
+    s = sub.add_parser("ontologies")
+    s.add_argument("action", choices=["load", "search", "list", "mappings"])
+    s.add_argument("query", nargs="?", default="")
+    s.add_argument("--kind", choices=["class", "property"])
+    s.add_argument("--in", dest="only", default="", help="prefixes, comma-separated (gist,schema)")
+    s.add_argument("--top", type=int, default=10)
+    s.add_argument("--at", type=Path, default=Path("."), help="a board folder: its graphboard.yaml names Cognee")
+    s = sub.add_parser("learn", help="FOLDER: propose catalog terms for the board's words with none; "
+                                     "match A B: how term A matches B (learner.py)")
+    s.add_argument("what", nargs="+")
+    s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--at", type=Path, default=Path("."), help="for match: a board folder: its graphboard.yaml names the services")
     s = sub.add_parser("review")
     s.add_argument("folder", type=Path)
     s.add_argument("--approve")
@@ -901,7 +998,7 @@ def main(argv=None):
     s.add_argument("folder", type=Path)
     s.add_argument("--since", type=int, help="only the lines after this seq")
     s.add_argument("--see", action="store_true", help="the see lines (what agents' windows held) instead")
-    s.add_argument("--verify", action="store_true", help="check the chain and replay the ledger against board.yaml")
+    s.add_argument("--verify", action="store_true", help="check the chain and replay the ledger against the board")
     for name in ("self", "agent"):
         s = sub.add_parser(name)
         s.add_argument("clients", type=Path, nargs="?", default=CLIENTS)
@@ -939,6 +1036,48 @@ def main(argv=None):
         return 0
     if args.command == "ledger":
         return ledger_command(args.folder, args.since, args.see, args.verify)
+    if args.command == "learn":
+        import learner
+        try:
+            if args.what[0] == "match" and len(args.what) == 3:
+                line, got = learner.match(args.what[1], args.what[2], args.at)
+                print(line or f"no match ({got.get('status')}, by {got.get('actor') or 'nobody'})")
+            elif len(args.what) == 1:
+                print("\n".join(learner.learn(Path(args.what[0]), args.dry_run)))
+            else:
+                print("learn FOLDER, or learn match A B", file=sys.stderr)
+                return 2
+        except (ValueError, OSError) as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
+    if args.command == "ontologies":
+        import ontologies
+        try:
+            if args.action == "load":
+                print(json.dumps(ontologies.load(args.at)))
+            elif args.action == "list":
+                print(ontologies.table(ontologies.listed(args.at)))
+            elif not args.query:
+                print(f"ontologies {args.action} needs a {'TERM' if args.action == 'mappings' else 'QUERY'}",
+                      file=sys.stderr)
+                return 2
+            elif args.action == "mappings":
+                print(ontologies.mappings(ontologies.mapped(args.query, args.at)))
+            else:
+                only = [x for x in args.only.split(",") if x]
+                print(ontologies.shown(ontologies.search(args.query, args.kind, only, args.top, args.at)))
+        except (ValueError, OSError) as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
+    if args.command == "ingest":
+        try:
+            print(ingest(args.folder, args.file, args.actor))
+        except (ValueError, OSError, yaml.YAMLError) as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
     if args.command in ("find", "context", "impact", "query", "export"):
         import graph
         from board import Board
@@ -953,7 +1092,7 @@ def main(argv=None):
                 print(Board(args.folder).query(args.sparql))
             else:
                 graph.unsealed(args.folder)
-                print("\n".join(str(p) for p in graph.export(args.folder)))
+                print("\n".join(str(p) for p in [*graph.export(args.folder), export_board(args.folder)]))
         except ValueError as e:
             print(e, file=sys.stderr)
             return 1
@@ -981,23 +1120,6 @@ def main(argv=None):
                 print(modules.listing(args.folder))
             else:
                 print(modules.run(args.folder, args.tool, args.dry_run, agent=args.actor))
-        except ValueError as e:
-            print(e, file=sys.stderr)
-            return 1
-        return 0
-    if args.command in ("instance", "gateway"):
-        import local
-        try:
-            if args.command == "gateway":
-                print(local.gateway(args.root, args.down))
-            elif args.check:
-                print(local.check(args.root))
-            elif not args.model:
-                raise ValueError("say which model, as the gateway names it: --model lmstudio/NAME")
-            else:
-                folder = local.create(args.root, args.model, args.gateway, args.upstream, args.token_env)
-                print(f"a blank mind at {folder}\nnext:  graphboard.py gateway {args.root}\n       graphboard.py instance {args.root} --check\n"
-                      f"       graphboard.py serve {args.root}")
         except ValueError as e:
             print(e, file=sys.stderr)
             return 1

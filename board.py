@@ -17,7 +17,6 @@ import graph
 import graphboard
 import ledger as ledgers
 import recall as recalling
-import storage
 
 
 class Board:
@@ -80,12 +79,8 @@ class Board:
         return approval.mode(self.folder)
 
     def log(self, last):
-        """The latest LAST ledger lines, oldest first; a folder from before the ledger shows its old log."""
-        found = ledgers.lines(self.folder)
-        if found:
-            return found[-last:]
-        old = getattr(storage.of(self.folder), "logged", None)
-        return [ledgers.from_old(e) for e in old(last)] if old else []
+        """The latest LAST ledger lines, oldest first."""
+        return ledgers.lines(self.folder)[-last:]
 
     def ledger(self, since=None, see=False):
         return ledgers.lines(self.folder, since, see)

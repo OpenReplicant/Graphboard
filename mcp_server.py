@@ -134,8 +134,8 @@ def server(folder, actor="agent"):
         style = data.get("style", {})
         files = [str(p.relative_to(folder)) for sub in ("material", "notes", "analysis")
                  for p in sorted((folder / sub).rglob("*")) if p.is_file()]
-        out = [f"{data['title']} (pack {data.get('pack')}); web research {'on' if graphboard.web_allowed(folder) else 'off'}",
-               "types: " + (", ".join(f"{n} = {s['term']}" for n, s in style.get("types", {}).items()) or "none"),
+        out = [f"{data['title']} (pack {data.get('pack')}; ontologies {', '.join(data.get('ontologies', []))}); web research {'on' if graphboard.web_allowed(folder) else 'off'}",
+               "types: " + (", ".join(f"{n} = {s['term'] or 'no term yet'}" + (f" ({s['match']})" if s.get('match') else "") for n, s in style.get("types", {}).items()) or "none"),
                "relations: " + (", ".join(f"{n} [{l[0]} / {l[1]}]" + (f" affects {data['affects'][n]}" if n in data.get("affects", {}) else "")
                                           for n, l in style.get("relations", {}).items()) or "none"),
                f"{len(data['items'])} items:", *["  " + graph.line(i) for i in data["items"][:150]]]
@@ -287,6 +287,25 @@ def server(folder, actor="agent"):
         """One action on the board as an environment: note {words} (write), ask {question} (read), or finish."""
         import boardenv
         return json.dumps(boardenv.execute(folder, actor, action, params or {}), ensure_ascii=False)
+
+    @mcp.tool()
+    @told
+    def terms(meaning: str, kind: str = "class", top: int = 8) -> str:
+        """Catalog terms nearest a meaning, from this board's ontologies: kind class (for a type) or property (for a
+        relation). A word of the board takes one as its term (define_type / define_relation, term, match)."""
+        import ontologies
+        only = graphboard.build(folder).get("ontologies") or []
+        return ontologies.shown(ontologies.search(meaning, kind if kind in ("class", "property") else None, only,
+                                                  max(1, min(int(top), 30)), folder))
+
+    @mcp.tool()
+    @told
+    def learn(dry_run: bool = False) -> str:
+        """Ask the learner (Cascode's adopt-term skill) for a catalog term for each of this board's words that has
+        none, and propose what it picks; the approval setting decides what saves. Off unless graphboard.yaml names
+        the service. To pick one yourself: ontologies search, then define_type / define_relation with term."""
+        import learner
+        return "\n".join(learner.learn(folder, dry_run, actor))
 
     @mcp.tool()
     @told

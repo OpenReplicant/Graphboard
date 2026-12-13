@@ -7,7 +7,7 @@
 
 An old name stays on the item (or the type's or relation's definition) as aliases:, so it can still be found. In a
 merge the kept item's values stay as they are; what the other said differently goes under was: and becomes a question
-for the user. Only board.yaml and what waits for approval are rewritten: sources and notes stay as they are.
+for the user. Only the board and what waits for approval are rewritten: sources and notes stay as they are.
 
 The core calls apply() for these changes and carried() to compare problems; approval calls in_order() and
 follow_queue(), so that what waits still means the same item; remember asks current() and now_called()."""
@@ -396,7 +396,7 @@ def verb(change):
 
 
 def apply(doc, change, pack, reserved):
-    """Make one such change to a board.yaml's contents (DOC, changed in place). PACK: the board's loaded pack."""
+    """Make one such change to a board's contents (DOC, changed in place). PACK: the board's loaded pack."""
     do = verb(change)
     extra = set(change) - {do} - VERBS[do]
     if extra:

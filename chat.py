@@ -1,7 +1,8 @@
 """Chat with Claude Code about one client folder, from the dashboard.
 
 Each message runs the `claude` command in the folder, resuming the folder's session, and its output is kept as
-entries the chat page polls for. The conversation and the session id live in FOLDER/.graphboard/.
+entries the chat page polls for. The conversation (a stream of lines) and the session id are kept in the
+board's dataset (storage.py); a new conversation starts a new stream and the old ones stay.
 """
 
 import datetime
@@ -12,8 +13,9 @@ import subprocess
 import threading
 from pathlib import Path
 
-import local
 import graphboard
+import local
+import storage
 from board import Board
 
 HERE = Path(__file__).resolve().parent
@@ -93,21 +95,18 @@ def summary(tool, args):
 class Chat:
     def __init__(self, folder):
         self.folder = Path(folder)
-        self.store = self.folder / ".graphboard"
         self.lock = threading.Lock()
         self.process = None
         self.entries, self.seen, self.calls, self.limit = [], {}, 0, None
-        log = self.store / "chat.jsonl"
-        if log.is_file():
-            self.entries = [json.loads(line) for line in log.read_text().splitlines() if line.strip()]
+        kept = storage.of(self.folder)
+        self.stream = kept.get("chat/stream") or "chat"
+        self.entries = kept.lines(self.stream)
 
     def add(self, who, text):
         entry = {"who": who, "text": text, "at": datetime.datetime.now().isoformat(timespec="seconds")}
         with self.lock:
+            storage.of(self.folder).add_line(self.stream, len(self.entries) + 1, entry)
             self.entries.append(entry)
-            self.store.mkdir(exist_ok=True)
-            with open(self.store / "chat.jsonl", "a") as f:
-                f.write(json.dumps(entry) + "\n")
 
     @property
     def busy(self):
@@ -133,9 +132,9 @@ class Chat:
             env = local.environment(self.folder.resolve().parent, cfg)
         else:
             args, env = command(self.folder, claude, message, model)
-        session = self.store / "session"
-        if not cfg and session.is_file() and session.read_text().strip():   # a local mind gets its memory in the message
-            args += ["--resume", session.read_text().strip()]
+        session = storage.of(self.folder).get("chat/session")
+        if not cfg and session:                         # a local mind gets its memory in the message
+            args += ["--resume", session]
         self.add("you", message)
         self.seen, self.calls, self.limit = {}, 0, local.CALLS if cfg else None
         self.process = subprocess.Popen(args, cwd=self.folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -166,8 +165,7 @@ class Chat:
                         self.add("tool", "refused or failed: " + text.strip().splitlines()[0][:160] if text.strip() else "failed")
             elif kind == "result":
                 if event.get("session_id"):
-                    self.store.mkdir(exist_ok=True)
-                    (self.store / "session").write_text(event["session_id"])
+                    storage.of(self.folder).put("chat/session", event["session_id"])
                 seconds = (event.get("duration_ms") or 0) / 1000
                 paid = "" if (local.config(self.folder.resolve().parent) or {}).get("gateway") else f" · ${event.get('total_cost_usd') or 0:.3f}"
                 self.add("cost", f"{seconds:.0f} s{paid}")
@@ -197,10 +195,10 @@ class Chat:
         """A new conversation. The old one is kept beside it."""
         self.stop()
         with self.lock:
-            stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S")
-            for name in ("chat.jsonl", "session"):
-                if (self.store / name).is_file():
-                    (self.store / name).rename(self.store / f"{name}.{stamp}")
+            kept = storage.of(self.folder)
+            self.stream = "chat-" + datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S")
+            kept.put("chat/stream", self.stream)
+            kept.drop("chat/session")
             self.entries = []
 
 

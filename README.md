@@ -1,7 +1,21 @@
 # graphboard
 
-Map anything (systems, organisations, environments, data, ideas) as a typed graph whose items cite their sources:
-see it, compute over it, and hand a slice of it to a model. One folder per board. Business mapping is one pack.
+graphboard is two things:
+
+- **The map.** A board is a typed graph of anything: systems, organisations, environments, data or ideas. Every item
+  cites the lines it came from. You can see a board, check it, change it under review and undo, compute over it, and
+  hand a slice of it to a model. One folder holds one board. Packs (general, software, business) give its vocabulary.
+- **Plugins for Cognee,** the memory engine (Substrate S-246). Cognee stores, extracts and searches. graphboard adds
+  what it lacks, in `graphboard_cognee/`:
+  - an extractor that keeps only what the text says;
+  - a fact check through Cascode;
+  - a route that indexes a board without model calls.
+
+  Recall on a board uses words first, then "near in meaning" from Cognee.
+
+graphboard no longer extracts by itself and has no store engine of its own. In Substrate, its skills and tools are
+loaded by the manager agent (S-239). The dashboard, chat and `agent` command below remain until Substrate's desktop
+and manager replace them.
 
     ./graphboard.py serve                   # dashboard over ~/Clients at http://127.0.0.1:8750: "Start a new board"
     ./graphboard.py serve examples          # the made-up business demo
@@ -17,11 +31,10 @@ see it, compute over it, and hand a slice of it to a model. One folder per board
     ./test.sh                           # offline, from the local package cache
 
 `./test.sh` needs `uv` and the packages in its cache. The calibration tests import Cascode from `../Dual-Process Harness`
-(or `CASCODE=<folder> ./test.sh`); without it they fail with an error saying so. One test is skipped unless
-`GRAPHBOARD_PG=postgresql://...` names a Postgres with pgvector.
+(or `CASCODE=<folder> ./test.sh`); without it they fail with an error saying so.
 
 **General boards:** "Start a new board" opens a blank graph beside a chat (`skills/graph/SKILL.md`). The ontology starts
-nearly empty and grows inside the map (`ontology:` in `board.yaml`). A shared catalog board,
+nearly empty and grows inside the map (the board's `ontology:`). A shared catalog board,
 `~/Clients/catalog`, starts from `catalogs/seed` (entries marked `recalled`: model knowledge, not checked).
 That chat has no shell or file tools: only the board's MCP server, and web search while web is on. Web is on until
 private files are added to `material/`; `web: true|false` in `client.yaml` overrides.
@@ -71,24 +84,24 @@ module, candidates and connections), over stdio. `--actor NAME` names who its ca
 `agent`); no tool call can name another. `mcp_server.py FOLDER --http HOST:PORT` serves Streamable HTTP at `/mcp`
 instead (a bare PORT binds 127.0.0.1; there is no authentication, so put a reverse proxy in front for anything else).
 
-**Ledger:** every operation on a board is a line in `.graphboard/ledger/` (`ledger.py`): seq, time, op (`observe`,
+**Ledger:** every operation on a board is a line in its dataset's `main` stream (`ledger.py`): seq, time, op (`observe`,
 `decide`), the agent (from how it connected: the person at the command line or screen, `--actor` on the command line or
 the MCP server), activity, cause, the changes, a hash of the line and, when the chain is on, the hash of the line before.
-One writer at a time per board (`.graphboard/write.lock`); a hand edit of `board.yaml` is recorded as the person's at the
-next write; a change sent with `based_on` (the seq the writer read) that would replace a field changed since is refused
-as stale. Segments rotate (`ledger: {rotate: 50 MB}`) and close gzipped; `see` lines can be compacted (`compact: {see:
-90d}`); `chain: auto` turns the chain on for a shared board or one in a git repo with a remote. Read it with
+One writer at a time per board (a lock in the runtime folder); a change made to the dataset outside graphboard is
+recorded as the person's at the next write; a change sent with `based_on` (the seq the writer read) that would replace a field changed since is refused
+as stale. `see` lines (the `see` stream) can be compacted (`compact: {see: 90d}`, checked every 1000th); the chain is
+on unless `chain: off`. Read it with
 `graphboard.py ledger FOLDER [--since N] [--see] [--verify]`, MCP `ledger`, `GET /c/<board>/ledger` on the dashboard, or
-the content screen's History. `--verify` checks the chain and that replaying the ledger onto an empty board gives
-`board.yaml` back.
+the content screen's History. `--verify` checks the chain and that replaying the ledger onto an empty board gives the
+board back.
 
 **Window (the `agent` module):** `graphboard.py window FOLDER` (MCP `window`) is what one agent sees now, under a budget
 (`window.py`): always its goals, its open tasks and pinned items, then what bears on the message, times salience.
 Settings are `window:` in `client.yaml` (or `graphboard.yaml`), and one agent's own under `keeps: {window: {<agent>:
-{budget, always, mounts, trusted}}}`. Window state (`turn`, `seen`, `salience`, `evicted`) is per agent in
-`.graphboard/windows/`, never on the board. The pack's processors: `salience` (used items up, items shown and never used
+{budget, always, mounts, trusted}}}`. Window state (`turn`, `seen`, `salience`, `evicted`) is per agent, kept
+beside the board as `windows/<agent>`, never on it. The pack's processors: `salience` (used items up, items shown and never used
 down; no board change, no ledger line) and `retention` (the board's `keeps.retention` rules, only if it declares any:
-`evict` from the next window, `archive` to `.graphboard/archive/<id>.yaml` with an `archive` ledger line, undone by
+`evict` from the next window, `archive` to the kept `archive/<id>` with an `archive` ledger line, undone by
 `window.restore`; an agent cannot archive a pinned item or a goal or task it has not taken).
 A host that shows MCP Apps gets the board as a graph with search (`graph_view`, `ui://graphboard/board`,
 `views/board.html`). New board folders have a `.mcp.json`, so Claude Code opened there can use it.
@@ -106,22 +119,37 @@ cite. The board is `$GRAPHBOARD_ROOT/memory` (default `~/.graphboard/memory`), m
 **Answers:** questions registered in a board's `queries.yaml` are answered by SPARQL instead of a model, in the decision
 wire's shape: `./graphboard.py answer FOLDER JSON`, MCP `answer`, or `POST /c/<board>/v1/systemone` on the dashboard
 (`answers.py`). `sealed: true` in `client.yaml` keeps evaluation names out of the graph and its requests (`sealing.py`).
-The graph engine's operations (`engine.py`: files for reference, Postgres + pgvector when `GRAPHBOARD_PG` is set) are at
-`POST /engine/<graph>/v1/<op>` (`enginewire.py`).
 
-**Graph files:** each save writes `graph/nodes.jsonl`, `graph/edges.jsonl` and `graph/graph.ttl`. `board.yaml` is the
-original. Traversal is NetworkX, SPARQL is rdflib. `impact` follows only relations that declare `affects:`.
+**Ontologies:** a board's types and relations are to be terms of published ontologies, not words of its own (S-255,
+`docs/ontology-catalogs-2026-12-12.md`). `ontologies.yaml` pins them: gist over BFO 2020 by default (the gistBFO bridge),
+with W3C ORG, FOAF, PROV-O, SKOS and schema.org. `graphboard.py ontologies load` puts every class and property in
+Cognee's `gb_ontologies` dataset; `graphboard.py ontologies search "a company that supplies us" --kind class --in
+gist,org` finds the terms nearest in meaning. Bridges say which terms match, in the Turtle Cognee reads (OWL where
+sure, SKOS mapping properties where not): `graphboard.py ontologies mappings org:Organization` lists them. Each pack
+names its ontologies and gives every type and relation a catalog `term` (and how near it is, `match`); a board's own
+words take one too, or none until the learner adopts one. Nothing is minted.
+
+**The learner** (`learner.py`, step 5): for each of a board's own words with no term, `graphboard.py learn FOLDER` (MCP
+`learn`) searches the catalog and asks Cascode's skill `skills/learner/adopt-term`, served by `cascode serve`, which
+term it means; the pick waits in Review like any ontology change, and the person's approve or reject goes back to
+Cascode as the decision's outcome. `learn match A B` asks `skills/learner/match-terms` how two terms match, for a
+bridge. Same-or-new stays with `same.py`. On by `learner: {adopt-term: URL, match-terms: URL}` in `graphboard.yaml`;
+measured by `bench/terms.py` on the packs' own words, held back.
+
+**Graph files:** `export` writes `graph/nodes.jsonl`, `graph/edges.jsonl`, `graph/graph.ttl` and `graph/board.yaml`
+(outputs; the dataset is the original). Traversal is NetworkX, and `query` is SPARQL with rdflib over the board's
+fields and adopted terms. Cognee's own `/api/v1/datasets/{id}/sparql` sees the same items and links under the same
+addresses (`urn:graphboard:item:<name>`), without fields. Each save sends the board's words (its pack's types and
+relations) as the dataset's graph schema, and text cognified into the dataset is extracted in those words. `impact` follows only relations that declare `affects:`.
 
 **Software boards:** copy source into `FOLDER/material/code`, then
 `packs/software/scripts/python_map.py FOLDER | ./graphboard.py edit FOLDER` (Python imports and quoted file names).
 
 ## A blank mind on a local model
 
-Needs Docker with the `maximhq/bifrost` image already present, and a local OpenAI-compatible server (here LM Studio).
+A folder with a `graphboard.yaml` naming the model and a gateway that speaks Anthropic's Messages API (the fields are at
+the top of `local.py`), and one board in it. Substrate's `start.sh` writes both and runs the gateway; then:
 
-    ./graphboard.py instance ~/mind --model lmstudio/k2-horizon-3.7b
-    ./graphboard.py gateway ~/mind            # Bifrost, this machine only; --down stops it
-    ./graphboard.py instance ~/mind --check   # does the model answer and call tools?
     ./graphboard.py serve ~/mind
 
 Claude Code runs with its own config folder and a placeholder key, so your login is not sent. Anthropic does not
@@ -159,23 +187,41 @@ A local mind sends a board of up to 60 items whole, and of a larger one only wha
 
     ./recall.py ~/mind/mind "who had the bike before?"      # JSON; or {message, said, limit} on stdin; or MCP `recall`
 
-Words alone do not find a synonym. Embeddings from a server on this computer can, in the instance's `graphboard.yaml`
-(`recall: false` turns the module off):
+Words alone do not find a synonym. Cognee, the memory engine, can: the board is kept in a Cognee dataset, one passage
+per item, sent again only when the board changes, and Cognee's vector search takes up to five places. In the instance's
+`graphboard.yaml` (`recall: false` turns the module off):
 
-    recall: {embeddings: http://127.0.0.1:1234}             # uses text-embedding-embeddinggemma*, or set model:
+    recall: {cognee: http://127.0.0.1:8096}                 # on this computer only
 
-`bench/recall_score.py [--embed URL]` scores it on made-up cases (`bench/recall.yaml`).
+`bench/recall_score.py [--cognee URL]` scores it on made-up cases (`bench/recall.yaml`).
+
+## Cognee, the memory engine
+
+graphboard's plugins run inside Cognee's process (`graphboard_cognee/`); graphboard itself never imports Cognee and
+reaches it over HTTP. From Cognee's environment, in a folder holding Cognee's `.env`:
+
+    PYTHONPATH=/path/to/graphboard python -m graphboard_cognee.server --port 8096 [--extractor nuextract]
+
+Each plugin fills one of Cognee's slots:
+
+| Plugin | Cognee slot | What it does |
+|---|---|---|
+| `extractor.py` (`--extractor nuextract`) | graph extraction | NuExtract 2.0 on llama.cpp (`NUEXTRACT_URL`) under the quote rule: an entity or both ends of a relation must appear in the chunk |
+| `factcheck.py` (`--cascode URL`) | graph extraction, after the extractor | each kept relation goes to Cascode (`cascode serve --skill skills/factcheck`); only a confident `drop_fact` removes it |
+| `server.py` | API routes | `POST /graphboard/v1/index` chunks and embeds a dataset without model calls; a board is a graph already |
+
+Substrate sets this up with `scripts/memory.sh` (S-247, S-248). Every plugin is off until it is named.
 
 ## Where it is kept
 
-A board is `board.yaml` and the approval state is under `.graphboard/`, behind one small interface (`storage.py`), so another
-store can be added without changing checks, approval or history. The ledger and the write lock are files under
-`.graphboard/` whatever the store, for now.
-
-## Other models for testing
-
-`./providers.py ROOT` adds OpenRouter, Gemini, Groq or Mistral to that instance's gateway, for whichever keys are in the
-environment or `.env`; the settings name the variables and hold no key.
+In Cognee, and only there (S-253). Each board is a dataset named for its folder (`gb_<parent>_<folder>`): its items and
+links as nodes and edges, and the rest of its state beside them through graphboard's routes (`graphboard_cognee/board.py`):
+kept values (the approval queue, undo, window state, the archive, the chat's session) and line streams (the ledger's
+`main` and `see`, the chat). `storage.py` is the client; the server is `cognee: URL` in the instance's `graphboard.yaml`
+(default `http://127.0.0.1:8096`, this computer only). The folder keeps what the board cites (`client.yaml`, `material/`,
+`notes/`) and the exports. A board as a file comes in with `graphboard.py ingest FOLDER FILE` and goes out with
+`export` (`graph/board.yaml`); a hand edit of an exported file changes nothing until it is ingested. Pack tools get the
+board's YAML on stdin.
 
 ## Business boards
 
@@ -185,11 +231,11 @@ environment or `.env`; the settings name the variables and hold no key.
 "prospect" and `material/` holds nothing but saved public pages.
 
 **Chat and board:** each client page in the dashboard has "Chat and board": the live board beside a chat with Claude
-Code running in that folder (your `claude` login; Haiku by default). The board redraws whenever its file changes,
+Code running in that folder (your `claude` login; Haiku by default). The board redraws whenever it changes,
 from the chat or from a terminal, and lights up what changed. The chat agent cannot use the web, and may only run
 plain commands; Python can still do anything a script can, so put only material you were given in the folder.
 
-A client folder: `client.yaml` (names its pack), `material/`, `notes/consultation.md`, `analysis/`, `board.yaml`, `report.md`.
+A client folder: `client.yaml` (names its pack), `material/`, `notes/consultation.md`, `analysis/`, `report.md`; the board is in Cognee.
 To map one, open Claude Code in it (its `CLAUDE.md` points to `skills/map/SKILL.md`) and give it anything, one
 piece at a time: it proposes each change with its quote, saves on your yes, and lists questions to ask next. What you put there goes to the model: get the
 client's permission first.
@@ -200,8 +246,8 @@ numbers), `views.js`, and guidance. There are three for business, software and a
 `memory` and `experience`. A pack whose card says `module:` (`design`) adds to other packs' boards, through the hooks
 listed at `graphboard.hooks`.
 
-**Terms** (`packs/business/ontology/`): W3C ORG, FOAF, BPMN 2.0, OCEL, DMN, Valueflows, schema.org, BMM; recovered from
-Substrate commit `9484495`, with four additions in `extensions.yaml`. The SSSOM mappings are carried, not used.
+**Terms:** the catalog's (`ontologies.yaml`); how the business pack's match BPMN 2.0, OCEL, DMN, Valueflows and BMM is
+in `packs/business/ontology/mappings.ttl`.
 **Graph:** AntV G6 5.1.1 (MIT), in `vendor/`.
 
 **What ifs:** `analysis/what-if-*.md`, each written by a script beside it; the dashboard lists them with their

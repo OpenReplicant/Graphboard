@@ -46,11 +46,9 @@ def main(folder):
 
 
 def existing(folder):
+    """The board's items, from the board's YAML on stdin (modules.run gives it)."""
     import yaml
-    path = folder / "board.yaml"
-    if not path.is_file():
-        path = folder / "map.yaml"                  # made before the rename
-    doc = (yaml.safe_load(path.read_text()) if path.is_file() else None) or {}
+    doc = (yaml.safe_load(sys.stdin.read()) if not sys.stdin.isatty() else None) or {}
     return {n: f for group in (doc.get("items") or {}).values() for n, f in (group or {}).items()}
 
 

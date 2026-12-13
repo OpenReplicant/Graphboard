@@ -89,7 +89,7 @@ const SECTIONS = {
     return [el('div', {className: 'row chips'}, el('span', {className: 'dim small', textContent: 'Show:'}), chips), frame];
   }},
   types: {label: 'Types', count: () => Object.keys(D.types).length, show() {
-    return [card('Types', table(['Type', 'Meaning', 'Standard term', 'Items'], Object.entries(D.types).map(([n, t]) => [null, el('span', {}, dot(n), n), t.note, t.term, ofType(n).length]))),
+    return [card('Types', table(['Type', 'Meaning', 'Standard term', 'Items'], Object.entries(D.types).map(([n, t]) => [null, el('span', {}, dot(n), n), t.note, t.term ? t.term + (t.match ? ` (${t.match})` : '') : 'none yet', ofType(n).length]))),
       card('Relations', table(['Relation', 'Reads as', 'A change travels'], Object.entries(D.relations).map(([n, r]) => [null, n, [].concat(r.labels || r).join(' / '), {source: 'from the target', target: 'to the target', both: 'both ways'}[D.affects[n]] || 'not at all'])))];
   }},
   sources: {label: 'Sources', count: () => D.files.length, show() {

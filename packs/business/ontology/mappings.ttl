@@ -1,0 +1,50 @@
+# The business pack's terms (packs/business/pack.yaml, each from the catalog) matched to the terms of the business
+# models searched for it: Valueflows (REA), BPMN 2.0.2, DMN 1.5, OCEL 2.0, BMM 1.3 and schema.org. Sure matches are
+# OWL axioms, which a cognify with ONTOLOGY_REASONING=owl_rl follows; the rest are SKOS mapping properties, shown
+# beside the terms by graphboard.py ontologies mappings TERM. Version 0.2.0, 2026-12-12 (0.1.0 was SSSOM, 2026-11-11);
+# curated by hand. Apache-2.0.
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix gist: <https://w3id.org/semanticarts/ns/ontology/gist/> .
+@prefix org: <http://www.w3.org/ns/org#> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix schema: <https://schema.org/> .
+@prefix vf: <https://w3id.org/valueflows/ont/vf#> .
+@prefix bpmn: <http://www.omg.org/spec/BPMN/20100524/MODEL#> .
+@prefix dmn: <https://www.omg.org/spec/DMN/20230324/MODEL/#> .
+@prefix ocel: <https://www.ocel-standard.org/2.0/#> .
+@prefix bmm: <http://www.semanticweb.org/ontologies/bmm#> .
+
+# Sure: both name an organized group with its own identity; a person; membership.
+org:Organization owl:equivalentClass schema:Organization .
+foaf:Person owl:equivalentClass schema:Person, vf:Person .
+org:memberOf owl:equivalentProperty schema:memberOf .
+
+org:Organization skos:closeMatch vf:Organization ;            # Valueflows' agent that is an organization
+    skos:relatedMatch bpmn:Participant .                       # a BPMN pool is often one organization
+org:OrganizationalUnit skos:broadMatch schema:Organization .   # schema.org has no unit: an Organization with a parent
+org:unitOf skos:closeMatch schema:parentOrganization .
+org:Role skos:closeMatch bpmn:Performer ;                      # BPMN's resource role that performs an activity
+    skos:relatedMatch bpmn:Lane, schema:Role .                 # a lane stands for a role; schema:Role qualifies a relation
+prov:Entity skos:narrowMatch vf:EconomicResource, ocel:Object, bmm:Resource .
+prov:Plan skos:closeMatch bpmn:Process, vf:ProcessSpecification ;
+    skos:relatedMatch vf:Process .                             # vf:Process is one run of the plan
+gist:TaskTemplate skos:closeMatch bpmn:Activity, ocel:EventType .
+gist:Event skos:closeMatch ocel:Event, schema:Action ;
+    skos:narrowMatch vf:EconomicEvent ;                        # an event that moves a resource
+    skos:relatedMatch bpmn:Event .                             # BPMN's event is a node in a model
+gist:Determination skos:closeMatch dmn:Decision ;
+    skos:relatedMatch bpmn:BusinessRuleTask, bmm:BusinessRule .
+foaf:Document skos:closeMatch schema:CreativeWork ;
+    skos:narrowMatch schema:DigitalDocument ;
+    skos:relatedMatch bpmn:DataObject .                        # the data a process reads or writes
+gist:Aspect skos:closeMatch schema:StatisticalVariable ;
+    skos:relatedMatch vf:Measure, bmm:Objective .
+gist:Intention skos:closeMatch bmm:Goal ;
+    skos:relatedMatch vf:Intent .                              # a wanted flow, not a state of the enterprise
+gist:Restriction skos:closeMatch bmm:BusinessPolicy .
+gist:precedes skos:closeMatch bpmn:sequenceFlow .
+gist:hasParticipant skos:closeMatch ocel:E2O ;                 # OCEL's qualified event-to-object relation
+    skos:relatedMatch bpmn:performer .
+gist:conformsTo skos:relatedMatch ocel:eventType .             # an event is an occurrence of an activity

@@ -12,7 +12,6 @@ import yaml
 import approval
 import chat
 import cms
-import enginewire
 import graphboard
 import ledger
 from board import Board
@@ -315,12 +314,6 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OSError) as error:
                 return self.send(str(error), 400, "text/plain")
             return self.send(json.dumps(found), kind="application/json")
-        if len(parts) == 4 and parts[0] == "engine" and parts[2] == "v1":       # the engine's operations (enginewire.py)
-            try:
-                return self.send(json.dumps(enginewire.serve_op(self.root, parts[1], parts[3], self.rfile.read(length))),
-                                 kind="application/json")
-            except (ValueError, OSError) as error:
-                return self.send(str(error), 400, "text/plain")
         if len(parts) == 5 and parts[0] == "c" and parts[2:4] == ["v1", "env"] and parts[4] in ("observe", "execute"):
             import boardenv                     # the board as an environment; the actor is fixed until keys exist
             folder = self.folder(parts[1])

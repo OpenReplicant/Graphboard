@@ -2,6 +2,7 @@
 
     CASCODE=/path/to/cascode ./test.sh's uv line with  -m unittest -q test_boardenv"""
 
+import boards_in_memory as mem  # first: every board in memory
 import json
 import sys
 import tempfile
@@ -36,7 +37,7 @@ class BoardEnvTest(unittest.TestCase):
         for row in mine:
             self.assertIn(row["cause"], sees, row)
             self.assertEqual(sees[row["cause"]]["agent"], actor)
-        self.assertEqual(ledger.replay(self.folder), (self.folder / "board.yaml").read_text())
+        self.assertEqual(ledger.replay(self.folder), mem.board(self.folder))
         self.assertEqual(ledger.verify(self.folder), (True, []))
         return sees, mine
 

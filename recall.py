@@ -9,34 +9,33 @@
     recall.py FOLDER MESSAGE            the same, as JSON
     recall.py FOLDER < request.json     {message, said, limit}
 
-Words and links need no model. Embeddings are optional, from a server on this computer only. In ROOT/graphboard.yaml,
-which only the user writes:
+Words and links need no model. Meaning comes from Cognee, where the board is kept (storage.py): its items' titles are
+embedded there, and the vector search over them takes up to NEAREST places. In ROOT/graphboard.yaml, which only the
+user writes:
 
     recall: false                                   # off: the memory lists the first items, as before
-    recall: {embeddings: http://127.0.0.1:1234}     # also: model, and speaker / self (the user's and the mind's items)
+    recall: {speaker: pete, self: mind}             # the user's and the mind's items
 
 The numbers below were set by hand on the tuning half of bench/recall.yaml, made-up cases."""
 
-import hashlib
 import json
 import math
 import re
 import sys
-import urllib.parse
-import urllib.request
 from pathlib import Path
 
 import yaml
 
 import graphboard
+import storage
 
 LIMIT = 20
 PARTIAL = 0.7                # what a word that only begins another is worth, against 1 for the word itself
 HOP = 0.5                    # what a link passes on, per step
 REACH = 2                    # steps
 WINDOW = 2                   # source lines either side of a cited one
-NEAREST = 5                  # at most this many places go to embeddings
-EMBEDDER = "text-embedding-embeddinggemma"
+NEAREST = 5                  # at most this many places go to Cognee's search
+ITEM = re.compile(r"(?m)^ITEM (\S+)$")
 STOP = set("""a about again all also am an and any anyone anything are as at be been being but by can could day did do
 does doing done for from get got had has have having he hello her here hey hi him his how i if in into is it its just
 know like makes may me might mine much my no not now of off ok okay on one or our out please sense she should so some
@@ -86,9 +85,8 @@ def settings(folder):
     if found not in (None, True) and not isinstance(found, dict):
         raise ValueError("graphboard.yaml: recall is false, or a mapping")
     found = found if isinstance(found, dict) else {}
-    url = found.get("embeddings")
-    if url and urllib.parse.urlsplit(str(url)).hostname not in ("127.0.0.1", "localhost", "::1"):
-        raise ValueError("graphboard.yaml: recall.embeddings must be on this computer; what the board holds is sent to it")
+    if found.get("embeddings") or found.get("cognee"):
+        raise ValueError("graphboard.yaml: recall.embeddings and recall.cognee are gone; the board's own Cognee (cognee: URL) is used")
     return found
 
 
@@ -223,55 +221,20 @@ def followup(message, said, held):
 
 
 def described(item):
-    """An item as one line of text, for embedding."""
+    """An item as one passage of text, for Cognee. Its first line names the item, so a passage found maps back."""
     facts = [f"{k}: {v}" for k, v in item["fields"].items()] + [f"{r} {' '.join(t)}" for r, t in item["rel"].items()]
-    return f"title: {item['title']} | text: {item['type']}. {'; '.join(facts + quotes(item))}"[:600]
+    return f"ITEM {item['id']}\ntitle: {item['title']} | type: {item['type']}. {'; '.join(facts + quotes(item))}"[:1200]
 
 
-class Stay(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
-def send(url, body=None):
-    """JSON from a server on this computer: no proxy, and no following it elsewhere."""
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), Stay)
-    request = urllib.request.Request(url, body and json.dumps(body).encode(), {"content-type": "application/json"})
-    with opener.open(request, timeout=60) as reply:
-        return json.load(reply)
-
-
-def embed(url, model, lines):
-    rows = []
-    for n in range(0, len(lines), 64):
-        data = send(url + "/v1/embeddings", {"model": model, "input": lines[n:n + 64]})["data"]
-        rows += [d["embedding"] for d in sorted(data, key=lambda d: d["index"])]
-    if len(rows) != len(lines):
-        raise ValueError("the server did not answer for every line")
-    return [[x / (math.hypot(*row) or 1) for x in row] for row in rows]
+send, dataset = storage.send, storage.dataset         # where they were
 
 
 def nearest(folder, message, items, config):
-    """Item ids, nearest in meaning first, with likeness. Vectors are kept in .graphboard/ until an item's words change."""
-    url = str(config["embeddings"]).rstrip("/")
-    model = config.get("model") or next((m["id"] for m in send(url + "/v1/models")["data"] if m["id"].startswith(EMBEDDER)), None)
-    if not model:
-        raise ValueError(f"no {EMBEDDER}* model there; set recall.model")
-    store = Path(folder) / ".graphboard" / "recall-vectors.json"
-    try:
-        kept = json.loads(store.read_text())
-    except (OSError, ValueError):
-        kept = {}
-    lines = {i["id"]: described(i) for i in items}
-    keys = {n: hashlib.sha256(f"{model}\n{l}".encode()).hexdigest() for n, l in lines.items()}
-    missing = [n for n in lines if keys[n] not in kept]
-    if missing:
-        kept.update(zip([keys[n] for n in missing],
-                        [[round(x, 5) for x in v] for v in embed(url, model, [lines[n] for n in missing])]))
-        store.parent.mkdir(parents=True, exist_ok=True)
-        store.write_text(json.dumps({k: kept[k] for k in keys.values()}))
-    query = embed(url, model, [f"task: search result | query: {message}"])[0]
-    return sorted(((sum(a * b for a, b in zip(query, kept[keys[n]])), n) for n in lines), reverse=True)
+    """[(likeness, item id)], nearest in meaning first: Cognee's vector search over the titles of the board's items."""
+    kept = storage.of(folder)
+    known = {i["id"] for i in items}
+    found = send(f"{kept.base}/near", {"query": message, "top": NEAREST * 3})
+    return [(f["likeness"], f["name"]) for f in found or [] if f["name"] in known]
 
 
 def merge(ranked, near, limit):
@@ -309,12 +272,12 @@ def recall(folder, message, said=(), limit=LIMIT, data=None):
     ranked = sorted(scores.items(), key=lambda p: (-p[1][0], p[0]))
     out = {"total": len(items), "method": "words"}
     near = []
-    if config.get("embeddings") and items and asked(message):     # nothing to look for in "hi there"
+    if isinstance(storage.of(folder), storage.Cognee) and items and asked(message):   # nothing to find in "hi there"
         try:
             near = nearest(folder, message, items, config)
-            out["method"] = "words+embeddings"
-        except (OSError, ValueError, KeyError, TypeError) as error:
-            out["note"] = f"embeddings not used, words only: {graphboard.squash(error)[:150]}"
+            out["method"] = "words+cognee"
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            out["note"] = f"Cognee not used, words only: {graphboard.squash(error)[:150]}"
     out["items"] = merge(ranked, near, max(0, int(limit)))
     files, by = {}, {i["id"]: i for i in items}
     for entry in out["items"]:

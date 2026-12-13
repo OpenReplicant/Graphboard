@@ -1,10 +1,12 @@
-import asyncio, subprocess, contextlib, http.server, io, unittest.mock, json, os, re, shutil, sys, time, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
+import boards_in_memory as mem  # first: every board in memory
+import asyncio, subprocess, contextlib, email, http.server, io, unittest.mock, json, os, re, shutil, sys, time, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 import yaml
 
 import dashboard
 import graphboard
+import storage
 
 HERE = Path(__file__).parent
 EXAMPLE = HERE / "examples/fernhill"
@@ -16,11 +18,26 @@ class MapTest(unittest.TestCase):
         self.assertEqual(data["problems"], [])
         self.assertTrue(any(e["status"] == "found" for i in data["items"] for e in i["evidence"]))
 
-    def test_types_use_the_vocabulary(self):
-        pack = graphboard.load_pack("business")
-        terms = {t["iri"] for t in yaml.safe_load((pack["folder"] / "ontology/vocabulary.yaml").read_text())["terms"]}
-        own = yaml.safe_load((pack["folder"] / "pack.yaml").read_text())["types"]
-        self.assertEqual({t["term"] for t in own.values()} - terms, set())
+    def test_every_pack_word_names_a_catalog_term(self):
+        cards = [graphboard.CORE, *sorted(graphboard.PACKS.glob("*/pack.yaml"))]
+        for path in cards:
+            card = yaml.safe_load(path.read_text())
+            self.assertTrue(set(card.get("ontologies") or []) <= set(graphboard.catalogued()), path)
+            for kind in ("types", "relations"):
+                for name, spec in (card.get(kind) or {}).items():
+                    self.assertIsNone(graphboard.term_problem(name, spec), f"{path}: {name}")
+
+    def test_a_board_word_names_a_catalog_term_or_none_yet(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = graphboard.new_client(d, "Acme", pack="general")
+            for term, bad in (("gist:Category", False), (None, False), ("mk:widget", True), ("gist:", True)):
+                change = {"define_type": "widget", **({"term": term} if term else {})}
+                problems = graphboard.edit_map(folder, [change], dry_run=True)[2]["problems"]
+                self.assertEqual(bool(problems), bad, (term, problems))
+            graph = graphboard.edit_map(folder, [{"define_type": "widget", "term": "gist:Category"}])[2]
+            self.assertEqual(graph["style"]["types"]["widget"]["term"], "gist:Category")
+            self.assertEqual(graphboard.build(folder)["ontologies"], ["gist", "bfo"])
+            self.assertIn("org", graphboard.build(graphboard.new_client(d, "Biz"))["ontologies"])
 
     def test_edits_are_all_or_nothing(self):
         with tempfile.TemporaryDirectory() as d:
@@ -33,13 +50,13 @@ class MapTest(unittest.TestCase):
                 {"ask": "Who chases payment?", "about": "invoice"}])
             self.assertEqual(new, [])
             self.assertEqual(len(done), 3)
-            saved = (folder / "board.yaml").read_text()
+            saved = mem.board(folder)
             # A bad quote, or dropping an item something points to, writes nothing.
             for bad in ([{"set": "fit", "add_evidence": [q(2, "Sam paints")]}], [{"drop": "invoice"}]):
                 self.assertNotEqual(graphboard.edit_map(folder, bad)[1], [])
-                self.assertEqual((folder / "board.yaml").read_text(), saved)
+                self.assertEqual(mem.board(folder), saved)
             self.assertEqual(graphboard.edit_map(folder, [{"set": "fit", "title": "Fit the kitchen"}], dry_run=True)[1], [])
-            self.assertEqual((folder / "board.yaml").read_text(), saved)
+            self.assertEqual(mem.board(folder), saved)
             with self.assertRaises(ValueError):
                 graphboard.edit_map(folder, [{"set": "new-thing", "title": "no type"}])
             # From a file, as the dashboard's chat must (it cannot approve heredocs).
@@ -47,9 +64,9 @@ class MapTest(unittest.TestCase):
             (folder / ".graphboard/changes.yaml").write_text("- {set: fit, description: Sam fits.}\n")
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(graphboard.main(["edit", str(folder), "--dry-run", ".graphboard/changes.yaml"]), 0)
-                self.assertNotIn("Sam fits.", (folder / "board.yaml").read_text())
+                self.assertNotIn("Sam fits.", mem.board(folder))
                 self.assertEqual(graphboard.main(["edit", str(folder), ".graphboard/changes.yaml"]), 0)
-            self.assertIn("Sam fits.", (folder / "board.yaml").read_text())
+            self.assertIn("Sam fits.", mem.board(folder))
             graphboard.edit_map(folder, [{"answered": "Who chases"}, {"set": "fit", "flowsTo": None}, {"drop": "invoice"}])
             data = graphboard.build(folder)
             self.assertEqual((data["questions"], [i["id"] for i in data["items"]], data["problems"]), ([], ["fit"], []))
@@ -113,6 +130,7 @@ class MapTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             copy = Path(d) / "p"
             shutil.copytree(EXAMPLE, copy)
+            mem.loaded(copy)
             (copy / "material/interview.md").write_text("nothing here\n")
             self.assertTrue(any("quote not found" in p for p in graphboard.build(copy)["problems"]))
 
@@ -133,7 +151,7 @@ class MapTest(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 graphboard.main(["note", str(folder), "--from", "a call", "Sam fits on Fridays."])
             self.assertIn("Sam fits on Fridays.", "".join(p.read_text() for p in (folder / "notes").glob("2*.md")))
-            (folder / "board.yaml").write_text(yaml.safe_dump({"items": {"role": {"office": {
+            mem.put(folder, yaml.safe_dump({"items": {"role": {"office": {
                 "title": "Office", "evidence": [f'stated | notes/{note.name}:L3-4 | "Dee does the invoicing now, not Sian."']}}},
                 "questions": [{"about": "office", "ask": "Who approves a quote?"}, {"about": "nobody", "ask": "x"}, {"about": "office"}]}))
             data = graphboard.build(folder)
@@ -184,6 +202,8 @@ class GeneralMapTest(unittest.TestCase):
     def test_the_graph_is_exported_traversed_and_queried(self):
         import graph
         self.grow()
+        self.assertFalse((self.folder / "graph").exists())          # written by export only
+        graph.export(self.folder)
         nodes = [json.loads(l) for l in (self.folder / "graph/nodes.jsonl").read_text().splitlines()]
         self.assertEqual(next(n for n in nodes if n["id"] == "power")["fields"]["cost"], 40)
         self.assertEqual(len((self.folder / "graph/edges.jsonl").read_text().splitlines()), 2)
@@ -224,7 +244,7 @@ class GeneralMapTest(unittest.TestCase):
                 bad = await call("edit", changes=[{"set": "a", "type": "slot", "evidence": [self.q(3, "never said")]}])
                 good = await call("edit", changes=[{"set": "a", "type": "slot", "evidence": [self.q(3, "The shop needs the till")]},
                                                    {"set": "b", "type": "slot", "evidence": ["recalled | model | a guess"]}])
-                outside = await call("read", path="../catalog/board.yaml")
+                outside = await call("read", path="../catalog/client.yaml")
                 found = await call("catalog_find", words="vocabularies")
                 (self.folder / "material/theirs.txt").write_text("x")
                 private = await call("catalog_add", changes=[])
@@ -253,47 +273,6 @@ class GeneralMapTest(unittest.TestCase):
             self.assertEqual(items["invoice"]["edge_proof"], {})
             bad = graphboard.edit_map(folder, [{"set": "fit", "proof": {"flowsTo": q(2, "Sam paints")}}])[1]
             self.assertNotEqual(bad, [])
-
-    def test_extraction_stages_without_a_model(self):
-        import extract
-        self.assertEqual(extract.candidates("- Sian Hollis (managing director), Mark Hollis"),
-                         ["managing director", "Mark Hollis", "Sian Hollis"])
-        self.assertEqual(extract.candidates("Showroom open Tuesday to Saturday."), [])       # days are not things
-        self.assertEqual(extract.candidates("| Surveyor | 0 | surveys are done by the designers |")[0], "Surveyor")
-        self.assertEqual(extract.candidates("Owen and Priya design.", ), ["Priya", "Owen"])
-        said = extract.meanings({"person": {"term": "foaf:Person"}, "thing": {"term": "mk:thing"}})
-        self.assertIn("person", said["person"].lower())
-        self.assertEqual(said["thing"], "a thing")
-        with tempfile.TemporaryDirectory() as d:
-            folder = graphboard.new_client(d, "Acme")
-            (folder / "material/a.md").write_text("Dee Grant does the invoices.\n")
-            asked = []
-            def ask(state, questions):
-                asked.append((state["words"], sorted(questions)))
-                return ({n: 0.99 if n in ("gate", "person") else 0.01 for n in questions}, "m")
-            out = extract.run(folder, folder / "material/a.md", ask)
-            self.assertEqual([c["title"] for c in out["changes"]], ["Dee Grant"])
-            self.assertEqual(out["changes"][0]["type"], "person")
-            self.assertEqual(graphboard.edit_map(folder, [{k: v for k, v in c.items() if not k.startswith("_")} for c in out["changes"]])[1], [])
-
-    def test_extraction_first_tier_and_escalation(self):
-        import extract
-        with tempfile.TemporaryDirectory() as d:
-            folder = graphboard.new_client(d, "Acme")
-            (folder / "material/a.md").write_text("Dee Grant does the invoices for Stonecraft.\n")
-            proposed = lambda texts, labels: [[("Dee Grant", "person", 0.99), ("Stonecraft", "organisation", 0.60)] for _ in texts]
-            asked = []
-
-            def ask(state, questions):
-                asked.append(state["words"])
-                yes = ("gate", "also") if state["words"] == "Dee Grant" else ("gate", "organisation")
-                return ({n: 0.99 if n in yes else 0.01 for n in questions}, "m")
-            out = extract.run(folder, folder / "material/a.md", ask, "none", proposed)
-            self.assertEqual(asked, ["Dee Grant", "Stonecraft", "Stonecraft"])   # gate and check for both; the types only for Stonecraft
-            self.assertEqual({c["title"]: c["_by"] for c in out["changes"]}, {"Dee Grant": "first tier, checked", "Stonecraft": "decision model"})
-            self.assertEqual(out["tier1"], 1)
-            held = extract.run(folder, folder / "material/a.md", None, "none", proposed)   # no decision model: the doubtful one waits
-            self.assertEqual([c["title"] for c in held["held"]], ["Stonecraft"])
 
     def test_the_seed_catalog_is_clean(self):
         self.assertEqual(graphboard.build(HERE / "catalogs/seed")["problems"], [])
@@ -446,95 +425,6 @@ class AnswerTest(unittest.TestCase):
             self.assertEqual((ok(order="#W1"), ok(order="#W1", facts=facts)["ok"]["noul"]), ({}, 1.0))
 
 
-class EngineTest(unittest.TestCase):
-    """The reference engine always; Postgres when GRAPHBOARD_PG holds a database's address."""
-
-    def exercise(self, one, other):
-        one.upsert_node("a", {"type": "fact"})
-        one.upsert_node("a", {"title": "A"})
-        self.assertEqual((one.get_node("a"), one.get_node("zz")), ({"type": "fact", "title": "A"}, None))
-        for child, parent in (("door-red", "door"), ("door", "thing"), ("door-blue", "door")):
-            one.upsert_edge(child, "parent", parent)
-        one.upsert_edge("thing", "parent", "door-red")                   # a cycle ends
-        self.assertEqual(one.ancestors("door-red", "parent"), [("door", 1), ("thing", 2)])
-        self.assertEqual((one.ancestors("door-blue", "parent", 1), one.ancestors("door-red", "other")), ([("door", 1)], []))
-        one.upsert_edge("a", "transition", "b", {"prior": 1})
-        self.assertEqual((one.count("a", "transition", "b", "turn"), one.count("a", "transition", "b", "turn", 2)), (1, 3))
-        self.assertEqual(one.neighbours("a"), [{"source": "a", "relation": "transition", "target": "b",
-                                                "fields": {"prior": 1, "turn": 3}}])
-        self.assertEqual((len(one.neighbours("b", back=True)), one.neighbours("b"), one.neighbours("a", "needs")), (1, [], []))
-        one.put("a", "m/1", [1, 0])
-        one.put("b", "m/1", [0, 1])
-        self.assertEqual([i for i, _ in one.nearest("m/1", [0.9, 0.1], 2)], ["a", "b"])
-        self.assertAlmostEqual(one.nearest("m/1", [1, 0], 1)[0][1], 1.0)
-        with tempfile.TemporaryDirectory() as d:
-            one.export(d)
-            other.load(d)
-        self.assertEqual(other.rows(), one.rows())
-
-    def test_reference(self):
-        import engine
-        self.exercise(engine.Files(), engine.Files())
-
-    @unittest.skipUnless(os.environ.get("GRAPHBOARD_PG"), "no database named in GRAPHBOARD_PG")
-    def test_postgres(self):
-        import engine, uuid
-        url = os.environ["GRAPHBOARD_PG"]
-        self.exercise(engine.Postgres(url, uuid.uuid4().hex), engine.Postgres(url, uuid.uuid4().hex))
-
-
-class EngineWireTest(unittest.TestCase):
-    """The engine's operations over HTTP (enginewire.py), on the reference engine: a caller that may not import graphboard."""
-
-    def setUp(self):
-        import enginewire
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        enginewire._open.clear()
-        self.addCleanup(enginewire._open.clear)
-        self.env = unittest.mock.patch.dict(os.environ)
-        self.env.start()
-        self.addCleanup(self.env.stop)
-        os.environ.pop("GRAPHBOARD_PG", None)
-        httpd = dashboard.server(self.tmp.name, 0)
-        threading.Thread(target=httpd.serve_forever, daemon=True).start()
-        self.addCleanup(httpd.server_close)
-        self.addCleanup(httpd.shutdown)
-        self.base = f"http://127.0.0.1:{httpd.server_address[1]}/engine/ledger/v1/"
-
-    def call(self, op, body):
-        request = urllib.request.Request(self.base + op, json.dumps(body).encode(), {"content-type": "application/json"})
-        with urllib.request.urlopen(request) as r:
-            return json.loads(r.read())["ok"]
-
-    def test_operations_and_a_reopened_engine_keeps_what_was_written(self):
-        import enginewire
-        self.call("node", {"id": "cache:1", "data": {"answers": {"x": 1}, "source": "s2"}})
-        self.assertEqual(self.call("get", {"id": "cache:1"}), {"answers": {"x": 1}, "source": "s2"})
-        self.assertIsNone(self.call("get", {"id": "cache:none"}))
-        edge = {"source": "situation:lookup", "relation": "tier", "target": "cache", "name": "right"}
-        self.assertEqual((self.call("count", edge), self.call("count", {**edge, "by": 2})), (1, 3))
-        self.assertEqual(self.call("neighbours", {"id": "situation:lookup"})[0]["fields"], {"right": 3})
-        self.call("edge", {"source": "door-red", "relation": "parent", "target": "door"})
-        self.assertEqual(self.call("ancestors", {"id": "door-red", "relation": "parent"}), [["door", 1]])
-        self.call("vector", {"id": "a", "model": "m/1", "vector": [1, 0]})
-        self.assertEqual(self.call("nearest", {"model": "m/1", "vector": [1, 0], "k": 1})[0][0], "a")
-        enginewire._open.clear()                                     # a new process opens the files again
-        self.assertEqual(self.call("get", {"id": "cache:1"})["source"], "s2")
-        self.assertEqual(self.call("neighbours", {"id": "situation:lookup"})[0]["fields"], {"right": 3})
-
-    def test_bad_requests_are_refused_and_nothing_runs_arbitrary_sql(self):
-        for op, body in (("get", {}), ("count", {"source": "a", "relation": "r", "target": "t", "name": "n", "by": "x"}),
-                         ("nearest", {"model": "m", "vector": [], "k": 1}), ("ancestors", {"id": "a", "relation": "r", "limit": 99}),
-                         ("sql", {"query": "select 1"}), ("node", {"id": "a", "data": []})):
-            with self.assertRaises(urllib.error.HTTPError, msg=op) as raised:
-                self.call(op, body)
-            self.assertEqual(raised.exception.code, 400)
-        bad = urllib.request.Request(self.base.replace("/ledger/", "/..%2Fx/") + "get", b"{}", {})
-        with self.assertRaises(urllib.error.HTTPError):
-            urllib.request.urlopen(bad)
-
-
 class OutsideSourceTest(unittest.TestCase):
     def test_a_source_is_cited_in_place_and_a_change_makes_the_claim_stale(self):
         import approval, sources
@@ -648,7 +538,7 @@ class ExperienceTest(unittest.TestCase):
         self.assertIn("act-turn", {i["id"] for i in graphboard.build(self.folder)["items"]})
         modules.run(self.folder, "learn")
         self.assertEqual([i for i in graphboard.build(self.folder)["items"] if i["type"] == "rule"], [])
-        self.assertTrue((self.folder / ".graphboard/queue.json").is_file())
+        self.assertTrue(storage.of(self.folder).get("queue"))
         approval.decide(self.folder, "all", True)
         data = graphboard.build(self.folder)
         titles = [i["title"] for i in data["items"] if i["type"] == "rule"]
@@ -914,13 +804,26 @@ def graph_context(folder, name):
     return graph.context(folder, name)
 
 
+def local_mind(root, name):
+    """A blank mind on a local model, as Substrate's start.sh writes one: graphboard.yaml naming the model and one board."""
+    root = Path(root).expanduser().resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "graphboard.yaml").write_text(yaml.safe_dump({"model": {"gateway": "http://127.0.0.1:8080/anthropic", "name": name,
+                                                                    "max_output": 4096}}, sort_keys=False))
+    folder = graphboard.new_client(root, "mind", pack=graphboard.GENERAL)
+    info = yaml.safe_load((folder / "client.yaml").read_text()) or {}
+    info["web"] = False
+    (folder / "client.yaml").write_text(yaml.safe_dump(info, sort_keys=False, allow_unicode=True))
+    return folder
+
+
 class LocalInstanceTest(unittest.TestCase):
     def setUp(self):
         import local
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name) / "mind-root"
-        self.folder = local.create(self.root, "lmstudio/tiny")
+        self.folder = local_mind(self.root, "lmstudio/tiny")
         self.cfg = local.config(self.root)
 
     def test_a_new_instance_is_blank(self):
@@ -1004,15 +907,15 @@ class LocalInstanceTest(unittest.TestCase):
         self.assertNotIn("was", saw["fields"])
         saw = change(partOf="shed", as_of="2026-01-02")["saw"]
         self.assertEqual((saw["was"][-1]["property"], saw["was"][-1]["value"], saw["was"][-1]["until"]), ("partOf", "shop", "2026-01-02"))
-        before = (self.folder / "board.yaml").read_text()
+        before = mem.board(self.folder)
         _, problems, _ = graphboard.edit_map(self.folder, [{"set": "saw", "status": "gone"}, {"set": "x", "type": "tool", "partOf": "nowhere"}])
         self.assertTrue(problems)                                # many changes at once pass the same checks
-        self.assertEqual((self.folder / "board.yaml").read_text(), before)
+        self.assertEqual(mem.board(self.folder), before)
         with self.assertRaises(ValueError):
             graphboard.edit_map(self.folder, [{"set": "saw", "was": []}])
         self.assertIn("was (status", graph.context(self.folder, "saw"))
         change(status="x", colour="blue", add_evidence=line)
-        self.assertNotIn("&id", (self.folder / "board.yaml").read_text())      # a file people can read
+        self.assertNotIn("&id", mem.board(self.folder))      # a file people can read
 
     def test_links_add_up_and_instead_ends_one(self):
         import approval
@@ -1028,44 +931,37 @@ class LocalInstanceTest(unittest.TestCase):
         self.assertEqual([(w["property"], w["value"]) for w in bike["was"]], [("ownedBy", "priya")])
         self.assertIn("no ownedBy link", approval.remember(self.folder, "bike", "thing", line[0], link="ownedBy", to="a", instead="b")[0])
 
-    def test_the_store_can_be_swapped(self):
+    def test_the_store_is_the_only_record(self):
         import approval, ledger, storage
-        held = {}
+        line = "recalled | model | a test"
+        approval.submit(self.folder, [{"define_type": "tool"}, {"set": "saw", "type": "tool", "evidence": [line]}], setting="review")
+        self.assertEqual((len(approval.queue(self.folder)), graphboard.build(self.folder)["items"]), (2, []))
+        self.assertEqual(len(storage.of(self.folder).get("queue")), 2)
+        approval.decide(self.folder, "all", True)
+        approval.submit(self.folder, [{"rename": "saw", "to": "bandsaw"}], setting="auto")
+        approval.undo(self.folder)
+        self.assertEqual([i["id"] for i in graphboard.build(self.folder)["items"]], ["saw"])
+        self.assertIn("saw", graph_context(self.folder, "saw"))
+        self.assertFalse((self.folder / "board.yaml").exists())               # no file beside it
+        self.assertFalse((self.folder / ".graphboard").exists())
+        self.assertEqual(ledger.replay(self.folder), storage.of(self.folder).read())
+        self.assertIn("ingested", graphboard.ingest(self.folder, graphboard.export_board(self.folder)))   # out and back
+        spec = storage.of(self.folder).schema()                  # the board's words went with it
+        self.assertEqual(spec["entities"][-1]["name"], "Link")
+        self.assertIn("partOf", spec["entities"][-1]["fields"][0]["enumValues"])
+        self.assertEqual([r["activity"] for r in ledger.lines(self.folder)][-1], "ingest")
+        self.assertEqual(ledger.replay(self.folder), storage.of(self.folder).read())
 
-        class Memory:
-            def __init__(self, folder):
-                self.it = held.setdefault(str(Path(folder).resolve()), {"map": None, "queue": [], "writes": 0, "undo": []})
-            def read(self): return self.it["map"]
-            def write(self, text): self.it.update(map=text, writes=self.it["writes"] + 1)
-            def mark(self): return f"-{self.it['writes']}"
-            def queue(self): return json.loads(json.dumps(self.it["queue"]))
-            def keep_queue(self, entries): self.it["queue"] = json.loads(json.dumps(entries, default=str))
-            def keep_undo(self, record): self.it["undo"].append(record)
-            def last_undo(self): return (len(self.it["undo"]) - 1, self.it["undo"][-1]) if self.it["undo"] else None
-            def drop_undo(self, key): del self.it["undo"][key]
-
+    def test_the_cognee_server_is_named_once_and_local(self):
+        import storage
         config = self.folder.parent / "graphboard.yaml"
-        with unittest.mock.patch.dict(storage.KINDS, {"memory": Memory}):
-            config.write_text(config.read_text() + "store: memory\n")
-            line = "recalled | model | a test"
-            before = graphboard.stamp(self.folder)
-            approval.submit(self.folder, [{"define_type": "tool"}, {"set": "saw", "type": "tool", "evidence": [line]}], setting="review")
-            self.assertEqual((len(approval.queue(self.folder)), graphboard.build(self.folder)["items"]), (2, []))
-            approval.decide(self.folder, "all", True)
-            approval.submit(self.folder, [{"set": "saw", "colour": "red"}], setting="auto")
-            approval.submit(self.folder, [{"rename": "saw", "to": "bandsaw"}], setting="auto")
-            self.assertEqual([i["id"] for i in graphboard.build(self.folder)["items"]], ["bandsaw"])
-            approval.undo(self.folder)
-            self.assertEqual([i["id"] for i in graphboard.build(self.folder)["items"]], ["saw"])
-            self.assertNotEqual(graphboard.stamp(self.folder), before)
-            self.assertIn("saw", graph_context(self.folder, "saw"))
-            self.assertFalse((self.folder / "board.yaml").exists())               # nothing went round the store
-            self.assertFalse((self.folder / ".graphboard" / "queue.json").exists())
-            # The ledger is files whatever the store, and replays onto a board in the same kind of store.
-            self.assertEqual([r["activity"] for r in ledger.lines(self.folder)][-4:], ["approve", "edit", "edit", "undo"])
-            self.assertEqual(ledger.replay(self.folder), storage.of(self.folder).read())
-        with self.assertRaises(ValueError):
-            graphboard.build(self.folder)               # a store that is not there is said, not quietly replaced
+        self.assertEqual(storage.url(self.folder), storage.DEFAULT)
+        config.write_text("cognee: 'http://127.0.0.1:9000/'\n")
+        self.assertEqual(storage.url(self.folder), "http://127.0.0.1:9000")
+        for bad in ("store: files\n", "recall: {cognee: 'http://127.0.0.1:8096'}\n", "cognee: 'http://cognee.example.com'\n"):
+            config.write_text(bad)
+            with self.assertRaises(ValueError):
+                storage.url(self.folder)
 
     def test_a_question_cannot_carry_a_change_past_approval(self):
         import approval
@@ -1168,37 +1064,6 @@ class LocalInstanceTest(unittest.TestCase):
         laser = next(i for i in graphboard.build(self.folder)["items"] if i["id"] == "laser")
         self.assertEqual((laser["rel"]["partOf"], laser["fields"]["watts"]), (["workshop"], "40"))
 
-    def test_the_check_wants_a_tool_call_and_the_gateway_stays_on_this_machine(self):
-        import local, subprocess
-        self.assertIn("can call tools", local.check(self.root, send=lambda: {"content": [{"type": "tool_use"}]}))
-        with self.assertRaises(ValueError):
-            local.check(self.root, send=lambda: {"content": [{"type": "text", "text": "hello"}]})
-        ran = []
-        local.gateway(self.root, run=lambda args, **k: ran.append(args) or subprocess.CompletedProcess(args, 0, "", ""))
-        self.assertIn("APP_HOST=127.0.0.1", ran[0])
-        self.assertEqual(ran[0][ran[0].index("--pull") + 1], "never")
-
-    def test_one_gateway_takes_other_providers_by_name_and_writes_no_key_down(self):
-        import local, providers, subprocess
-        env = self.root / ".env"
-        env.write_text("export OPENROUTER_API_KEY='secret-one'\nCLAUDE_CODE_OAUTH_TOKEN=secret-two\nGROQ_API_KEY=\n")
-        have = providers.keys(env, {})
-        self.assertEqual(list(have), ["OPENROUTER_API_KEY"])
-        config = self.root / ".gateway" / "config.json"
-        self.assertEqual(providers.add(config, have), ["openrouter"])
-        self.assertEqual(providers.add(config, have), [])
-        written = config.read_text()
-        self.assertEqual(sorted(json.loads(written)["providers"]), ["lmstudio", "openrouter"])      # one gateway, both
-        config.write_text(written.replace('"client"', '"stray": "env.CLAUDE_CODE_OAUTH_TOKEN", "client"'))
-        seen = {}
-        local.gateway(self.root, run=lambda args, **k: seen.update(args=args, **k) or subprocess.CompletedProcess(args, 0, "", ""),
-                      have={**have, "CLAUDE_CODE_OAUTH_TOKEN": "secret-two"})
-        self.assertIn("OPENROUTER_API_KEY", seen["args"])
-        for text in (config.read_text(), " ".join(seen["args"])):
-            self.assertNotIn("secret", text)
-        self.assertEqual(seen["env"]["OPENROUTER_API_KEY"], "secret-one")
-        self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", seen["args"])
-
 
 class CalibrationTest(unittest.TestCase):
     def setUp(self):
@@ -1206,7 +1071,7 @@ class CalibrationTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = (Path(self.tmp.name) / "mind-root").resolve()
-        self.folder = local.create(self.root, "lmstudio/tiny")
+        self.folder = local_mind(self.root, "lmstudio/tiny")
         config = self.root / "graphboard.yaml"
         config.write_text(config.read_text() + "same: {decider: 'http://127.0.0.1:9'}\n")
 
@@ -1477,36 +1342,13 @@ class RecallTest(unittest.TestCase):
         self.assertEqual(off.count("\n- "), local.SMALL + 1)
         self.assertIn("mcp__graphboard__recall", local.chat_command(self.folder, "claude", "hi", {"name": "x", "gateway": "g"}))
 
-    def test_embeddings_are_optional_local_and_fall_back(self):
+    def test_recall_settings_and_words_without_cognee(self):
         import recall
-        asked = []
-
-        def server(url, body=None):
-            asked.append(url)
-            if body is None:
-                return {"data": [{"id": "other"}, {"id": "text-embedding-embeddinggemma-test"}]}
-            self.assertEqual(body["model"], "text-embedding-embeddinggemma-test")
-            alike = lambda line: [1.0, 0.0] if "Sofa" in line or "couch" in line else [0.0, 1.0]
-            return {"data": [{"index": n, "embedding": alike(line)} for n, line in enumerate(body["input"])]}
-
         ids = lambda found: [e["id"] for e in found["items"]]
-        self.assertNotIn("sofa", ids(recall.recall(self.folder, "the couch", data=self.data)))
-        self.config.write_text("recall: {embeddings: 'http://127.0.0.1:9'}\n")
-        with unittest.mock.patch.object(recall, "send", server):
-            found = recall.recall(self.folder, "the couch", data=self.data)
-            self.assertEqual((ids(found)[0], found["method"], len(ids(found))), ("sofa", "words+embeddings", recall.NEAREST))
-            asked.clear()
-            recall.recall(self.folder, "the couch", data=self.data)
-            self.assertEqual(len(asked), 2)                         # the model's name and the question: items are kept
-            asked.clear()
-            recall.recall(self.folder, "hi there", data=self.data)
-            self.assertEqual(asked, [])
-        found = recall.recall(self.folder, "the sofa", data=self.data)          # nobody is listening on port 9
-        self.assertEqual((ids(found)[0], found["method"]), ("sofa", "words"))
-        self.assertIn("embeddings not used", found["note"])
-        import local
-        self.assertIn("embeddings not used", local.memory(self.folder, [], "the sofa"))
-        for bad in ("recall: {embeddings: 'http://embed.example.com'}\n", "recall: yes please\n"):
+        found = recall.recall(self.folder, "the sofa", data=self.data)
+        self.assertEqual((ids(found)[0], found["method"]), ("sofa", "words"))      # a board in memory: no meaning search
+        for bad in ("recall: {cognee: 'http://127.0.0.1:8096'}\n", "recall: {embeddings: 'http://127.0.0.1:1234'}\n",
+                    "recall: yes please\n"):
             self.config.write_text(bad)
             with self.assertRaises(ValueError):
                 recall.recall(self.folder, "the couch", data=self.data)
@@ -1549,8 +1391,12 @@ class RecallTest(unittest.TestCase):
         self.assertEqual(sorted(ids[:2]), ["leo", "marta"])
 
     def test_recall_answers_in_json_by_command_and_over_mcp(self):
-        import subprocess
-        run = lambda *args, **k: subprocess.run([sys.executable, str(HERE / "recall.py"), *args], capture_output=True, text=True, **k)
+        import recall
+
+        def run(*args, input=None):                     # recall.py's command, in this process (where the boards are)
+            with contextlib.redirect_stdout(io.StringIO()) as out, unittest.mock.patch.object(sys, "stdin", io.StringIO(input or "")):
+                code = recall.main([str(a) for a in args])
+            return unittest.mock.Mock(stdout=out.getvalue(), returncode=code)
         by_argument = json.loads(run(str(self.folder), "ring Okonkwo").stdout)
         self.assertEqual(by_argument["items"][0]["id"], "dana-okonkwo")
         request = json.dumps({"message": "how old is it?", "said": ["tell me about the kayak"], "limit": 1})
@@ -1598,7 +1444,7 @@ class AgentTest(unittest.TestCase):
         done = [(r["op"], r["activity"]) for r in ledger.lines(self.memory)]
         self.assertTrue({("observe", "edit"), ("observe", "queue"), ("decide", "approve"), ("decide", "reject"),
                          ("decide", "undo")} <= set(done), done)
-        self.assertFalse((self.memory / ".graphboard/log.jsonl").exists())
+        self.assertFalse((self.memory / ".graphboard").exists())
 
     def test_what_leans_on_a_waiting_change_waits_too(self):
         import approval
@@ -1729,7 +1575,7 @@ class BoardTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             graphboard.new_client(Path(root), "Nex", pack="general")
             here = Board(Path(root) / "nex")
-            here.observe([{"define_type": "thing", "term": "thing", "note": "a test type"},
+            here.observe([{"define_type": "thing", "term": "gist:Category", "note": "a test type"},
                           {"set": "pump", "type": "thing", "evidence": ["recalled | model | a test"]}])
             self.assertEqual(here.items()["items"], [])
             here.decide("approve", "all")
@@ -1767,7 +1613,7 @@ class LedgerTest(unittest.TestCase):
         approval.decide(self.folder, "all", False)
 
     def board(self):
-        return (self.folder / "board.yaml").read_text()
+        return mem.board(self.folder)
 
     def test_each_line_is_hashed_and_chained_and_a_changed_line_is_caught(self):
         import ledger
@@ -1781,54 +1627,46 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(rows[5]["restores"], 5)
         self.assertTrue(all(r["body_hash"].startswith("sha256:") and r["prev"].startswith("sha256:") for r in rows))
         self.assertEqual(ledger.verify(self.folder), (True, []))
-        path = ledger.segments(self.folder)[-1]
-        kept = path.read_text()
-        path.write_text(kept.replace('"agent": "person"', '"agent": "mallory"', 1))       # a body changed
+        import storage
+        kept = storage.of(self.folder)
+        first = dict(rows[0], agent="mallory")
+        kept.set_line("main", 1, first)                                                  # a body changed
         ok, problems = ledger.verify(self.folder)
         self.assertFalse(ok)
         self.assertIn("seq 1: its body does not match its body_hash", problems)
-        first = json.loads(kept.splitlines()[0])                                          # and hashed again
-        first["agent"] = "mallory"
         first["body_hash"] = ledger.digest(ledger.canonical({k: v for k, v in first.items() if k not in ("body_hash", "prev")}))
-        path.write_text("\n".join([json.dumps(first), *kept.splitlines()[1:]]) + "\n")
+        kept.set_line("main", 1, first)                                                  # and hashed again
         ok, problems = ledger.verify(self.folder)
         self.assertEqual((ok, problems), (False, ["seq 2: prev does not match the line before it"]))
 
-    def test_segments_rotate_and_the_chain_runs_across_them(self):
-        import ledger
-        self.assertEqual(ledger.limit("50 MB"), (50 * 1024 ** 2, None))
-        self.assertEqual(ledger.limit("10 KB"), (10240, None))
-        self.assertEqual(ledger.limit("1000 lines"), (None, 1000))
-        with self.assertRaises(ValueError):
-            ledger.limit("lots")
-        self.settings(chain="on", rotate="3 lines")
+    def test_lines_since_and_a_stale_last_line_is_caught_up(self):
+        import ledger, storage
         self.work()
-        names = [p.name for p in ledger.segments(self.folder)]
-        self.assertEqual(names, ["000001.jsonl.gz", "000002.jsonl.gz", "000003.jsonl"])
-        parts = [ledger.read(p) for p in ledger.segments(self.folder)]
-        self.assertEqual([len(p) for p in parts], [3, 3, 2])
-        for before, after in zip(parts, parts[1:]):           # each segment's first line chains to the last before it
-            self.assertEqual(after[0]["prev"], ledger.digest(before[-1]["body_hash"] + before[-1]["prev"]))
-        self.assertEqual(ledger.verify(self.folder), (True, []))
-        self.assertEqual(ledger.replay(self.folder), self.board())
         self.assertEqual([r["seq"] for r in ledger.lines(self.folder, since=6)], [7, 8])
+        rows = ledger.lines(self.folder)
+        storage.of(self.folder).put("last/main", rows[-2])         # another writer's line not yet in the kept last
+        self.assertEqual(ledger.append(self.folder, "observe", "person", "test")["seq"], 9)
+        self.assertEqual(ledger.verify(self.folder), (True, []))
 
-    def test_the_chain_is_off_by_default_here_and_on_for_a_shared_board(self):
+    def test_the_chain_is_on_unless_turned_off(self):
         import ledger
-        self.assertFalse(ledger.chained(self.folder))         # a temporary folder: no git remote
-        info = yaml.safe_load((self.folder / "client.yaml").read_text())
-        (self.folder / "client.yaml").write_text(yaml.safe_dump({**info, "shared": True}))
         self.assertTrue(ledger.chained(self.folder))
         (self.root / "graphboard.yaml").write_text("ledger: {chain: off}\n")      # the instance's default
-        (self.folder / "client.yaml").write_text(yaml.safe_dump(info))
         self.assertFalse(ledger.chained(self.folder))
+        self.settings(chain="on")                                               # the board's own wins
+        self.assertTrue(ledger.chained(self.folder))
+        self.settings(chain="off")
         line = ledger.append(self.folder, "observe", "person", "test")
         self.assertNotIn("prev", line)
         self.assertEqual(ledger.verify(self.folder), (True, []))
+        self.settings(chain="sometimes")
+        with self.assertRaises(ValueError):
+            ledger.chained(self.folder)
 
     def test_compaction_drops_old_see_bodies_and_keeps_the_chain(self):
         import datetime, ledger
-        self.settings(chain="on", rotate="2 lines", compact={"see": "90d"})
+        self.settings(chain="on", compact={"see": "90d"})
+        self.enterContext(unittest.mock.patch.object(ledger, "COMPACT_EVERY", 6))      # checked every 6th see line
         old = (datetime.datetime.now().astimezone() - datetime.timedelta(days=100)).isoformat(timespec="seconds")
         with unittest.mock.patch.object(ledger, "now", lambda: old):
             for n in range(3):
@@ -1855,13 +1693,12 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(ledger.replay(self.folder), self.board())
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(graphboard.main(["ledger", str(self.folder), "--verify"]), 0)
-        self.assertIn("replay: gives board.yaml back", out.getvalue())
+        self.assertIn("replay: gives the board back", out.getvalue())
         # A line whose changes no longer apply is named.
-        path = ledger.segments(self.folder)[-1]
-        rows = path.read_text().splitlines()
-        third = json.loads(rows[2])
+        import storage
+        third = ledger.lines(self.folder)[2]
         third["changes"] = [{"set": "lathe", "partOf": "nowhere"}]
-        path.write_text("\n".join([*rows[:2], json.dumps(third), *rows[3:]]) + "\n")
+        storage.of(self.folder).set_line("main", 3, third)
         with self.assertRaises(ledger.Diverged) as caught:
             ledger.replay(self.folder)
         self.assertEqual(caught.exception.seq, 3)
@@ -1869,7 +1706,7 @@ class LedgerTest(unittest.TestCase):
     def test_a_hand_edit_is_recorded_as_the_persons(self):
         import approval, ledger
         self.work()
-        (self.folder / "board.yaml").write_text(self.board().replace("blue", "teal"))
+        mem.put(self.folder, self.board().replace("blue", "teal"))
         with contextlib.redirect_stdout(io.StringIO()) as out:          # not yet recorded: replay differs
             self.assertEqual(graphboard.main(["ledger", str(self.folder), "--verify"]), 1)
         self.assertIn("differs", out.getvalue())
@@ -1884,11 +1721,8 @@ class LedgerTest(unittest.TestCase):
     def test_a_board_from_before_the_ledger_starts_it(self):
         import approval, ledger
         graphboard.edit_map(self.folder, [{"define_type": "thing"}, {"set": "a", "type": "thing", "evidence": [self.line]}])
-        (self.folder / ".graphboard").mkdir()
-        (self.folder / ".graphboard/log.jsonl").write_text(json.dumps({"at": "2026-12-01T10:00:00", "action": "saved",
-                                                                       "change": {"set": "a", "type": "thing"}}) + "\n")
         from board import Board
-        self.assertEqual([(r["op"], r["activity"], r["change"]["set"]) for r in Board(self.folder).log(5)], [("observe", "edit", "a")])
+        self.assertEqual(Board(self.folder).log(5), [])
         approval.submit(self.folder, [{"set": "b", "type": "thing", "evidence": [self.line]}], setting="auto")
         self.assertEqual([r["activity"] for r in Board(self.folder).log(5)], ["start", "edit"])
         self.assertEqual(ledger.replay(self.folder), self.board())
@@ -1971,8 +1805,9 @@ class LedgerTest(unittest.TestCase):
             self.assertEqual(graphboard.main(["ledger", str(self.folder), "--verify"]), 0)
         self.assertIn("chain: whole", out.getvalue())
         self.assertIn("decide/undo", out.getvalue())
-        path = ledger.segments(self.folder)[-1]
-        path.write_text(path.read_text().replace('"colour": "red"', '"colour": "pink"', 1))
+        import storage
+        row = next(r for r in ledger.lines(self.folder) if '"colour": "red"' in json.dumps(r))
+        storage.of(self.folder).set_line("main", row["seq"], json.loads(json.dumps(row).replace('"colour": "red"', '"colour": "pink"', 1)))
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(graphboard.main(["ledger", str(self.folder), "--verify"]), 1)
         self.assertIn("chain: broken", out.getvalue())
@@ -2043,7 +1878,7 @@ class DashboardTest(unittest.TestCase):
         status, body = self.call("/new", {"pack": "general", "name": ""})
         self.assertEqual(status, 200)
         self.assertIn("What would you like to map?", body)
-        self.assertTrue((self.root / "catalog/board.yaml").is_file())
+        self.assertTrue(storage.of(self.root / "catalog").read())
         folder = next(p for p in self.root.iterdir() if p.name.startswith("board-"))
         self.assertEqual(self.call(f"/c/{folder.name}/map")[0], 200)
         self.assertIn("Web research", self.call(f"/c/{folder.name}")[1])
@@ -2083,7 +1918,7 @@ for e in ({"type": "assistant", "message": {"content": [{"type": "text", "text":
             time.sleep(0.1)
         self.assertEqual([e["who"] for e in log["entries"]], ["you", "claude", "tool", "cost"])
         self.assertEqual(log["entries"][2]["text"], "checked changes (dry run)")
-        self.assertEqual((self.root / "acme/.graphboard/session").read_text(), "s-1")
+        self.assertEqual(storage.of(self.root / "acme").get("chat/session"), "s-1")
         ran = (self.root / "acme/ran.txt").read_text()
         self.assertTrue(ran.startswith(str(self.root / "acme")) and "WebFetch" in ran)
         self.assertEqual(self.call("/c/acme/chat")[0], 200)
@@ -2134,7 +1969,7 @@ class ReshapeTest(unittest.TestCase):
         return [q for a, q in graphboard.build(self.folder)["questions"] if a == about]
 
     def written(self, name):
-        doc = yaml.safe_load((self.folder / "board.yaml").read_text())
+        doc = yaml.safe_load(mem.board(self.folder))
         return next(g[name] for g in doc["items"].values() if name in g)
 
     def test_rename_takes_every_reference_with_it_and_keeps_the_old_name(self):
@@ -2220,7 +2055,7 @@ class ReshapeTest(unittest.TestCase):
         self.assertEqual((len(done), self.items()["priya"]["type"], self.items()["gadget"]["type"]), (3, "thing", "machine"))
 
     def test_a_reshape_that_cannot_be_done_writes_nothing(self):
-        saved = (self.folder / "board.yaml").read_text()
+        saved = mem.board(self.folder)
         for bad in ({"rename": "nobody", "to": "x"}, {"rename": "laser", "to": "cutter"}, {"rename": "laser", "to": "Two words"},
                     {"rename": "laser"}, {"merge": "laser", "into": "laser"}, {"merge": "laser", "into": "nobody"},
                     {"merge": "laser", "into": "cutter", "x": 1}, {"retype": "laser", "type": "unheard"},
@@ -2231,7 +2066,7 @@ class ReshapeTest(unittest.TestCase):
                 self.assertNotEqual(graphboard.edit_map(self.folder, [{"set": "shed", "size": 1}, dict(bad)])[1], [], bad)
             except ValueError as error:
                 self.assertNotIn("not a change I know", str(error))
-            self.assertEqual((self.folder / "board.yaml").read_text(), saved, bad)
+            self.assertEqual(mem.board(self.folder), saved, bad)
 
     def test_a_source_that_changed_since_does_not_block_a_rename(self):
         self.note.write_text(self.note.read_text().replace("The laser is in the shed", "gone"))
@@ -2241,21 +2076,21 @@ class ReshapeTest(unittest.TestCase):
 
     def test_reshaping_waits_for_the_user_and_can_be_undone(self):
         import approval
-        saved = (self.folder / "board.yaml").read_text()
+        saved = mem.board(self.folder)
         changes = [{"retype": "bench", "type": "machine"}, {"rename": "shed", "to": "hut"}, {"merge": "laser", "into": "cutter"},
                    {"rename_type": "person", "to": "human"}, {"rename_relation": "uses", "to": "operates"}]
         self.assertEqual([approval.kind(self.folder, c, {}) for c in changes], ["change"] * 3 + ["ontology"] * 2)
         for setting in ("add", "review"):
             out = approval.submit(self.folder, [dict(c) for c in changes], setting=setting)
-            self.assertEqual(((self.folder / "board.yaml").read_text(), len(approval.queue(self.folder))), (saved, 5), out)
+            self.assertEqual((mem.board(self.folder), len(approval.queue(self.folder))), (saved, 5), out)
             approval.decide(self.folder, "all", False)
         approval.submit(self.folder, [{"ask": "same?", "merge": "laser", "into": "cutter"}], setting="add")    # no way round it
         self.assertIn("laser", self.items())
-        (self.folder / "board.yaml").write_text(saved)
+        mem.put(self.folder, saved)
         approval.submit(self.folder, [dict(c) for c in changes], setting="auto")
         self.assertEqual(sorted(self.items()), ["bench", "cutter", "garage", "hut", "priya"])
         approval.undo(self.folder)
-        self.assertEqual((self.folder / "board.yaml").read_text(), saved)
+        self.assertEqual(mem.board(self.folder), saved)
 
     def test_what_waits_follows_a_rename_or_merge_and_goes_back_on_undo(self):
         import approval
@@ -2335,6 +2170,7 @@ class PluginManifestTest(unittest.TestCase):
             self.assertIn("${CLAUDE_PLUGIN_ROOT}/scripts/plugin.sh", command)
         self.assertTrue(os.access(here / "scripts" / "plugin.sh", os.X_OK))
 
+    @unittest.skipUnless(mem.cognee_up(), "a live test: the launcher's own process keeps its board in Cognee")
     def test_launcher_makes_the_memory_board(self):
         here = Path(__file__).resolve().parent
         with tempfile.TemporaryDirectory() as root:
@@ -2360,6 +2196,7 @@ class BeliefTest(unittest.TestCase):
                     self.skipTest("no Cascode checkout: set CASCODE for ./test.sh")
                 copy = Path(d) / "concepts"
                 shutil.copytree(board, copy, ignore=shutil.ignore_patterns(".graphboard"))
+                mem.loaded(copy)
                 settings = yaml.safe_load((copy / "client.yaml").read_text())
                 settings["sources"]["cascode"] = str(Path(cascode.__file__).resolve().parent.parent)
                 (copy / "client.yaml").write_text(yaml.safe_dump(settings, sort_keys=False))
@@ -2396,7 +2233,7 @@ class WithoutCascodeTest(unittest.TestCase):
         import subprocess
         here = Path(__file__).resolve().parent
         code = ("import sys; sys.modules['cascode'] = None\n"
-                "import calibrate, same, approval, extract, graphboard, agent, mcp_server\n"
+                "import calibrate, same, approval, graphboard, agent, mcp_server\n"
                 "try:\n    calibrate.needed()\nexcept ImportError as e:\n    print(e)\n"
                 "else:\n    raise SystemExit('calibration ran without Cascode')\n")
         done = subprocess.run([sys.executable, "-c", code], cwd=here, env={"PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(here)},
@@ -2408,3 +2245,138 @@ class WithoutCascodeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Decider(http.server.BaseHTTPRequestHandler):
+    """Stands in for `cascode serve --skill skills/learner/adopt-term`: an answer per word, and the requests it saw."""
+    answers, seen = {}, []
+
+    def log_message(self, *a): pass
+
+    def do_POST(self):
+        req = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        Decider.seen.append((self.path, req))
+        word = (req.get("raw") or {}).get("word")
+        got = {"recorded": True} if self.path == "/v1/s1/outcome" else Decider.answers.get(word, {})
+        body = json.dumps({"episode_id": f"ep-{word}", **got}).encode()
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class LearnerTest(unittest.TestCase):
+    """The learner (learner.py): the board's words with no term, put to a skill; its pick proposed; the verdict sent back."""
+
+    HITS = [{"name": "gist:Equipment", "label": "Equipment", "definition": "a physical thing used", "likeness": 0.8},
+            {"name": "gist:isConnectedTo", "label": "is connected to", "likeness": 0.7}]
+
+    def setUp(self):
+        import learner, ontologies
+        self.learner = learner
+        httpd = http.server.HTTPServer(("127.0.0.1", 0), Decider)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name).resolve()
+        self.folder = graphboard.new_client(root, "Plant", pack="general")
+        url = f"http://127.0.0.1:{httpd.server_address[1]}"
+        (root / "graphboard.yaml").write_text(f"learner:\n  adopt-term: {url}\n  match-terms: {url}\n")
+        graphboard.edit_map(self.folder, [{"define_type": "pump", "note": "moves water"},
+                                          {"define_relation": "feeds", "labels": ["feeds", "fed by"]},
+                                          {"set": "p1", "type": "pump", "title": "Pump one", "evidence": ["recalled | model | a test"]}])
+        patch = unittest.mock.patch.object(ontologies, "search", lambda q, kind, only, top, folder: [
+            h for h in self.HITS if (kind == "class") == h["name"][5].isupper()])
+        patch.start()
+        self.addCleanup(patch.stop)
+        Decider.seen = []
+
+    def test_each_word_with_no_term_is_put_to_the_skill_with_the_catalog_terms_nearest_it(self):
+        Decider.answers = {"pump": {"status": "decided", "actor": "s1", "action": "adopt",
+                                    "params": {"term": "gist:Equipment", "match": "broad"}},
+                           "feeds": {"status": "decided", "actor": "s2", "action": "none_fits"}}
+        lines = self.learner.learn(self.folder)
+        raws = {r["raw"]["word"]: r["raw"] for p, r in Decider.seen}
+        self.assertEqual(raws["pump"]["kind"], "type")
+        self.assertEqual(raws["pump"]["note"], "moves water")
+        self.assertEqual(raws["pump"]["examples"], ["Pump one"])
+        self.assertEqual([t["term"] for t in raws["pump"]["terms"]], ["gist:Equipment"])
+        self.assertNotIn("likeness", raws["pump"]["terms"][0])
+        self.assertEqual([t["term"] for t in raws["feeds"]["terms"]], ["gist:isConnectedTo"])
+        self.assertTrue(any(line.startswith("feeds: no term yet (none_fits") for line in lines), lines)
+        import approval
+        (entry,) = approval.queue(self.folder)          # a term is an ontology change: it waits for the person
+        self.assertEqual(entry["change"], {"define_type": "pump", "term": "gist:Equipment", "match": "broad"})
+        self.assertEqual(entry["learned"], {"skill": "adopt-term", "episode_id": "ep-pump", "actor": "s1"})
+
+    def test_a_held_pick_waits_as_unsure_and_a_reversed_one_reads_from_the_other_end(self):
+        Decider.answers = {"pump": {"status": "held", "actor": "s1", "action": "adopt", "params": {"term": "gist:Equipment"}},
+                           "feeds": {"status": "decided", "actor": "s1", "action": "adopt_reversed",
+                                     "params": {"term": "gist:isConnectedTo", "match": "related"}}}
+        self.learner.learn(self.folder)
+        import approval
+        got = {e["change"].get("define_type") or e["change"].get("define_relation"): e for e in approval.queue(self.folder)}
+        self.assertEqual(got["pump"]["why"], "the learner is unsure of this term")
+        self.assertEqual(got["pump"]["change"], {"define_type": "pump", "term": "gist:Equipment"})
+        self.assertEqual(got["feeds"]["change"]["term"], "^gist:isConnectedTo")
+
+    def test_the_persons_verdict_is_the_outcome_and_the_term_is_saved_without_the_learners_note(self):
+        Decider.answers = {"pump": {"status": "decided", "actor": "s1", "action": "adopt",
+                                    "params": {"term": "gist:Equipment", "match": "broad"}},
+                           "feeds": {"status": "decided", "actor": "s1", "action": "none_fits"}}
+        self.learner.learn(self.folder)
+        from board import Board
+        Board(self.folder, "Ann").decide("approve", "all", "review")
+        outcomes = [r for p, r in Decider.seen if p == "/v1/s1/outcome"]
+        self.assertEqual(outcomes, [{"episode_id": "ep-pump", "label_source": "human", "feedback": "accept", "label": "optimal"}])
+        own = graphboard.build(self.folder)["style"]["types"]["pump"]
+        self.assertEqual((own["term"], own["match"], own["note"]), ("gist:Equipment", "broad", "moves water"))
+        self.assertNotIn("learned", own)
+        self.assertEqual(self.learner.learn(self.folder)[-1][:5], "feeds")      # only the word still with none is asked
+
+    def test_an_approval_with_no_person_behind_it_is_not_an_outcome(self):
+        Decider.answers = {"pump": {"status": "decided", "action": "adopt", "params": {"term": "gist:Equipment"}}}
+        self.learner.learn(self.folder)
+        from board import Board
+        Board(self.folder, "agent").decide("approve", "all")
+        self.assertFalse([p for p, r in Decider.seen if p == "/v1/s1/outcome"])
+
+    def test_the_skills_observers_read_what_the_learner_sends(self):
+        import importlib.util
+        def observer(skill):
+            spec = importlib.util.spec_from_file_location(skill, Path(__file__).parent / "skills/learner" / skill / "observers/state.py")
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module.observe
+        raw = self.learner.situation("pump", "type", "moves water", None, self.learner.candidates("pump", "type", [], self.folder),
+                                     ["Pump one"], "general")
+        seen = observer("adopt-term")(raw, "", None)
+        self.assertEqual(list(seen["candidates"]["terms"]), ["gist:Equipment"])
+        self.assertIn("moves water", seen["text"])
+        seen = observer("match-terms")({"a": {"term": "gist:Equipment"}, "b": {"term": "schema:Product", "label": "Product"}}, "", None)
+        self.assertIn("schema:Product", seen["text"])
+
+    def test_the_bench_holds_back_every_pack_word_with_its_term(self):
+        sys.path.insert(0, str(Path(__file__).parent / "bench"))
+        self.addCleanup(sys.path.remove, str(Path(__file__).parent / "bench"))
+        import terms
+        words = terms.gold()
+        self.assertGreater(len(words), 60)
+        self.assertTrue(all(graphboard.term_problem(g["word"], {"term": g["term"], "match": g["match"]}) is None for g in words))
+        self.assertEqual(len({(g["kind"], g["word"]) for g in words}), len(words))
+        self.assertIn("org", next(g for g in words if g["word"] == "organisation")["ontologies"])
+
+    def test_off_without_a_service_and_only_on_this_computer(self):
+        (self.folder.parent / "graphboard.yaml").write_text("same: {}\n")
+        self.assertIn("off", self.learner.learn(self.folder)[0])
+        (self.folder.parent / "graphboard.yaml").write_text("learner: {adopt-term: http://example.com:8098}\n")
+        with self.assertRaises(ValueError):
+            self.learner.learn(self.folder)
+
+    def test_match_gives_the_line_a_bridge_takes(self):
+        Decider.answers = {None: {"status": "decided", "actor": "s1", "action": "close_match"}}
+        line, got = self.learner.match("gist:Equipment", "schema:Product", self.folder)
+        self.assertEqual(line, "gist:Equipment skos:closeMatch schema:Product .")
+        self.assertEqual(Decider.seen[-1][1]["raw"]["a"]["term"], "gist:Equipment")

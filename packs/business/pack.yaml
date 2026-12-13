@@ -1,39 +1,40 @@
-# The business pack: what a map of a business may contain. Each type names its class in ontology/vocabulary.yaml;
-# the four fields the vocabulary has no term for are in ontology/extensions.yaml.
+# The business pack: what a map of a business may contain, each word a term of the catalog (ontologies.yaml) and
+# match: how near the word is to it (exact unless said; as SKOS's mapping properties, from the word to the term). How
+# these terms match the business models searched for them (Valueflows, BPMN, DMN, OCEL, BMM) is in ontology/mappings.ttl.
 title: Business
-vocabulary: ontology/vocabulary.yaml
+ontologies: [org, foaf, prov]
 types:
   organisation: {term: "org:Organization", color: "#64748b"}
   unit:         {term: "org:OrganizationalUnit", color: "#64748b"}
   role:         {term: "org:Role", color: "#0ea5a4"}
   person:       {term: "foaf:Person", color: "#0ea5a4"}
-  resource:     {term: "vf:EconomicResource", color: "#8b5cf6"}
-  process:      {term: "bpmn:Process", color: "#4f5bd5"}
-  activity:     {term: "bpmn:Activity", color: "#4f5bd5"}
-  event:        {term: "ocel:Event", color: "#94a3b8"}
-  decision:     {term: "dmn:Decision", color: "#f59e0b"}
+  resource:     {term: "prov:Entity", match: broad, color: "#8b5cf6"}
+  process:      {term: "prov:Plan", match: close, color: "#4f5bd5"}
+  activity:     {term: "gist:TaskTemplate", match: close, color: "#4f5bd5"}
+  event:        {term: "gist:Event", color: "#94a3b8"}
+  decision:     {term: "gist:Determination", match: close, color: "#f59e0b"}
   document:     {term: "foaf:Document", color: "#3b82f6"}
-  measure:      {term: "schema:StatisticalVariable", color: "#ef6c3b"}
-  goal:         {term: "bmm:Goal", color: "#22a55b"}
-  policy:       {term: "bmm:BusinessPolicy", color: "#a16207"}
+  measure:      {term: "gist:Aspect", match: close, color: "#ef6c3b"}
+  goal:         {term: "gist:Intention", color: "#22a55b"}
+  policy:       {term: "gist:Restriction", match: close, color: "#a16207"}
 # Each relation, as read from the item that has it and from the item it points to.
 relations:
-  unitOf:       [Part of, Units]
-  memberOf:     [Member of, Members]
-  holds:        [Holds, Held by]
-  roleIn:       [In, Roles]
-  partOf:       [Part of, Contains]
-  flowsTo:      [Then, After]
-  performedBy:  [Done by, Does]
-  uses:         [Uses, Used in]
-  produces:     [Writes, Written in]
-  makes:        [Makes, Made in]
-  ownedBy:      [Owned by, Owns]
-  occurrenceOf: [Occurrence of, Occurrences]
-  concerns:     [Concerns, Concerned in]
-  measures:     [Measures, Measured by]
-  serves:       [Serves, Served by]
-  goalOf:       [Goal of, Goals]
-  fills:        [Would fill, Options]
-  governs:      [Limits, Limited by]
-  providedBy:   [Supplied by, Supplies]
+  unitOf:       {term: "org:unitOf", labels: [Part of, Units]}
+  memberOf:     {term: "org:memberOf", labels: [Member of, Members]}
+  holds:        {term: "org:holds", match: close, labels: [Holds, Held by]}
+  roleIn:       {term: "org:postIn", match: close, labels: [In, Roles]}
+  partOf:       {term: "gist:isPartOf", labels: [Part of, Contains]}
+  flowsTo:      {term: "gist:precedes", labels: [Then, After]}
+  performedBy:  {term: "gist:hasParticipant", match: broad, labels: [Done by, Does]}
+  uses:         {term: "prov:used", match: close, labels: [Uses, Used in]}
+  produces:     {term: "prov:generated", match: close, labels: [Writes, Written in]}
+  makes:        {term: "prov:generated", match: broad, labels: [Makes, Made in]}
+  ownedBy:      {term: "^gist:owns", labels: [Owned by, Owns]}
+  occurrenceOf: {term: "gist:conformsTo", match: broad, labels: [Occurrence of, Occurrences]}
+  concerns:     {term: "gist:hasParticipant", match: close, labels: [Concerns, Concerned in]}
+  measures:     {term: "gist:refersTo", match: broad, labels: [Measures, Measured by]}
+  serves:       {term: "gist:contributesTo", labels: [Serves, Served by]}
+  goalOf:       {term: "^gist:hasGoal", labels: [Goal of, Goals]}
+  fills:        {term: "gist:conformsTo", match: close, labels: [Would fill, Options]}
+  governs:      {term: "^gist:isGovernedBy", labels: [Limits, Limited by]}
+  providedBy:   {term: "gist:hasGiver", match: close, labels: [Supplied by, Supplies]}

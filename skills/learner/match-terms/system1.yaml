@@ -1,0 +1,128 @@
+system1: v0
+name: match-terms
+version: 0.1.0
+observers:
+  next-action:
+    question:
+      type: choice
+      text: Which action comes next?
+      instructions: Answered by the Cascode harness; its text is x-cascode.instructions in this file.
+      options:
+        exact_match: A and B mean the same
+        close_match: A and B are near enough to use one for the other
+        broad_match: 'B is wider: A is one kind of B'
+        narrow_match: 'B is narrower: B is one kind of A'
+        related_match: related, but neither the same nor one a kind of the other
+        no_match: they do not match
+    adapters:
+      cascode: observers/next-action.cascode.yaml
+policies:
+  exact_match:
+    when:
+      observer: next-action
+      match: exact_match
+      min_confidence: 0.7
+    do: scripts/act.py
+    status: proposed
+    contract:
+      effects:
+      - tool: exact_match
+        risk: write
+  close_match:
+    when:
+      observer: next-action
+      match: close_match
+      min_confidence: 0.7
+    do: scripts/act.py
+    status: proposed
+    contract:
+      effects:
+      - tool: close_match
+        risk: write
+  broad_match:
+    when:
+      observer: next-action
+      match: broad_match
+      min_confidence: 0.7
+    do: scripts/act.py
+    status: proposed
+    contract:
+      effects:
+      - tool: broad_match
+        risk: write
+  narrow_match:
+    when:
+      observer: next-action
+      match: narrow_match
+      min_confidence: 0.7
+    do: scripts/act.py
+    status: proposed
+    contract:
+      effects:
+      - tool: narrow_match
+        risk: write
+  related_match:
+    when:
+      observer: next-action
+      match: related_match
+      min_confidence: 0.7
+    do: scripts/act.py
+    status: proposed
+    contract:
+      effects:
+      - tool: related_match
+        risk: write
+  no_match:
+    when:
+      observer: next-action
+      match: no_match
+      min_confidence: 0.5
+    do: scripts/act.py
+    status: proposed
+    contract:
+      effects:
+      - tool: no_match
+        risk: read
+guards:
+  effect_allowlist: true
+fallback: model
+x-cascode:
+  spec: 0-draft
+  config_version: 1
+  instructions: 'Two terms from published ontologies are shown with their definitions. Say how A matches B: exact_match
+    when they mean the same and either can stand for the other; close_match when near enough to use one for the
+    other in most cases; broad_match when B is wider than A (A is one kind of B); narrow_match when B is narrower
+    than A; related_match when they are related but neither the same nor one a kind of the other; no_match otherwise.'
+  gate:
+    read: 0.5
+    write: 0.7
+    destructive: 0.9
+    finish: 0.5
+  encoder:
+    history_steps: 0
+    budget_tokens: 4000
+  escalate: true
+  actions:
+    exact_match:
+      description: A and B mean the same
+    close_match:
+      description: A and B are near enough to use one for the other
+    broad_match:
+      description: 'B is wider: A is one kind of B'
+    narrow_match:
+      description: 'B is narrower: B is one kind of A'
+    related_match:
+      description: related, but neither the same nor one a kind of the other
+    no_match:
+      description: they do not match
+  environments:
+  - id: request
+    kind: harness-builtin
+    ref: cascode.serve.RequestEnv
+  state_observer: observers/state.py
+  pins:
+    skill_md_sha256: 623eaaac0021de23594ab26975f64cdc254694689521690a070bcdf50f65ed31
+    files:
+      observers/next-action.cascode.yaml: 30aac240953d0a706132bf11b2381d7e933246551b087211acdf655ed01551c8
+      observers/state.py: 356332067c6868e1799cb50e8082343e3e0baed325bd4eefb57a2c2c2e26ff46
+      scripts/act.py: eedddfd87869553b243af3f1c472b10a3f79fcba6c1de4e6eb582e543de04615

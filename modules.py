@@ -30,10 +30,11 @@ def listing(folder):
 
 
 def run(folder, name, dry_run=False, agent=None):
-    """Run one of the pack's tools on FOLDER. Returns text; changes it prints are submitted to the board, as AGENT's
-    (who asked for the run), with the tool's name as the activity."""
+    """Run one of the pack's tools on FOLDER, with the board's YAML on its stdin. Returns text; changes it prints are
+    submitted to the board, as AGENT's (who asked for the run), with the tool's name as the activity."""
     import approval
     import graphboard
+    import storage
     pack = graphboard.pack_of(folder)
     hit = [(role, s) for n, role, s in tools(pack) if n == name]
     if not hit:
@@ -44,7 +45,7 @@ def run(folder, name, dry_run=False, agent=None):
         raise ValueError(f"{name}: its script is not in the pack")
     try:
         done = subprocess.run([sys.executable, str(script), str(Path(folder).resolve())], capture_output=True,
-                              text=True, timeout=120, cwd=pack["folder"])
+                              text=True, timeout=120, cwd=pack["folder"], input=storage.of(folder).read() or "")
     except subprocess.TimeoutExpired:
         raise ValueError(f"{name} took too long")
     if done.returncode:

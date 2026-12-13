@@ -1,5 +1,6 @@
 """The window and the agent pack (window.py, packs/agent). Offline."""
 
+import boards_in_memory as mem  # first: every board in memory
 import json
 import tempfile
 import unittest
@@ -7,6 +8,7 @@ from pathlib import Path
 
 import graphboard
 import ledger
+import storage
 import window
 
 BOARD = """domain: t
@@ -61,7 +63,7 @@ def make(root, name="b", board=BOARD, client="name: T\\npack: memory\\nmodules: 
     (folder / "notes").mkdir(parents=True)
     (folder / "notes" / "x.md").write_text("line one\nOrtiz can come tomorrow\n")
     (folder / "client.yaml").write_text(client.replace("\\n", "\n") + extra)
-    (folder / "board.yaml").write_text(board)
+    mem.put(folder, board)
     return folder
 
 
@@ -137,7 +139,7 @@ items:
         self.assertEqual(["memory:ortiz-plumbing"], [c["id"] for c in mine])
         self.assertEqual("memory", mine[0]["board"])
         self.assertIn("memory:ortiz-plumbing", window.rank(folder, "Ortiz plumber"))
-        self.assertNotIn("ortiz-plumbing", (folder / "board.yaml").read_text())   # never copied
+        self.assertNotIn("ortiz-plumbing", mem.board(folder))   # never copied
 
     def test_see_line_written(self):
         w = window.window(self.folder, message="leak")
@@ -149,7 +151,7 @@ items:
         self.assertTrue(rows[0]["text_hash"].startswith("sha256:"))
         import hashlib
         self.assertEqual("sha256:" + hashlib.sha256(w["text"].encode()).hexdigest(), rows[0]["text_hash"])
-        state = json.loads((self.folder / ".graphboard" / "windows" / "agent.json").read_text())
+        state = storage.of(self.folder).get("windows/agent")
         self.assertEqual(1, state["turn"])
         self.assertEqual(1, state["seen"]["fix-leak"])
         self.assertIsNone(window.window(self.folder, record=False)["see"])
@@ -160,9 +162,7 @@ items:
         self.assertEqual(first, window.rank(self.folder, "plumber leak"))
         self.assertNotIn("stale", first)
         self.assertEqual([], window.rank(self.folder, ""))                        # small talk brings nothing
-        state = self.folder / ".graphboard" / "windows"
-        state.mkdir(parents=True)
-        (state / "agent.json").write_text(json.dumps({"salience": {first[0]: 0.0}}))
+        storage.of(self.folder).put("windows/agent", {"salience": {first[0]: 0.0}})
         self.assertNotEqual(first[0], window.rank(self.folder, "plumber leak")[0])
 
     def test_action_items_and_candidates(self):
@@ -226,7 +226,7 @@ class Salience(unittest.TestCase):
         for _ in range(4):
             see = window.window(self.folder, message="plumber leak")["see"]
         approval.save(self.folder, [{"set": "ortiz", "checked": "yes"}], agent="agent", cause=see)   # it used ortiz
-        board, main, sees = ((self.folder / "board.yaml").read_text(), ledger.lines(self.folder),
+        board, main, sees = (mem.board(self.folder), ledger.lines(self.folder),
                              ledger.lines(self.folder, see=True))
         scores = window.score_salience(self.folder, "agent")
         self.assertEqual(0.6, scores["ortiz"])                      # 0.5, and 0.1 for the one turn it was used
@@ -234,7 +234,7 @@ class Salience(unittest.TestCase):
         now = window.rank(self.folder, "plumber leak")
         self.assertLess(now.index("ortiz"), now.index("lakeview"))
         self.assertEqual(4, window.load_state(self.folder, "agent")["seen"]["ortiz"])
-        self.assertEqual(board, (self.folder / "board.yaml").read_text())          # window state, not a claim
+        self.assertEqual(board, mem.board(self.folder))          # window state, not a claim
         self.assertEqual((main, sees), (ledger.lines(self.folder), ledger.lines(self.folder, see=True)))
 
     def test_rule_by_hand(self):
@@ -249,7 +249,7 @@ class Salience(unittest.TestCase):
         ids = [c["id"] for c in window.window(self.folder, message="plumber leak")["claims"]]
         self.assertNotIn("ortiz", ids)
         self.assertNotIn("fix-leak", ids)                                         # out of its own window, pinned or not
-        self.assertIn("fix-leak", (self.folder / "board.yaml").read_text())       # still on the board
+        self.assertIn("fix-leak", mem.board(self.folder))       # still on the board
         ids = [c["id"] for c in window.window(self.folder, message="plumber leak")["claims"]]
         self.assertIn("ortiz", ids)
 
@@ -264,35 +264,35 @@ class Archive(unittest.TestCase):
 
     def items(self):
         import yaml
-        return yaml.safe_load((self.folder / "board.yaml").read_text())["items"]
+        return yaml.safe_load(mem.board(self.folder))["items"]
 
     def test_archive_then_restore_gives_the_same_board(self):
         before = self.items()
         line = window.archive(self.folder, "lakeview", "agent")
         self.assertEqual(("archive", "agent", [{"drop": "lakeview"}]), (line["op"], line["agent"], line["changes"]))
         self.assertNotIn("lakeview", self.items()["fact"])
-        kept = self.folder / ".graphboard" / "archive" / "lakeview.yaml"
-        self.assertTrue(kept.is_file())
-        self.assertEqual((self.folder / "board.yaml").read_text(), ledger.replay(self.folder))
+        kept = storage.of(self.folder)
+        self.assertIn("archive/lakeview", kept.keys("archive/"))
+        self.assertEqual(mem.board(self.folder), ledger.replay(self.folder))
         line = window.restore(self.folder, "lakeview", "agent")
         self.assertEqual(("restore", "lakeview"), (line["op"], line["item"]))
         self.assertEqual(before, self.items())
-        self.assertFalse(kept.exists())
-        self.assertEqual((self.folder / "board.yaml").read_text(), ledger.replay(self.folder))
+        self.assertEqual(kept.keys("archive/"), [])
+        self.assertEqual(mem.board(self.folder), ledger.replay(self.folder))
         self.assertTrue(ledger.verify(self.folder)[0])
         with self.assertRaises(ValueError):
             window.restore(self.folder, "lakeview")                                # not archived any more
 
     def test_refused_pinned_and_another_agents_task(self):
-        board = (self.folder / "board.yaml").read_text()
+        board = mem.board(self.folder)
         for item in ("fix-leak", "stale", "t-4"):            # pinned goal, pinned fact, someone else's task
             with self.assertRaisesRegex(ValueError, "refused"):
                 window.archive(self.folder, item, "agent")
-        self.assertEqual(board, (self.folder / "board.yaml").read_text())
+        self.assertEqual(board, mem.board(self.folder))
         self.assertEqual([], ledger.lines(self.folder))
         window.archive(self.folder, "t-3", "agent")                               # its own task
         window.archive(self.folder, "stale", "person", person=True)               # a person may
-        self.assertEqual((self.folder / "board.yaml").read_text(), ledger.replay(self.folder))
+        self.assertEqual(mem.board(self.folder), ledger.replay(self.folder))
 
     def test_retention_rules(self):
         import datetime
@@ -310,7 +310,7 @@ class Archive(unittest.TestCase):
         self.assertIn("rule 4: forget is not done here (evict, archive); skipped", done)
         self.assertEqual(["t-3", "t-4"], window.load_state(folder, "agent")["evicted"])
         self.assertEqual("retention", ledger.lines(folder)[-1]["agent"])
-        self.assertEqual((folder / "board.yaml").read_text(), ledger.replay(folder))
+        self.assertEqual(mem.board(folder), ledger.replay(folder))
 
 
 if __name__ == "__main__":

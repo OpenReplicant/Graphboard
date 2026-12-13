@@ -1,5 +1,5 @@
 """Score salience in one agent's window state from the ledger (window.salience_rule): items the agent used go up, items
-shown turn after turn and never used go down. Window state only: board.yaml and the ledger are not touched.
+shown turn after turn and never used go down. Window state only: the board and the ledger are not touched.
 
     salience.py FOLDER [AGENT]      AGENT defaults to "agent"; prints id and salience, highest first"""
 import sys

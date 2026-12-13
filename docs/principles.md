@@ -45,6 +45,8 @@ only). Working 2026-12-06: openrouter (Nemotron free), groq (`openai/gpt-oss-120
 `qwen/qwen3.8-27b`), gemini (`gemini-3.5-flash-lite`; `gemini-2.5-flash` is closed to new users). Mistral ended its
 free API and was removed. Cloudflare is not wired.
 
+> **Removed 2026-12-12** (Substrate S-246, S-247): `extract.py`, `policy/` and the extraction benches (`bench/pet_*`, `bench/redocred*`, `bench/against.py`) are gone. Extraction now runs in Cognee (`graphboard_cognee/extractor.py`, NuExtract under the quote rule). The measurements below stay as the record; the code is at `578221f`.
+
 ## Measured on Re-DocRED (2026-12-06; `bench/redocred.py`, `bench/redocred_gliner.py`; dev_revised, 40 documents, seed 1)
 Person / organisation / location entities (473), first mention each, sentence by sentence. Wikipedia text, three clean
 types, one wording written before the data, so this does not yet say anything about business text.

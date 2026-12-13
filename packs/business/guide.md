@@ -6,7 +6,8 @@ step, something typed twice.
 
 ## Types and relations
 
-Classes are in `ontology/vocabulary.yaml`; the four fields it lacks are in `ontology/extensions.yaml`.
+Each type and relation names its term from the catalog in `pack.yaml`; how those match BPMN, Valueflows, DMN, OCEL and
+BMM is in `ontology/mappings.ttl`.
 
 | Type | Means | Relations and fields |
 | --- | --- | --- |

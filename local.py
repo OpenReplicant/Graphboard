@@ -3,7 +3,6 @@
     model:
       gateway: http://127.0.0.1:8080/anthropic   anything that speaks Anthropic's Messages API (here, Bifrost)
       name: lmstudio/k2-horizon-3.7b             as the gateway names it
-      upstream: http://127.0.0.1:1234            optional: where the gateway made by `gateway` sends requests
       token_env: GRAPHBOARD_GATEWAY_KEY              optional: the variable holding the gateway's key
       small: nim/thinkingmachines/inkling-2-mini  optional: the model Claude Code uses for its small, background work
                                                    (titles, summaries, the "haiku" slot); the rest uses `name`
@@ -15,24 +14,16 @@ login to send anywhere, and none of your settings, memory or plugins: it starts 
 import json
 import os
 import re
-import shutil
-import subprocess
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 import yaml
 
 import approval
 import graphboard
-import providers
-import recall
 from board import Board
 
 CONFIG = "graphboard.yaml"
 SKILL = graphboard.HERE / "skills" / "local" / "SKILL.md"
-GATEWAY = "http://127.0.0.1:8080/anthropic"
-UPSTREAM = "http://127.0.0.1:1234"
 PLACEHOLDER = "graphboard-local"                 # a key that is nobody's: without one, a saved login would be sent
 # Variables that could point Claude Code somewhere else or hand it a credential.
 FOREIGN = re.compile(r"^(ANTHROPIC_|CLAUDE|AWS_BEARER|CLOUD_ML|VERTEX_)")
@@ -145,91 +136,3 @@ def chat_command(folder, claude, message, cfg):
             "--mcp-config", json.dumps(graphboard.mcp_config(folder)), "--allowedTools", "mcp__graphboard",
             "--disallowedTools", *[f"mcp__graphboard__{tool}" for tool in SPARE], "--system-prompt", SKILL.read_text(),
             *([] if cfg.get("gateway") else ["--no-session-persistence"])]
-
-
-def create(root, name, gateway=GATEWAY, upstream=UPSTREAM, token_env=None):
-    """A new instance: its settings, one blank board, and the gateway's configuration."""
-    root = Path(root).expanduser().resolve()
-    if (root / CONFIG).exists():
-        raise ValueError(f"{root / CONFIG} is already there")
-    root.mkdir(parents=True, exist_ok=True)
-    model = {"gateway": gateway, "name": name, "upstream": upstream, **({"token_env": token_env} if token_env else {}), "max_output": 4096}
-    (root / CONFIG).write_text(yaml.safe_dump({"model": model}, sort_keys=False))
-    folder = graphboard.new_client(root, "mind", pack=graphboard.GENERAL)
-    info = yaml.safe_load((folder / "client.yaml").read_text()) or {}
-    info["web"] = False                          # web search is Anthropic's; a local model has none
-    (folder / "client.yaml").write_text(yaml.safe_dump(info, sort_keys=False, allow_unicode=True))
-    provider = name.split("/")[0] if "/" in name else "local"
-    gateway_dir = root / ".gateway"
-    gateway_dir.mkdir(exist_ok=True)
-    (gateway_dir / "config.json").write_text(json.dumps({
-        "$schema": "https://www.getbifrost.ai/schema",
-        "providers": {provider: {"keys": [{"name": f"{provider}-key", "value": "not-needed", "models": ["*"], "weight": 1.0}],
-                                 "network_config": {"base_url": upstream, "allow_private_network": True,
-                                                    "default_request_timeout_in_seconds": 600},
-                                 "custom_provider_config": {"base_provider_type": "openai"}}},
-        "client": {"enforce_auth_on_inference": False}}, indent=1))
-    gateway_dir.chmod(0o777)                      # the container writes its database here
-    (gateway_dir / "config.json").chmod(0o666)
-    return folder
-
-
-def container(root):
-    return "graphboard-gateway-" + graphboard.slugify(Path(root).resolve().name)
-
-
-def gateway(root, down=False, run=subprocess.run, have=None):
-    """Start (or stop) Bifrost for this instance: only on this machine, from an image already here."""
-    root = Path(root).expanduser().resolve()
-    cfg, docker = config(root), shutil.which("docker")
-    if not cfg or not cfg.get("gateway") or not docker:
-        raise ValueError("needs an instance (graphboard.py instance) and docker")
-    if down:
-        done = run([docker, "stop", container(root)], capture_output=True, text=True)
-    else:
-        port = re.search(r":(\d+)", cfg["gateway"].split("//", 1)[1])
-        try:
-            wanted = providers.named((root / ".gateway" / "config.json").read_text())
-        except FileNotFoundError:
-            wanted = []
-        have = {n: v for n, v in (providers.keys() if have is None else have).items() if n in wanted}
-        # "-e NAME" with no value: docker takes it from our environment, so no key appears on a command line
-        done = run([docker, "run", "-d", "--rm", "--name", container(root), "--pull", "never", "--network", "host",
-                    "-e", "APP_HOST=127.0.0.1", "-e", f"APP_PORT={port[1] if port else 8080}",
-                    *[x for n in have for x in ("-e", n)], "-v", f"{root / '.gateway'}:/app/data", "maximhq/bifrost:latest"],
-                   capture_output=True, text=True, **({"env": {**os.environ, **have}} if have else {}))
-    if done.returncode:
-        raise ValueError(done.stderr.strip() or "docker failed")
-    return f"gateway {'stopped' if down else 'started'}: {container(root)}"
-
-
-def check(root, send=None):
-    """One small request through the gateway, asking the model to call a tool. Returns what happened."""
-    root = Path(root).expanduser().resolve()
-    cfg = config(root)
-    if not cfg:
-        raise ValueError(f"{root} is not an instance: no {CONFIG}")
-    if not cfg.get("gateway"):
-        return f"{cfg['name']} runs on your Claude login; there is no gateway to check"
-    body = {"model": cfg["name"], "max_tokens": 600, "stream": False,
-            "messages": [{"role": "user", "content": "Save a note that says: hello. Use the tool."}],
-            "tools": [{"name": "note", "description": "Save text as a note",
-                       "input_schema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}]}
-
-    def post():
-        request = urllib.request.Request(str(cfg["gateway"]).rstrip("/") + "/v1/messages", json.dumps(body).encode(),
-                                         {"Content-Type": "application/json", "anthropic-version": "2023-06-01",
-                                          "Authorization": f"Bearer {token(cfg)}"})
-        with urllib.request.urlopen(request, timeout=600) as response:
-            return json.load(response)
-
-    try:
-        answer = (send or post)()
-    except urllib.error.HTTPError as error:
-        raise ValueError(f"the gateway refused ({error.code}): {error.read().decode(errors='replace')[:300]}")
-    except (urllib.error.URLError, OSError, json.JSONDecodeError) as error:
-        raise ValueError(f"no answer from {cfg['gateway']}: {error}. Is the gateway up (graphboard.py gateway {root})?")
-    called = [b for b in answer.get("content", []) if b.get("type") == "tool_use"]
-    if not called:
-        raise ValueError(f"{cfg['name']} answered but did not call the tool; graphboard needs a model that can")
-    return f"{cfg['name']} answers through {cfg['gateway']} and can call tools"
