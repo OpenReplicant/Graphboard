@@ -7,8 +7,8 @@ never merges by itself. Surely the same: the model is told to add to that item. 
 user. Surely different: nothing happens. Every question and answer goes to .graphboard/same.jsonl, and so does what the
 user then says about a held item: approving it as new says different, "it is X" says same, rejecting it says neither.
 
-The two shipped lines belong to this wording and Decider Flash v1.3 v4-noncausal: bench/resolve.py set them on half
-of bench/pairs.yaml, made-up pairs, and saw one wrong "same" on the other half. `graphboard.py calibrate ROOT` shows what
+The two shipped lines belong to this wording and Decider Flash v1.3 v4-noncausal: a bench since removed set them on half
+of its made-up pairs, and saw one wrong "same" on the other half. `graphboard.py calibrate ROOT` shows what
 the user's answers support (calibrate.py) and, run by the user with --apply, writes ROOT/same-lines.yaml for the
 model that gave them. Change WORDING, change WORDING_ID."""
 

@@ -58,5 +58,5 @@ business prospecting skills. Their usage is in each file's docstring.
 ## Docs
 
 `HANDOFF.md` (state), `docs/principles.md`, `docs/theory.md` (the ideas), `docs/distro-check-2026-12-12.md` (what
-Cognee replaced), `docs/ontology-catalogs-2026-12-12.md`, `docs/recall-plan.md`. History is in git and in Substrate's
+Cognee replaced), `docs/ontology-catalogs-2026-12-12.md`. History is in git and in Substrate's
 `DECISIONS.md`.

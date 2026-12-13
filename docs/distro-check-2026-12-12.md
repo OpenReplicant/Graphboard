@@ -26,7 +26,7 @@ Each row was checked against Cognee's code at that commit.
 | `history.py` (`was:` values) | Conflicts with `kind: time_varying` | **Keep** for now; check whether a conflict row can hold what `was:` does. |
 | `reshape.py` (rename, merge, retype) | Nothing for a person to do this | **Keep**, rewritten over nodes. |
 | `mcp_server.py` (checked edits, find, context, query) | cognee-mcp: remember, recall, forget, improve, status; no graph edits | **Keep the edit tools**; serve them and Cognee's from one MCP server (cognee-mcp has a tool registry). |
-| `selfmap.py` (a board of graphboard's code) | A code graph (`remember` with `content_type: code`) | **Check**: if Cognee's code graph holds what the self board does, drop `selfmap.py`. |
+| `selfmap.py` (a board of graphboard's code) | A code graph (`remember` with `content_type: code`) | **Dropped** (2026-12-12, owner). |
 | `window.py`, `boardenv.py`, `cascode_board.py` | Nothing like them | **Keep**: an agent's view under a budget, and the board as Cascode's environment. |
 | `compat.py`, `expr.py`, `modules.py`, `sealing.py` | Nothing like them | **Keep**. |
 | `views.js`, `page.html` (the drawn map) | A graph visualizer and a frontend | **Keep** as the desktop's view (S-236); compare with Cognee's visualizer later. |
