@@ -217,6 +217,7 @@ u:Organization <http://www.w3.org/2000/01/rdf-schema#subClassOf> l:Aggregate .""
         terms = {v["name"]: v for kind, v in nodes.values() if kind == "term"}
         self.assertEqual(terms["u:Organization"]["parents"], ["l:Aggregate"])
         self.assertEqual([r for _, _, r, _ in edges], ["subClassOf"])
+        self.assertEqual(terms["u:Organization"]["matches"], [])
         self.assertEqual(sum(1 for kind, _ in nodes.values() if kind == "ontology"), 3)
 
     def test_every_listed_ontology_is_pinned(self):
@@ -224,49 +225,25 @@ u:Organization <http://www.w3.org/2000/01/rdf-schema#subClassOf> l:Aggregate .""
         found = ontologies.manifest()
         self.assertTrue(set(found["default"]) <= set(found["ontologies"]))
         for entry in [*found["ontologies"].values(), *found["bridges"].values()]:
-            self.assertRegex(entry["sha256"], r"^[0-9a-f]{64}$")
-            self.assertTrue(entry["url"].startswith(("https://", "http://")))
-        for entry in found["mappings"].values():
             if entry.get("file"):
                 self.assertTrue((ontologies.HERE / entry["file"]).is_file(), entry["file"])
             else:
                 self.assertRegex(entry["sha256"], r"^[0-9a-f]{64}$")
+                self.assertTrue(entry["url"].startswith(("https://", "http://")))
 
-    MAPPINGS = """# curie_map:
-#   u: https://example.org/u/
-#   l: https://example.org/l/
-#   x: https://example.org/x/
-# mapping_set_id: https://example.org/set
-subject_id\tpredicate_id\tobject_id\tmapping_justification\tconfidence\tcomment
-u:Organization\tskos:exactMatch\tx:Org\tsemapv:ManualMappingCuration\t0.95\tsame thing
-u:Organization\tskos:broadMatch\tl:Aggregate\tsemapv:ManualMappingCuration\t0.9\t
-u:isPartOf\tskos:exactMatch\tx:partOf\tsemapv:ManualMappingCuration\t0.5\ttoo unsure
-u:isPartOf\tskos:closeMatch\tx:within\tsemapv:ManualMappingCuration\t\t
-x:Unit\tskos:narrowMatch\tx:Team\tsemapv:ManualMappingCuration\t1.0\tneither side catalogued
-"""
+    MAPPINGS = """@prefix u: <https://example.org/u/> . @prefix l: <https://example.org/l/> . @prefix x: <https://example.org/x/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+u:Organization owl:equivalentClass x:Org ; skos:broadMatch l:Aggregate .
+u:isPartOf skos:closeMatch x:within .
+x:Unit skos:narrowMatch x:Team ."""
 
-    def test_each_mapping_is_joined_to_the_terms_it_names(self):
+    def test_a_bridge_matches_terms_from_both_sides(self):
         from graphboard_cognee import ontologies
-        nodes, edges = ontologies.built([*self.sources(), {"prefix": "m", "role": "mappings", "text": self.MAPPINGS}])
-        found = {v["name"]: v for kind, v in nodes.values() if kind == "mapping"}
-        self.assertEqual(len(found), 5)
-        first = found["u:Organization skos:exactMatch x:Org"]
-        self.assertEqual((first["kind"], first["confidence"], first["object_iri"], first["set"]),
-                         ("class", 0.95, "https://example.org/x/Org", "https://example.org/set"))
-        self.assertEqual(found["u:isPartOf skos:closeMatch x:within"]["confidence"], None)
-        self.assertEqual(found["x:Unit skos:narrowMatch x:Team"]["kind"], "")
-        names = sorted(r for _, _, r, _ in edges)
-        self.assertEqual(names.count("broadMatch"), 1)      # both terms catalogued: a direct edge too
-        self.assertEqual(names.count("subject_id"), 4)      # every mapping whose subject is catalogued
-        self.assertEqual(names.count("object_id"), 1)
-
-    def test_only_sure_exact_broad_and_narrow_matches_become_axioms(self):
-        from rdflib import Graph, URIRef
-        from graphboard_cognee import ontologies
-        nodes, _ = ontologies.built([*self.sources(), {"prefix": "m", "role": "mappings", "text": self.MAPPINGS}])
-        g = Graph().parse(data=ontologies.equivalences([v for k, v in nodes.values() if k == "mapping"]),
-                          format="turtle")
-        u, l, x = "https://example.org/u/", "https://example.org/l/", "https://example.org/x/"
-        owl, rdfs = "http://www.w3.org/2002/07/owl#", "http://www.w3.org/2000/01/rdf-schema#"
-        self.assertEqual(set(g), {(URIRef(u + "Organization"), URIRef(owl + "equivalentClass"), URIRef(x + "Org")),
-                                  (URIRef(u + "Organization"), URIRef(rdfs + "subClassOf"), URIRef(l + "Aggregate"))})
+        nodes, edges = ontologies.built([*self.sources(), {"prefix": "m", "role": "bridge", "text": self.MAPPINGS}])
+        terms = {v["name"]: v for kind, v in nodes.values() if kind == "term"}
+        self.assertEqual(terms["u:Organization"]["matches"], [{"predicate": "owl:equivalentClass", "term": "x:Org"},
+                                                              {"predicate": "skos:broadMatch", "term": "l:Aggregate"}])
+        self.assertEqual(terms["l:Aggregate"]["matches"], [{"predicate": "skos:narrowMatch", "term": "u:Organization"}])
+        self.assertEqual(terms["u:isPartOf"]["matches"], [{"predicate": "skos:closeMatch", "term": "x:within"}])
+        self.assertEqual(sorted(r for _, _, r, _ in edges), ["broadMatch", "subClassOf"])   # both sides catalogued
+        self.assertFalse(any(kind == "mapping" for kind, _ in nodes.values()))

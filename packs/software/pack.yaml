@@ -3,26 +3,27 @@ title: Software system
 modules: [design]
 encoders:
   python: {run: scripts/python_map.py, does: "modules, imports and named files from the source saved in material/code"}
+ontologies: [schema, prov, foaf]
 types:
   system:    {term: "schema:SoftwareApplication"}
   module:    {term: "schema:SoftwareSourceCode"}
   service:   {term: "schema:WebAPI"}
-  process:   {note: "something that runs: a server, a command, a hook", color: "#f97316"}
+  process:   {term: "prov:SoftwareAgent", match: close, note: "something that runs: a server, a command, a hook", color: "#f97316"}
   datafile:  {term: "schema:Dataset"}
-  interface: {}
-  library:   {}
+  interface: {term: "gist:ServiceSpecification", match: close}
+  library:   {term: "schema:SoftwareSourceCode", match: broad}
   person:    {term: "foaf:Person"}
-  slot:      {note: "something the system needs, and what an option must be like to fill it", color: "#f59e0b"}
-  option:    {note: "something that could fill a slot", color: "#64748b"}
-  catalog:   {note: "a set of options, or of places to search for them"}
+  slot:      {term: "gist:Requirement", match: close, note: "something the system needs, and what an option must be like to fill it", color: "#f59e0b"}
+  option:    {term: "gist:CatalogItem", match: close, note: "something that could fill a slot", color: "#64748b"}
+  catalog:   {term: "gist:Collection", match: broad, note: "a set of options, or of places to search for them"}
 relations:
-  partOf:  {labels: [Part of, Contains], affects: target}
-  imports: {labels: [Imports, Imported by], affects: source}
-  reads:   {labels: [Reads, Read by], affects: source}
-  writes:  {labels: [Writes, Written by]}
-  calls:   {labels: [Calls, Called by], affects: source}
-  serves:  {labels: [Serves, Served by]}
-  ownedBy: {labels: [Owned by, Owns]}
-  fills:   {labels: [Would fill, Options]}
-  listedIn: {labels: [Listed in, Lists]}
-  needs:   {labels: [Needs, Needed by], affects: source}
+  partOf:  {term: "gist:isPartOf", labels: [Part of, Contains], affects: target}
+  imports: {term: "gist:requires", match: broad, labels: [Imports, Imported by], affects: source}
+  reads:   {term: "prov:used", match: close, labels: [Reads, Read by], affects: source}
+  writes:  {term: "prov:generated", match: close, labels: [Writes, Written by]}
+  calls:   {term: "gist:requires", match: broad, labels: [Calls, Called by], affects: source}
+  serves:  {term: "gist:contributesTo", labels: [Serves, Served by]}
+  ownedBy: {term: "^gist:owns", labels: [Owned by, Owns]}
+  fills:   {term: "gist:conformsTo", match: close, labels: [Would fill, Options]}
+  listedIn: {term: "gist:isMemberOf", labels: [Listed in, Lists]}
+  needs:   {term: "gist:requires", labels: [Needs, Needed by], affects: source}

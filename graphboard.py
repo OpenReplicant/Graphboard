@@ -129,23 +129,50 @@ NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,59}$")
 RESERVED = {"title", "description", "evidence", "type", "types", "relations", "requires", "proof", "derive", "was", "aliases", "link_fields"}
 
 
+MATCH = ("exact", "close", "broad", "narrow", "related")
+
+
+@functools.cache
+def catalogued():
+    """{prefix: namespace}: the ontologies of the catalog (ontologies.yaml), whose terms a board's words name."""
+    import ontologies
+    return {p: str(e["namespace"]) for p, e in ontologies.manifest()["ontologies"].items()}
+
+
+def term_problem(name, spec):
+    """Why the term SPEC names for the word NAME is not a catalog term (a type's class or a relation's property, written
+    prefix:Name, ^prefix:name for a property read from target to source), or None. match: says how near the word is
+    (exact, the default; close, broad, narrow or related, as SKOS's mapping properties)."""
+    term = str(spec.get("term") or "")
+    prefix, _, local = term.removeprefix("^").partition(":")
+    if not term:
+        return f"{name} needs a term: a class or property from the catalog (graphboard.py ontologies search)"
+    if prefix not in catalogued() or not local:
+        return f"{name}: {term} is not a term of the catalog's ontologies ({', '.join(catalogued())})"
+    if spec.get("match", "exact") not in MATCH:
+        return f"{name}: match should be one of {', '.join(MATCH)}"
+    return None
+
+
 def type_spec(name, spec):
-    """A type as written (nothing, a term, or a mapping) made whole: it always has a term and a colour."""
+    """A type as written (a term, or a mapping with term) made whole: it always has a colour; term is None when
+    the word names none."""
     spec = {"term": spec} if isinstance(spec, str) else dict(spec or {})
-    spec["term"] = str(spec.get("term") or f"mk:{name}")
+    spec["term"] = str(spec["term"]) if spec.get("term") else None
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(spec.get("color"))):
         spec["color"] = PALETTE[sum(map(ord, str(name))) % len(PALETTE)]
     return spec
 
 
 def relation_spec(name, spec):
-    """(labels, affects, term). Written as [from-label, to-label], or {labels, affects: source|target, term}.
-    affects: source means a change to the target affects the item that has the relation; target, the other way; both."""
+    """(labels, affects, term). Written as {term, labels, affects: source|target|both, match}. affects: source means a
+    change to the target affects the item that has the relation; target, the other way; both. term is None when the
+    word names none."""
     spec = {"labels": spec} if isinstance(spec, list) else dict(spec or {})
     labels = spec.get("labels")
     labels = [str(l) for l in labels[:2]] if isinstance(labels, list) and len(labels) >= 2 else [str(name), f"{name} of"]
     affects = spec.get("affects") if spec.get("affects") in ("source", "target", "both") else None
-    return labels, affects, str(spec.get("term") or f"mk:{name}")
+    return labels, affects, str(spec["term"]) if spec.get("term") else None
 
 
 def vocabulary(types, relations):
@@ -240,7 +267,9 @@ def load_pack(name, also=()):
         raise ValueError(f"no module called {unknown[0]!r} in {PACKS}")
     cards = [yaml.safe_load(CORE.read_text()), *[modules_in(PACKS)[m] for m in taken if m != folder.name], spec]
     words = [vocabulary(c.get("types"), c.get("relations")) for c in cards]
-    return {"name": folder.name, "folder": folder, "card": spec, "modules": taken,
+    import ontologies
+    chosen = [*ontologies.manifest()["default"], *(o for c in cards for o in many(c.get("ontologies")))]
+    return {"name": folder.name, "folder": folder, "card": spec, "modules": taken, "ontologies": list(dict.fromkeys(chosen)),
             **{k: {n: v for w in words for n, v in w[k].items()} for k in words[0]},
             "gaps": getattr(code, "gaps", lambda items: []), "numbers": getattr(code, "numbers", lambda items: []),
             "module": code}
@@ -281,12 +310,17 @@ def map_vocabulary(pack, doc, problems):
     except (AttributeError, TypeError, ValueError):
         problems.append("ontology: should have types and relations, each a mapping")
         extra = vocabulary(None, None)
+    named = lambda v: v if isinstance(v, dict) else {}
     for kind in ("types", "relations"):
         for name in extra[kind]:
+            written = named(own.get(kind)).get(name)
             if not NAME.match(name) or (kind == "relations" and name in RESERVED):
                 problems.append(f"ontology: {name!r} cannot be used as a name")
             elif name in pack[kind]:
                 problems.append(f"ontology: the pack already defines {name}")
+            elif (spec := {"term": written} if isinstance(written, str) else named(written)).get("term") and (
+                    bad := term_problem(name, spec)):     # no term yet: the learner adopts one; none is minted
+                problems.append(f"ontology: {bad}")
     return {k: {**extra[k], **pack[k]} for k in ("types", "relations", "affects", "relation_terms")}
 
 
@@ -309,7 +343,7 @@ def build(folder, doc=None):
     except (ValueError, OSError, yaml.YAMLError, KeyError) as e:
         problems.append(f"pack cannot be loaded: {squash(e)}")
         return data
-    data["pack"], data["modules"] = pack["name"], list(pack["modules"])
+    data["pack"], data["modules"], data["ontologies"] = pack["name"], list(pack["modules"]), pack["ontologies"]
     info = folder / "client.yaml"
     try:
         data["title"] = str((yaml.safe_load(info.read_text()) or {}).get("name") or data["title"])
@@ -324,7 +358,7 @@ def build(folder, doc=None):
                 return data
             doc = yaml.safe_load(text) or {}
         pack = load_pack(pack["name"], (*pack["modules"], *spoken(pack, doc)))
-        data["modules"] = list(pack["modules"])
+        data["modules"], data["ontologies"] = list(pack["modules"]), pack["ontologies"]
         words = map_vocabulary(pack, doc, problems)
         TYPES, RELATIONS = words["types"], words["relations"]
         data["style"] = {"types": TYPES, "relations": RELATIONS}
@@ -437,8 +471,9 @@ def apply_changes(doc, changes, folder):
     - {drop: name}                                 remove the item.
     - {ask: text, about: name}                     add a question for the client.
     - {answered: text}                             remove the question with that text (or starting with it).
-    - {define_type: name, term: t, note: n}        add or change one of the board's own types.
-    - {define_relation: name, labels: [from, to], affects: source|target, term: t}
+    - {define_type: name, term: t, note: n}        add or change one of the board's own types; t is a class of the
+                                                   catalog (graphboard.py ontologies search), match: how near it is.
+    - {define_relation: name, term: t, labels: [from, to], affects: source|target}  t a property of the catalog.
     - {drop_type: name} / {drop_relation: name}    remove one of the board's own, if nothing uses it.
     - rename, merge, retype, rename_type, rename_relation: see reshape.py.
     """

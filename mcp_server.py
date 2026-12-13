@@ -134,8 +134,8 @@ def server(folder, actor="agent"):
         style = data.get("style", {})
         files = [str(p.relative_to(folder)) for sub in ("material", "notes", "analysis")
                  for p in sorted((folder / sub).rglob("*")) if p.is_file()]
-        out = [f"{data['title']} (pack {data.get('pack')}); web research {'on' if graphboard.web_allowed(folder) else 'off'}",
-               "types: " + (", ".join(f"{n} = {s['term']}" for n, s in style.get("types", {}).items()) or "none"),
+        out = [f"{data['title']} (pack {data.get('pack')}; ontologies {', '.join(data.get('ontologies', []))}); web research {'on' if graphboard.web_allowed(folder) else 'off'}",
+               "types: " + (", ".join(f"{n} = {s['term'] or 'no term yet'}" + (f" ({s['match']})" if s.get('match') else "") for n, s in style.get("types", {}).items()) or "none"),
                "relations: " + (", ".join(f"{n} [{l[0]} / {l[1]}]" + (f" affects {data['affects'][n]}" if n in data.get("affects", {}) else "")
                                           for n, l in style.get("relations", {}).items()) or "none"),
                f"{len(data['items'])} items:", *["  " + graph.line(i) for i in data["items"][:150]]]

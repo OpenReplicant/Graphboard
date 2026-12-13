@@ -124,8 +124,10 @@ wire's shape: `./graphboard.py answer FOLDER JSON`, MCP `answer`, or `POST /c/<b
 `docs/ontology-catalogs-2026-12-12.md`). `ontologies.yaml` pins them: gist over BFO 2020 by default (the gistBFO bridge),
 with W3C ORG, FOAF, PROV-O, SKOS and schema.org. `graphboard.py ontologies load` puts every class and property in
 Cognee's `gb_ontologies` dataset; `graphboard.py ontologies search "a company that supplies us" --kind class --in
-gist,org` finds the terms nearest in meaning. Mapping sets (SSSOM) say which terms match: `graphboard.py ontologies mappings
-org:Organization` lists them, and the sure exact, broad and narrow ones go to Cognee's ontology store as OWL axioms. Packs still carry their own words until they become modelers.
+gist,org` finds the terms nearest in meaning. Bridges say which terms match, in the Turtle Cognee reads (OWL where
+sure, SKOS mapping properties where not): `graphboard.py ontologies mappings org:Organization` lists them. Each pack
+names its ontologies and gives every type and relation a catalog `term` (and how near it is, `match`); a board's own
+words take one too, or none until the learner adopts one. Nothing is minted.
 
 **Graph files:** `export` writes `graph/nodes.jsonl`, `graph/edges.jsonl`, `graph/graph.ttl` and `graph/board.yaml`
 (outputs; the dataset is the original). Traversal is NetworkX, and `query` is SPARQL with rdflib over the board's
@@ -237,8 +239,8 @@ numbers), `views.js`, and guidance. There are three for business, software and a
 `memory` and `experience`. A pack whose card says `module:` (`design`) adds to other packs' boards, through the hooks
 listed at `graphboard.hooks`.
 
-**Terms** (`packs/business/ontology/`): W3C ORG, FOAF, BPMN 2.0, OCEL, DMN, Valueflows, schema.org, BMM; recovered from
-Substrate commit `9484495`, with four additions in `extensions.yaml`. The SSSOM mappings are carried, not used.
+**Terms:** the catalog's (`ontologies.yaml`); how the business pack's match BPMN 2.0, OCEL, DMN, Valueflows and BMM is
+in `packs/business/ontology/mappings.ttl`.
 **Graph:** AntV G6 5.1.1 (MIT), in `vendor/`.
 
 **What ifs:** `analysis/what-if-*.md`, each written by a script beside it; the dashboard lists them with their

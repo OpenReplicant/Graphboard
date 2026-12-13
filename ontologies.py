@@ -4,7 +4,7 @@ check each digest, send them to Cognee (graphboard_cognee/ontologies.py builds t
     graphboard.py ontologies load [--at FOLDER]                 fetch what is not cached, rebuild the catalog
     graphboard.py ontologies search QUERY [--kind class|property] [--in gist,schema] [--top N] [--at FOLDER]
     graphboard.py ontologies list [--at FOLDER]
-    graphboard.py ontologies mappings TERM [--at FOLDER]       the mappings naming TERM (org:Organization)
+    graphboard.py ontologies mappings TERM [--at FOLDER]       what the bridges match TERM to (org:Organization)
 
 FOLDER is any board folder (default .): its graphboard.yaml names the Cognee server, as for its boards. Files are
 cached under $XDG_CACHE_HOME/graphboard/ontologies by digest; nothing is fetched that is already there."""
@@ -53,13 +53,13 @@ def sources(found=None):
     """What the catalog is built from: each ontology, then each bridge, with its text."""
     found = found or manifest()
     out = []
-    for role, group in (("ontology", "ontologies"), ("bridge", "bridges"), ("mappings", "mappings")):
+    for role, group in (("ontology", "ontologies"), ("bridge", "bridges")):
         for prefix, entry in (found.get(group) or {}).items():
             text = (HERE / entry["file"]).read_text() if entry.get("file") else fetched(entry)
             out.append({"prefix": prefix, "namespace": entry.get("namespace", ""), "title": entry.get("title"),
                         "version": str(entry.get("version", "")), "url": entry.get("url") or entry.get("file"),
                         "license": entry.get("license"), "role": role,
-                        "format": entry.get("format", "sssom" if role == "mappings" else "turtle"), "text": text})
+                        "format": entry.get("format", "turtle"), "text": text})
     return out
 
 
@@ -81,12 +81,8 @@ def mapped(term, folder="."):
 
 
 def mappings(found):
-    """Mappings as lines: confidence, subject, predicate, object, then the comment."""
-    lines = []
-    for c in found:
-        sure = "  -  " if c["confidence"] is None else f"{c['confidence']:.2f}"
-        lines.append(f"{sure}  {c['name']}  [{c['source']}]" + (f"  {c['comment']}" if c.get("comment") else ""))
-    return "\n".join(lines)
+    """A term's matches as lines: predicate, then the term it is matched to."""
+    return "\n".join(f"{m['predicate']:22} {m['term']}" for m in found)
 
 
 def listed(folder="."):

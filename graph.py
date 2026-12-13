@@ -14,10 +14,8 @@ import sealing
 import storage
 
 NS = "urn:graphboard:"
-PREFIXES = {"org": "http://www.w3.org/ns/org#", "foaf": "http://xmlns.com/foaf/0.1/", "schema": "https://schema.org/",
-            "bpmn": "http://www.omg.org/spec/BPMN/20100524/MODEL#", "skos": "http://www.w3.org/2004/02/skos/core#",
-            "dcterms": "http://purl.org/dc/terms/", "owl": "http://www.w3.org/2002/07/owl#",
-            "rdfs": "http://www.w3.org/2000/01/rdf-schema#", "prov": "http://www.w3.org/ns/prov#"}
+PREFIXES = {**graphboard.catalogued(), "dcterms": "http://purl.org/dc/terms/", "owl": "http://www.w3.org/2002/07/owl#",
+            "rdfs": "http://www.w3.org/2000/01/rdf-schema#"}      # the catalog's ontologies, and RDF's own
 NUMBER = re.compile(r"^-?(0|[1-9]\d*)(\.\d+)?$")
 
 
@@ -83,7 +81,8 @@ def rdf(folder):
     key = lambda name: mk[quote(name, safe="-_.")]
     for n in nodes:
         s = at(n["id"])
-        g.add((s, RDF.type, URIRef(iri(n["term"]))))
+        if n["term"]:
+            g.add((s, RDF.type, URIRef(iri(n["term"]))))
         g.add((s, mk.type, Literal(n["type"])))
         g.add((s, RDFS.label, Literal(n["title"])))
         for k, v in n["fields"].items():
@@ -92,9 +91,12 @@ def rdf(folder):
         for e in n["evidence"]:
             g.add((s, mk.source, Literal(e["source"])))
     for e in edges:
-        for predicate in {key(e["relation"]), URIRef(iri(data["relation_terms"].get(e["relation"], f"mk:{e['relation']}")))}:
-            if not str(predicate).startswith(NS + "term:"):
-                g.add((at(e["source"]), predicate, at(e["target"])))
+        ends = (at(e["source"]), at(e["target"]))
+        g.add((ends[0], key(e["relation"]), ends[1]))
+        term = data["relation_terms"].get(e["relation"])
+        if term:            # ^term: the term reads from the target to the source
+            g.add((ends[1], URIRef(iri(term[1:])), ends[0]) if term.startswith("^") else
+                  (ends[0], URIRef(iri(term)), ends[1]))
         if e.get("fields"):
             describe_link(g, e["source"], e["relation"], e["target"], e["fields"])
     return g

@@ -3,5 +3,5 @@
 title: General
 types: {}
 relations:
-  partOf:    {labels: [Part of, Contains], affects: target}
-  relatedTo: {labels: [Related to, Related to]}
+  partOf:    {term: "gist:isPartOf", labels: [Part of, Contains], affects: target}
+  relatedTo: {term: "skos:related", match: close, labels: [Related to, Related to]}

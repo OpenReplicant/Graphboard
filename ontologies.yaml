@@ -66,7 +66,19 @@ ontologies:
     sha256: 7f15ca89398c4f235f478a4b3b8d1f975d63c5a860b77c8a8fce01f791b7ae2f
     license: CC BY-SA 3.0
     role: domain
-# Bridges state how the terms of two ontologies relate; their axioms are read as parents across ontologies.
+  sosa:
+    title: SOSA, the W3C/OGC Sensor, Observation, Sample and Actuator ontology
+    version: 2017-10-19 Recommendation (2018-08-10 definitions fix)
+    namespace: http://www.w3.org/ns/sosa/
+    url: https://raw.githubusercontent.com/w3c/sdw/6dc6059362b82955707937401d8d3db340429293/ssn/integrated/sosa.ttl
+    sha256: c70b0d1c843c0047e4c98e0a89392e46a05752ff6365bda7f7f55303905a0392
+    license: W3C Software and Document License; OGC Software License
+    role: domain
+# Bridges state how the terms of two or more ontologies relate, in what Cognee reads directly (Turtle): OWL axioms where
+# the match is sure (owl:equivalentClass, rdfs:subClassOf and their property forms), which a cognify with
+# ONTOLOGY_REASONING=owl_rl follows, and SKOS mapping properties (skos:closeMatch, skos:relatedMatch, ...) where it is
+# not, which the catalog shows beside the terms (graphboard.py ontologies mappings TERM). A bridge kept in this
+# repository is named by its file; one published elsewhere is pinned by url and sha256.
 bridges:
   gistBFO:
     title: gistBFO, gist aligned to BFO 2020 (Semantic Arts)
@@ -75,12 +87,8 @@ bridges:
     url: https://raw.githubusercontent.com/semanticarts/gistBFO/0d9e14a6a824a65299cbf4f02e4948eb2287dca7/gistBFO.ttl
     sha256: 63b58489c6ae6c9deb52596e65225f3b9de5330e91eaf49671ef4322d1560d3c
     license: CC BY 4.0
-
-# Mapping sets (SSSOM TSV): each row says a term of one ontology matches a term of another (S-255 step 3). Exact,
-# broad and narrow matches at 0.9 confidence or more go to Cognee as OWL axioms (gb-mappings); the rest stay mappings only.
-# A set kept in this repository is named by its file; one published elsewhere is pinned by url and sha256.
-mappings:
   business:
-    title: the business pack's terms mapped to the other models it searched (0.1.0)
-    file: packs/business/ontology/mappings.sssom.tsv
+    title: the business pack's terms matched to the business models it searched (0.2.0)
+    joins: [gist, org, foaf, prov, schema]
+    file: packs/business/ontology/mappings.ttl
     license: Apache-2.0

@@ -18,11 +18,26 @@ class MapTest(unittest.TestCase):
         self.assertEqual(data["problems"], [])
         self.assertTrue(any(e["status"] == "found" for i in data["items"] for e in i["evidence"]))
 
-    def test_types_use_the_vocabulary(self):
-        pack = graphboard.load_pack("business")
-        terms = {t["iri"] for t in yaml.safe_load((pack["folder"] / "ontology/vocabulary.yaml").read_text())["terms"]}
-        own = yaml.safe_load((pack["folder"] / "pack.yaml").read_text())["types"]
-        self.assertEqual({t["term"] for t in own.values()} - terms, set())
+    def test_every_pack_word_names_a_catalog_term(self):
+        cards = [graphboard.CORE, *sorted(graphboard.PACKS.glob("*/pack.yaml"))]
+        for path in cards:
+            card = yaml.safe_load(path.read_text())
+            self.assertTrue(set(card.get("ontologies") or []) <= set(graphboard.catalogued()), path)
+            for kind in ("types", "relations"):
+                for name, spec in (card.get(kind) or {}).items():
+                    self.assertIsNone(graphboard.term_problem(name, spec), f"{path}: {name}")
+
+    def test_a_board_word_names_a_catalog_term_or_none_yet(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = graphboard.new_client(d, "Acme", pack="general")
+            for term, bad in (("gist:Category", False), (None, False), ("mk:widget", True), ("gist:", True)):
+                change = {"define_type": "widget", **({"term": term} if term else {})}
+                problems = graphboard.edit_map(folder, [change], dry_run=True)[2]["problems"]
+                self.assertEqual(bool(problems), bad, (term, problems))
+            graph = graphboard.edit_map(folder, [{"define_type": "widget", "term": "gist:Category"}])[2]
+            self.assertEqual(graph["style"]["types"]["widget"]["term"], "gist:Category")
+            self.assertEqual(graphboard.build(folder)["ontologies"], ["gist", "bfo"])
+            self.assertIn("org", graphboard.build(graphboard.new_client(d, "Biz"))["ontologies"])
 
     def test_edits_are_all_or_nothing(self):
         with tempfile.TemporaryDirectory() as d:
@@ -1560,7 +1575,7 @@ class BoardTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             graphboard.new_client(Path(root), "Nex", pack="general")
             here = Board(Path(root) / "nex")
-            here.observe([{"define_type": "thing", "term": "thing", "note": "a test type"},
+            here.observe([{"define_type": "thing", "term": "gist:Category", "note": "a test type"},
                           {"set": "pump", "type": "thing", "evidence": ["recalled | model | a test"]}])
             self.assertEqual(here.items()["items"], [])
             here.decide("approve", "all")

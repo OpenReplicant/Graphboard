@@ -25,9 +25,8 @@ adds three things Cognee does not have:
    with its label, definition, parents and (for a property) its domain and range, in one Cognee dataset
    (`gb_ontologies`), found by meaning. "What class is this?" and "what relation joins these?" are answered with
    published terms.
-2. **Vocabulary mapping.** "This term matches that one", kept as an SSSOM mapping with its confidence and
-   justification (the business pack's SSSOM file is the first set). Exact matches go to Cognee as equivalences, so its grounding follows
-   them; close and related matches stay mappings only. The file format (OWL, SSSOM) is a detail.
+2. **Vocabulary mapping.** "This term matches that one", written in the Turtle Cognee reads: an OWL axiom where the
+   match is sure (Cognee's reasoning follows it), a SKOS mapping property where it is not.
 3. **Learning through graph mapping.** A generic learner (the librarian, `docs/librarian-proposal-2026-12-10.md`) makes
    four routine decisions: same as an item on the map or new; which catalog class; which catalog relation; does one term
    match another. Each starts as System 2 following a skill and compiles to System 1 through Cascode's ledger as cases
@@ -57,6 +56,44 @@ a catalog (BBO for BPMN, for one) or stays a mapping target only.
   `GET .../ontologies`: each term a `CatalogClass` or `CatalogProperty` node whose `ontology_uri` is its IRI, its label
   and definition embedded, its parents also edges (a bridge adds parents across ontologies). A reload puts again only
   what changed.
+
+Checked live (scratch Cognee with access control on, the stack's Qwen3 embedder): 2,890 terms from 7 ontologies and the
+bridge in 2½ minutes; a reload with nothing changed in about a second; Cognee's own SPARQL on the dataset gives
+`gist:Organization rdfs:subClassOf BFO_0000027` under the real IRIs.
+
+**Search quality.** Ten descriptions, each with the terms that would be right (hit in the top 5, and mean reciprocal
+rank):
+
+| scope | hit@5 | MRR |
+|---|---|---|
+| all seven ontologies | 7/10 | 0.53 |
+| gist, BFO, ORG, FOAF, PROV-O, SKOS (no schema.org) | 9/10 | 0.61 |
+
+schema.org's 922 classes crowd the rest out ("a company that supplies parts to us" finds `AutoPartsStore`), so a search
+is scoped to the ontologies a board uses. Qwen3's query instruction was tried and set aside: 6/10 and 10/10, MRR 0.38
+and 0.60, no better on ten cases. Ten cases measure little; the learner's own check (step 5) is the real measure.
+
+## What is built (step 3): mappings
+
+Owner (2026-12-12): "go on with step 3, mappings". It was first built on SSSOM; then, asked whether SSSOM was the
+simplest way or Cognee's own: "we can drop SSSOM in favor of what cognee reads directly ... any interchange can be added
+later, but keep it simple". Cognee has no mapping feature: it reads OWL files and, under `owl_rl`, follows their axioms.
+So a mapping is a statement in a Turtle file Cognee reads as it is, and `ontologies.yaml` lists such files as
+**bridges**, beside gistBFO:
+
+- Where a match is sure, an OWL axiom: `owl:equivalentClass` / `owl:equivalentProperty`, or `rdfs:subClassOf` /
+  `rdfs:subPropertyOf` (the catalog takes these as parents).
+- Where it is not, a SKOS mapping property: `skos:exactMatch`, `closeMatch`, `broadMatch`, `narrowMatch`,
+  `relatedMatch`. Cognee's reasoning passes these by; they are for the learner and for people.
+- The first is the business pack's `ontology/mappings.ttl`: its terms matched to the business models searched for
+  them (Valueflows, BPMN, DMN, OCEL, BMM, schema.org).
+- A load gives each catalogued term its `matches` (read from both sides; broad and narrow turn round when read from
+  the object), and joins two catalogued terms by an edge named for the predicate. `graphboard.py ontologies mappings
+  org:Organization` lists them.
+- A load also puts each ontology and each bridge in Cognee's ontology store, under keys a cognify names
+  (`ontology_key`, `gb-<prefix>`); each is replaced only when its text changes.
+- Substrate's Cognee gets `owlrl` 7.1.4 (its `ontology` extra, the version its lock holds) and
+  `ONTOLOGY_REASONING=owl_rl`.
 
 Checked live (scratch Cognee with access control on, the stack's Qwen3 embedder): 2,890 terms from 7 ontologies and the
 bridge in 2½ minutes; a reload with nothing changed in about a second; Cognee's own SPARQL on the dataset gives
@@ -115,12 +152,32 @@ So equivalences and the bridge are followed. Two limits of Cognee's grounding sh
 
 Both are candidates for an issue or pull request to Cognee (the owner decides).
 
+## What is built (step 4): packs as modelers
+
+Owner (2026-12-12), asked whether an item's type is the term itself or a word bound to one: "this is where mapping
+comes in, any should do". So a pack keeps its words as labels, and each names a catalog term:
+
+    resource: {term: "prov:Entity", match: broad, color: ...}
+    ownedBy:  {term: "^gist:owns", labels: [Owned by, Owns]}
+
+- `term` is a class (a type) or a property (a relation) of an ontology in the catalog; `^` reads a property from the
+  target to the source (gist has no inverses). `match` says how near the word is: exact (the default), close, broad,
+  narrow or related, as SKOS's mapping properties, from the word to the term. Nothing is minted: `mk:` terms are gone.
+- Each pack names its `ontologies:` beyond the default (gist, BFO): business ORG, FOAF, PROV-O; software schema.org,
+  PROV-O, FOAF; memory FOAF, SKOS, PROV-O; agent, design and experience SOSA (added to the catalog for this: the W3C/OGC
+  Sensor, Observation, Sample and Actuator ontology, for observations, procedures and the properties they act on). A
+  board's `ontologies` are in its checked data, for a cognify's `ontology_key`.
+- The business pack's own `vocabulary.yaml` and `extensions.yaml` are gone: its words are catalog terms, its four extra
+  fields are fields.
+- A board's own type or relation (`define_type`, `define_relation`) takes a catalog term, or none yet: what the
+  conversation adds has no term until the learner adopts one (step 5). A term that is not the catalog's is a problem.
+- The RDF export writes `rdf:type` with the term and each link under its term (turned round for `^`); the board's own
+  words stay as `mk:type` and `mk:<relation>`. Prefixes come from the catalog.
+- `affects:` stays a setting on the relation.
+
+Left for step 4: the wider catalogs (LOV, OBO Foundry) were not needed; a term chosen with `match: close` or `broad` is
+where a better one may be found later.
+
 ## Next
 
-4. **Modelers.** Each pack names its ontologies (the default plus its domains) and uses only their terms: its types
-   and relations become catalog terms, and the board's schema (S-254) lists the classes it adopted. Pack concepts with
-   no term found in a search (design's slot, option, port, connection; agent's goal and rule; experience's fact and
-   rule) are searched for in the wider catalogs (LOV, OBO Foundry, BioPortal) and mapped, or dropped. A relation's
-   `affects:` (which way impact runs) becomes a setting on the term, not a term. `define_type` adopts a catalog class.
-   The pack's ontologies go to Cognee's ontology store, and a cognify into the board names them.
 5. **The learner's four decisions,** as a skill first, then measured: extraction and mapping on held-back maps.
