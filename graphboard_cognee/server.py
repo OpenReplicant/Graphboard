@@ -7,7 +7,7 @@ Cognee's (Cognee reads a .env from the working folder or any folder above it):
 Cognee's own extractor runs. --cascode URL (or CASCODE_URL) puts each extracted edge to Cascode's fact check
 (factcheck.py); without it, every edge the extractor keeps is stored. The added routes, under /graphboard/v1, keep
 each board in its own dataset: the board, its items as nodes and links as edges, and the rest of its state (board.py's
-routes() lists them).
+routes() lists them); and the catalog of ontologies in one dataset (ontologies.py).
 
 Cognee has no plugin loader, so the plugins are put in place here, before the app serves (S-247)."""
 import argparse
@@ -24,6 +24,8 @@ def routes(app):
 
     from . import board
     board.routes(router, get_authenticated_user)
+    from . import ontologies
+    ontologies.routes(router, get_authenticated_user)
     app.include_router(router, prefix="/graphboard/v1", tags=["graphboard"])
     return app
 

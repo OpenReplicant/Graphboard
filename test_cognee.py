@@ -182,3 +182,47 @@ class BoardSplit(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OntologyCatalog(unittest.TestCase):
+    """The catalog's terms from an ontology's own file, without Cognee (graphboard_cognee/ontologies.py)."""
+    UPPER = """@prefix u: <https://example.org/u/> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> . @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix o: <https://example.org/other/> .
+u:Organization a owl:Class ; skos:prefLabel "Organization"@en ; skos:definition "A structured entity."@en .
+u:Old a owl:Class ; owl:deprecated true .
+u:isPartOf a owl:ObjectProperty ; rdfs:label "is part of" ; rdfs:domain u:Organization .
+o:Mentioned a owl:Class ; rdfs:subClassOf u:Organization ."""
+    LOWER = """@prefix l: <https://example.org/l/> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
+l:Aggregate a owl:Class ; <http://www.w3.org/2000/01/rdf-schema#label> "aggregate" ."""
+    BRIDGE = """@prefix u: <https://example.org/u/> . @prefix l: <https://example.org/l/> .
+u:Organization <http://www.w3.org/2000/01/rdf-schema#subClassOf> l:Aggregate ."""
+
+    def sources(self):
+        return [{"prefix": "u", "namespace": "https://example.org/u/", "role": "ontology", "text": self.UPPER},
+                {"prefix": "l", "namespace": "https://example.org/l/", "role": "ontology", "text": self.LOWER},
+                {"prefix": "ul", "role": "bridge", "text": self.BRIDGE}]
+
+    def test_only_an_ontologys_own_live_terms_are_catalogued(self):
+        from graphboard_cognee import ontologies
+        found = {t["name"]: t for t in ontologies.terms(self.UPPER, "turtle", "https://example.org/u/", "u",
+                                                        {"u": "https://example.org/u/"})}
+        self.assertEqual(sorted(found), ["u:Organization", "u:isPartOf"])
+        self.assertEqual(found["u:Organization"]["definition"], "A structured entity.")
+        self.assertEqual((found["u:isPartOf"]["kind"], found["u:isPartOf"]["domain"]), ("property", ["u:Organization"]))
+
+    def test_a_bridge_adds_parents_across_ontologies(self):
+        from graphboard_cognee import ontologies
+        nodes, edges = ontologies.built(self.sources())
+        terms = {v["name"]: v for kind, v in nodes.values() if kind == "term"}
+        self.assertEqual(terms["u:Organization"]["parents"], ["l:Aggregate"])
+        self.assertEqual([r for _, _, r in edges], ["subClassOf"])
+        self.assertEqual(sum(1 for kind, _ in nodes.values() if kind == "ontology"), 3)
+
+    def test_every_listed_ontology_is_pinned(self):
+        import ontologies
+        found = ontologies.manifest()
+        self.assertTrue(set(found["default"]) <= set(found["ontologies"]))
+        for entry in [*found["ontologies"].values(), *found["bridges"].values()]:
+            self.assertRegex(entry["sha256"], r"^[0-9a-f]{64}$")
+            self.assertTrue(entry["url"].startswith(("https://", "http://")))

@@ -71,6 +71,14 @@ launcher test runs only when a Cognee answers on 8096. Still files, for later st
 `bench/run.py`), `client.yaml`, `material/` and `notes/`. Boards from before were tests (owner: "existing boards don't
 matter"): nothing reads an old `board.yaml`, `map.yaml` or `.graphboard/` state.
 
+## Ontology catalogs (S-255, 2026-12-12)
+No words of our own: types and relations are to be published terms, picked from a catalog of ontologies. The catalog
+is built: `ontologies.yaml` (gist 14.1.0 over BFO 2020 through gistBFO 0.4.0 by default; ORG, FOAF, PROV-O, SKOS,
+schema.org 30.1; each pinned by URL and sha256), `graphboard.py ontologies load|search|list`, and
+`graphboard_cognee/ontologies.py` (the `gb_ontologies` dataset, each term a node under its IRI). Next, in
+`docs/ontology-catalogs-2026-12-12.md`: mappings (step 3), packs as modelers with no words of their own (step 4), the
+learner's four decisions (step 5). Search is best scoped to a board's ontologies; schema.org crowds the rest out.
+
 ## Packs as dataset schemas (S-254, 2026-12-12)
 A save, an ingest and an undo send the board's words to its dataset as Cognee's graph schema (`graphboard.words_spec`,
 `storage.set_schema`, route `PUT /graphboard/v1/boards/{name}/schema`; sent only when it changed). NuExtract's graph

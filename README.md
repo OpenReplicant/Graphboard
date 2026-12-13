@@ -120,6 +120,12 @@ cite. The board is `$GRAPHBOARD_ROOT/memory` (default `~/.graphboard/memory`), m
 wire's shape: `./graphboard.py answer FOLDER JSON`, MCP `answer`, or `POST /c/<board>/v1/systemone` on the dashboard
 (`answers.py`). `sealed: true` in `client.yaml` keeps evaluation names out of the graph and its requests (`sealing.py`).
 
+**Ontologies:** a board's types and relations are to be terms of published ontologies, not words of its own (S-255,
+`docs/ontology-catalogs-2026-12-12.md`). `ontologies.yaml` pins them: gist over BFO 2020 by default (the gistBFO bridge),
+with W3C ORG, FOAF, PROV-O, SKOS and schema.org. `graphboard.py ontologies load` puts every class and property in
+Cognee's `gb_ontologies` dataset; `graphboard.py ontologies search "a company that supplies us" --kind class --in
+gist,org` finds the terms nearest in meaning. Packs still carry their own words until they become modelers.
+
 **Graph files:** `export` writes `graph/nodes.jsonl`, `graph/edges.jsonl`, `graph/graph.ttl` and `graph/board.yaml`
 (outputs; the dataset is the original). Traversal is NetworkX, and `query` is SPARQL with rdflib over the board's
 fields and adopted terms. Cognee's own `/api/v1/datasets/{id}/sparql` sees the same items and links under the same
