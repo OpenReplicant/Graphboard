@@ -397,6 +397,30 @@ class CoreTest(unittest.TestCase):
                       [(e["source"], e["quote"], e["status"]) for e in till["evidence"]])
 
 
+    def test_a_decision_record_becomes_decisions_valid_until_one_supersedes_them(self):
+        import graph, modules
+        folder = graphboard.new_client(self.tmp.name, "decisions", pack="memory")
+        (folder / "material/DECISIONS.md").write_text(
+            "| ID | Decision | Status |\n| --- | --- | --- |\n"
+            "| S-01 | **Use one store.** Owner (2026-01-01): \"one\". | decided |\n"
+            "| S-02 | **Name it.** (2026-01-02; owner: \"yes\") | adopted |\n"
+            "| S-03 | **Use two stores.** Owner (2026-02-01). Supersedes S-01; amends S-02's wording; carries out S-09. | decided |\n")
+        self.assertIn("decisions (encoder)", modules.listing(folder))
+        self.assertIn("added decision S-03", modules.run(folder, "decisions"))
+        items = {i["id"]: i for i in graphboard.build(folder)["items"]}
+        one, three = items["S-01"], items["S-03"]
+        self.assertEqual((one["title"], one["fields"]["status"]), ("Use one store", "decided"))
+        self.assertEqual((one["fields"]["validFrom"], one["fields"]["validThrough"]), ("2026-01-01", "2026-02-01"))
+        self.assertNotIn("validThrough", items["S-02"]["fields"])       # revised in part, not superseded
+        self.assertEqual(three["rel"], {"supersedes": ["S-01"], "revises": ["S-02"]})     # S-09 is not in the record
+        self.assertIn(("material/DECISIONS.md:L5", '"Supersedes S-01"', "found"),
+                      [(e["source"], e["quote"], e["status"]) for e in three["evidence"]])
+        held = lambda day: graph.query(folder, (
+            "SELECT ?d WHERE { ?d mk:validFrom ?f FILTER(?f <= '%s') "
+            "FILTER NOT EXISTS { ?d mk:validThrough ?t FILTER(?t <= '%s') } } ORDER BY ?d" % (day, day)))
+        self.assertEqual((held("2026-01-15"), held("2026-03-01")), ("d\nS-01\nS-02", "d\nS-02\nS-03"))
+
+
 class ChangesFromRdfTest(unittest.TestCase):
     def test_a_board_written_as_rdf_reads_back_as_the_changes_that_make_it(self):
         import graph

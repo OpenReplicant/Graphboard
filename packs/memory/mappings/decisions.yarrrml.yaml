@@ -1,0 +1,22 @@
+# A decision record's rows as decisions on a memory board, in graphboard's own RDF form (graph.changes_from_rdf):
+# YARRRML, run by Morph-KGC from scripts/decisions.py, which reads the table first.
+# A record: {slug, title, description, status, validFrom, validThrough, evidence: [...], supersedes: [slug], revises: [...], serves: [...]}.
+prefixes:
+  mk: "urn:graphboard:"
+  item: "urn:graphboard:item:"
+  rdfs: http://www.w3.org/2000/01/rdf-schema#
+mappings:
+  decision:
+    sources: [[decisions.json~jsonpath, '$[*]']]
+    s: item:$(slug)
+    po:
+      - [mk:type, decision]
+      - [rdfs:label, $(title)]
+      - [mk:description, $(description)]
+      - [mk:validFrom, $(validFrom)]
+      - [mk:validThrough, $(validThrough)]
+      - [mk:status, $(status)]
+      - [mk:source, $(evidence)]
+      - [mk:supersedes, item:$(supersedes)~iri]
+      - [mk:revises, item:$(revises)~iri]
+      - [mk:serves, item:$(serves)~iri]
