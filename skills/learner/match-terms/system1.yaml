@@ -125,5 +125,5 @@ x-cascode:
     skill_md_sha256: 62706c1013cf71a8bc665769972c9ee25cc5b36c229059af1606ee618b81a030
     files:
       observers/next-action.cascode.yaml: 30aac240953d0a706132bf11b2381d7e933246551b087211acdf655ed01551c8
-      observers/state.py: 356332067c6868e1799cb50e8082343e3e0baed325bd4eefb57a2c2c2e26ff46
+      observers/state.py: 1f071008fbe6614122a60c52c1a3adf1e126f2c28f0be678b387e85a06cd48cc
       scripts/act.py: eedddfd87869553b243af3f1c472b10a3f79fcba6c1de4e6eb582e543de04615

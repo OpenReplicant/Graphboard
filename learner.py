@@ -162,7 +162,9 @@ def nearness(url, word, kind, note, labels, change, found, group=""):
         (labels[0] if labels else spaced(word))
     a = {"term": word, "label": label, **({"definition": note} if note else {})}
     b = {k: known[k] for k in ("term", "label", "definition", "parents") if known.get(k)}
-    got = audited(url, post(url + "/v1/s1/decide", {"raw": {"a": a, "b": b}, "group": group,
+    context = (f"A is a board's own word for a {kind}; B is the catalog term picked for it, as meaning the same or as "
+               "the nearest wider term (A one kind of B).")
+    got = audited(url, post(url + "/v1/s1/decide", {"raw": {"a": a, "b": b, "context": context}, "group": group,
                                                     "situation": f"{kind} {word!r} and {term}"}))
     if got.get("action") == "no_match":
         return None, got

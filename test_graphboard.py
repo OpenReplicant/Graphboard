@@ -2295,6 +2295,7 @@ class LearnerTest(unittest.TestCase):
         lines = self.learner.learn(self.folder)
         raws = {r["raw"].get("word") or "match": r["raw"] for p, r in Decider.seen if p == "/v1/s1/decide"}
         self.assertEqual(raws["match"]["a"], {"term": "pump", "label": "pump", "definition": "moves water"})
+        self.assertIn("picked for it", raws["match"]["context"])
         self.assertEqual(raws["match"]["b"], {"term": "gist:Equipment", "label": "Equipment", "definition": "a physical thing used"})
         self.assertEqual(raws["pump"]["kind"], "type")
         self.assertEqual(raws["pump"]["note"], "moves water")
@@ -2378,6 +2379,8 @@ class LearnerTest(unittest.TestCase):
         seen = observer("adopt-term")({"word": "at", "kind": "relation", "terms": [
             {"term": "gist:hasPhysicalLocation", "label": "has location", "range": ["gist:GeoLocation"]}]}, "", None)
         self.assertIn("has location (from anything to gist:GeoLocation)", seen["text"])
+        seen = observer("match-terms")({"a": {"term": "pump"}, "b": {"term": "gist:Equipment"}, "context": "B was picked for A."}, "", None)
+        self.assertTrue(seen["text"].startswith("B was picked for A.\nA: pump"))
         seen = observer("match-terms")({"a": {"term": "gist:Equipment"}, "b": {"term": "schema:Product", "label": "Product"}}, "", None)
         self.assertIn("schema:Product", seen["text"])
 
