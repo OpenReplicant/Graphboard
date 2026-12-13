@@ -27,7 +27,7 @@ adds three things Cognee does not have:
    published terms.
 2. **Vocabulary mapping.** "This term matches that one", written in the Turtle Cognee reads: an OWL axiom where the
    match is sure (Cognee's reasoning follows it), a SKOS mapping property where it is not.
-3. **Learning through graph mapping.** A generic learner (the librarian, `docs/librarian-proposal-2026-12-10.md`) makes
+3. **Learning through graph mapping.** A generic learner (the librarian; its proposal is in git history) makes
    four routine decisions: same as an item on the map or new; which catalog class; which catalog relation; does one term
    match another. Each starts as System 2 following a skill and compiles to System 1 through Cascode's ledger as cases
    accumulate; Morphogen measures whether it improves. Domain modelers are what the packs become: a choice of

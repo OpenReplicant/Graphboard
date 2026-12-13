@@ -54,6 +54,6 @@ for significance.
 
 - The 13 missing answers, then the whole 500 (about 4,000 calls at NIM's free rate: a day's quota or more).
 - A second judge model, to check the judge against itself.
-- The window against plain recall (`docs/boards-build-plan-2026-12-12.md` step 1), as a Morphogen cell with BM25 as
+- The window against plain recall , as a Morphogen cell with BM25 as
   the bar to beat, scored outside the candidate.
 - Stage 3: extract sessions into a board and recall over items with links, so the graph itself is what is measured.

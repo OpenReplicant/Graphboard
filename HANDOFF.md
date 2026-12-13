@@ -1,8 +1,8 @@
 # Handoff (current state, for a fresh session)
 
-Read this, then `README.md`. Design: `docs/architecture.md`. Lasting ideas and measured results: `docs/principles.md`.
+Read this, then `README.md`. What Cognee replaced and what graphboard keeps: `docs/distro-check-2026-12-12.md`. Lasting ideas and measured results: `docs/principles.md`.
 The ontology direction and its steps: `docs/ontology-catalogs-2026-12-12.md`. How we got here is in git history,
-Substrate's `DECISIONS.md` and `docs/diary-2026-12.md` (history only); none of it is a reason to keep an old part.
+Substrate's `DECISIONS.md` (history only; the old plans, proposals and diary are in git); none of it is a reason to keep an old part.
 
 ## What this is
 **graphboard** (formerly mapkit) is Substrate's map and memory. A **board** is a typed graph of anything, every item
@@ -26,7 +26,7 @@ not built, so Substrate still starts `graphboard.py agent`). Apache-2.0 (LICENSE
   person's verdict goes back to Cascode as the outcome. Same-or-new stays `same.py`. Measured by `bench/terms.py`.
 - **Kept until their replacement exists:** `dashboard.py`, `chat.py`, `cms.py` (until the desktop shows boards and
   Review); `agent.py`, `local.py`, `bench/run.py`, `neutral.py` (until the manager); the word scorer in `recall.py`.
-- Old names and when each goes: `docs/deprecations.md`.
+- Old names still in code (`map`, `client.yaml`, `~/Clients`) wait for the owner's names or the UI's next rework.
 
 ## Open
 - The learner's calibration: 200 labels per risk level (people's verdicts; System 2's as `s2_audit`), and a sample of
@@ -36,7 +36,6 @@ not built, so Substrate still starts `graphboard.py agent`). Apache-2.0 (LICENSE
 - Recall's word and link walk measured against search over the nodes; no recall benchmark run (`docs/recall-plan.md`).
 - Same-or-new for extracted entities through Cascode (Cognee merges by name); board sync by item; graphboard's undo
   or Cognee's own versioning; nothing starts `watch` for outside sources.
-- `docs/interface.md`'s owner-decision list is stale.
 
 ## Measured
 - Term search on the packs' 73 words: the chosen term among the first 15 found for 67%, with Qwen3's query
