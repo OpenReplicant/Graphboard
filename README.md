@@ -1,7 +1,22 @@
 # graphboard
 
-Map anything (systems, organisations, environments, data, ideas) as a typed graph whose items cite their sources:
-see it, compute over it, and hand a slice of it to a model. One folder per board. Business mapping is one pack.
+graphboard is two things:
+
+- **The map.** A board is a typed graph of anything: systems, organisations, environments, data or ideas. Every item
+  cites the lines it came from. You can see a board, check it, change it under review and undo, compute over it, and
+  hand a slice of it to a model. One folder holds one board. Packs (general, software, business) give its vocabulary.
+- **Plugins for Cognee,** the memory engine (Substrate S-246). Cognee stores, extracts and searches. graphboard adds
+  what it lacks, in `graphboard_cognee/`:
+  - an extractor that keeps only what the text says;
+  - a fact check through Cascode;
+  - a board as Cognee's ontology;
+  - a route that indexes a board without model calls.
+
+  Recall on a board uses words first, then "near in meaning" from Cognee.
+
+graphboard no longer extracts by itself and has no store engine of its own. In Substrate, its skills and tools are
+loaded by the manager agent (S-239). The dashboard, chat and `agent` command below remain until Substrate's desktop
+and manager replace them.
 
     ./graphboard.py serve                   # dashboard over ~/Clients at http://127.0.0.1:8750: "Start a new board"
     ./graphboard.py serve examples          # the made-up business demo
@@ -169,9 +184,16 @@ reaches it over HTTP. From Cognee's environment, in a folder holding Cognee's `.
 
     PYTHONPATH=/path/to/graphboard python -m graphboard_cognee.server --port 8096 [--extractor nuextract]
 
-`--extractor nuextract` puts NuExtract 2.0 (on llama.cpp, `NUEXTRACT_URL`) in Cognee's graph step under graphboard's
-quote rule: what it extracts is kept only when the chunk says it. The server adds `POST /graphboard/v1/index`, which
-chunks and embeds a dataset with no model call. Substrate sets it up (S-247).
+Each plugin fills one of Cognee's slots:
+
+| Plugin | Cognee slot | What it does |
+|---|---|---|
+| `extractor.py` (`--extractor nuextract`) | graph extraction | NuExtract 2.0 on llama.cpp (`NUEXTRACT_URL`) under the quote rule: an entity or both ends of a relation must appear in the chunk |
+| `factcheck.py` (`--cascode URL`) | graph extraction, after the extractor | each kept relation goes to Cascode (`cascode serve --skill skills/factcheck`); only a confident `drop_fact` removes it |
+| `ontology.py` | ontology (`ONTOLOGY_FILE_PATH`) | `python -m graphboard_cognee.ontology BOARD OUT.owl` writes a board's types as classes and its items as individuals, so Cognee grounds what it extracts in the board; `ONTOLOGY_MODE=strict` drops what the board does not know |
+| `server.py` | API routes | `POST /graphboard/v1/index` chunks and embeds a dataset without model calls; a board is a graph already |
+
+Substrate sets this up with `scripts/memory.sh` (S-247, S-248). Every plugin is off until it is named.
 
 ## Where it is kept
 

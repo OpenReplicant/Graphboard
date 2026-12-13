@@ -7,7 +7,9 @@ import threading
 import logging
 import unittest
 
-from graphboard_cognee import extractor, factcheck
+from pathlib import Path
+
+from graphboard_cognee import extractor, factcheck, ontology
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
@@ -136,6 +138,18 @@ class FactCheckTest(unittest.TestCase):
                                        "subject": "Max", "relation": "lives in", "object": "Lisbon"}})
         self.assertNotIn("label", json.dumps(Cascode.seen))           # nothing but the fact reaches a decision
         self.assertEqual(factcheck.passage("A dog. The cat sat. A cow in a field.", ["cat", "I"]), "The cat sat.")
+
+
+class OntologyTest(unittest.TestCase):
+    def test_a_board_becomes_classes_and_individuals_cognee_can_key(self):
+        from rdflib import OWL, RDF
+        g = ontology.ontology(Path(__file__).parent / "examples/fernhill")
+        classes = set(g.subjects(RDF.type, OWL.Class))
+        people = [s for s, o in g.subject_objects(RDF.type) if o in classes]
+        self.assertTrue(classes and people)
+        for uri in list(classes) + people:            # Cognee's key: the fragment, lower-cased, spaces as underscores
+            self.assertTrue(str(uri).startswith(ontology.BASE) and " " not in str(uri))
+        self.assertEqual(ontology.name("Fern  Hill Farm, Ltd (old)"), "Fern_Hill_Farm_Ltd_old")
 
 
 if __name__ == "__main__":
