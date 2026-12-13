@@ -192,8 +192,8 @@ def server(folder, actor="agent"):
     @mcp.tool()
     @told
     def query(sparql: str) -> str:
-        """A SPARQL SELECT or ASK over this board. item:<name> is an item; mk:type its type; mk:<relation> a link;
-        mk:<field> a field; rdfs:label its title."""
+        """A SPARQL SELECT or ASK over this board. item:<name> is an item; custom:type its type; custom:<relation> a link;
+        custom:<field> a field; rdfs:label its title."""
         return here.query(sparql)
 
     @mcp.tool()

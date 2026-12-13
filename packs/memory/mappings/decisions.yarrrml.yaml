@@ -2,21 +2,23 @@
 # YARRRML, run by Morph-KGC from scripts/decisions.py, which reads the table first.
 # A record: {slug, title, description, status, validFrom, validThrough, evidence: [...], supersedes: [slug], revises: [...], serves: [...]}.
 prefixes:
-  mk: "urn:graphboard:"
+  custom: "urn:graphboard:"
   item: "urn:graphboard:item:"
   rdfs: http://www.w3.org/2000/01/rdf-schema#
+  dcterms: http://purl.org/dc/terms/
+  schema: https://schema.org/
 mappings:
   decision:
     sources: [[decisions.json~jsonpath, '$[*]']]
     s: item:$(slug)
     po:
-      - [mk:type, decision]
+      - [custom:type, decision]
       - [rdfs:label, $(title)]
-      - [mk:description, $(description)]
-      - [mk:validFrom, $(validFrom)]
-      - [mk:validThrough, $(validThrough)]
-      - [mk:status, $(status)]
-      - [mk:source, $(evidence)]
-      - [mk:supersedes, item:$(supersedes)~iri]
-      - [mk:revises, item:$(revises)~iri]
-      - [mk:serves, item:$(serves)~iri]
+      - [dcterms:description, $(description)]
+      - [schema:validFrom, $(validFrom)]
+      - [schema:validThrough, $(validThrough)]
+      - [custom:status, $(status)]
+      - [dcterms:source, $(evidence)]
+      - [custom:supersedes, item:$(supersedes)~iri]
+      - [custom:revises, item:$(revises)~iri]
+      - [custom:serves, item:$(serves)~iri]

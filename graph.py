@@ -16,6 +16,10 @@ import storage
 NS = "urn:graphboard:"
 PREFIXES = {**graphboard.catalogued(), "dcterms": "http://purl.org/dc/terms/", "owl": "http://www.w3.org/2002/07/owl#", "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
             "rdfs": "http://www.w3.org/2000/01/rdf-schema#"}      # the catalog's ontologies, and RDF's own
+# The board's own words (its type names, relations and fields) are custom:<word>. A field the core gives one meaning
+# is written with its standard term instead, and read back from it.
+FIELD_TERMS = {"description": "dcterms:description", "source": "dcterms:source", "validFrom": "schema:validFrom",
+               "validThrough": "schema:validThrough"}
 NUMBER = re.compile(r"^-?(0|[1-9]\d*)(\.\d+)?$")
 
 
@@ -64,6 +68,11 @@ def iri(term):
     return NS + "term:" + quote(term, safe=":-_.")
 
 
+def word(name):
+    """The IRI of a board's own word (custom:<name>), or of the standard term the core writes for that field."""
+    return iri(FIELD_TERMS[name]) if name in FIELD_TERMS else NS + quote(str(name), safe="-_.")
+
+
 def unsealed(folder):
     """Refuse to hand out a sealed graph that holds evaluation material."""
     bad = sealing.in_items(Path(folder).resolve(), graphboard.build(folder)["items"])
@@ -72,32 +81,34 @@ def unsealed(folder):
 
 
 def rdf(folder):
-    """The board as an rdflib graph. Items are item:<name>; mk:type and mk:<relation> use the board's own words, and
-    rdf:type and the relation's term use the adopted ones. What stopped being so (an item's was:) is a statement of
-    its own, as a link's fields are: rdf:subject the item, rdf:predicate mk:<property>, rdf:object the value (the item
-    it named, for a link), mk:until the day it stopped, mk:recorded the day the board learned it when that was later.
-    So a query can ask what held on a day: what holds now, and what was so until after it."""
+    """The board as an rdflib graph. Items are item:<name>; custom:type, custom:<field> and custom:<relation> are the
+    board's own words, and rdf:type and the relation's term the adopted ones. rdfs:label is the title, and the fields
+    in FIELD_TERMS (description, validFrom, ...) and each evidence line (dcterms:source) are written with standard terms.
+    What stopped being so (an item's was:) is a statement of its own, as a link's fields are: rdf:subject the item,
+    rdf:predicate custom:<property>, rdf:object the value (the item it named, for a link), schema:validThrough the day
+    it stopped, prov:generatedAtTime the day the board learned it when that was later, prov:wasDerivedFrom the item it
+    was said of before a merge. So a query can ask what held on a day: what holds now, and what was so until after it."""
     from rdflib import RDF, RDFS, Graph, Literal, Namespace, URIRef
     unsealed(folder)
     data, nodes, edges = load(folder)
-    g, mk, item = Graph(), Namespace(NS), Namespace(items(folder))
-    g.bind("mk", mk)
+    g, custom, item = Graph(), Namespace(NS), Namespace(items(folder))
+    g.bind("custom", custom)
     g.bind("item", item)
     for prefix, address in PREFIXES.items():
         g.bind(prefix, Namespace(address), replace=True)
     at = lambda name: URIRef(item_iri(name, folder))
-    key = lambda name: mk[quote(name, safe="-_.")]
+    key = lambda name: URIRef(word(name))
     for n in nodes:
         s = at(n["id"])
         if n["term"]:
             g.add((s, RDF.type, URIRef(iri(n["term"]))))
-        g.add((s, mk.type, Literal(n["type"])))
+        g.add((s, custom.type, Literal(n["type"])))
         g.add((s, RDFS.label, Literal(n["title"])))
         for k, v in n["fields"].items():
             for one in v if isinstance(v, list) else [v]:
                 g.add((s, key(k), Literal(one)))
         for e in n["evidence"]:
-            g.add((s, mk.source, Literal(e["source"])))
+            g.add((s, key("source"), Literal(e["source"])))
     for e in edges:
         ends = (at(e["source"]), at(e["target"]))
         g.add((ends[0], key(e["relation"]), ends[1]))
@@ -117,24 +128,27 @@ def rdf(folder):
 def describe_was(g, name, was, known, folder):
     """An item's was: entries in RDF, each a statement (rdf() says how)."""
     from rdflib import RDF, Literal, URIRef
-    mk = lambda word: URIRef(NS + quote(str(word), safe="-_."))
     for n, w in enumerate(was if isinstance(was, list) else []):
         if not isinstance(w, dict) or not {"property", "value", "until"} <= set(w):
             continue
         s = URIRef(board_iri(folder) + "was:" + quote(name, safe="-_.") + f"/{n}")
         g.add((s, RDF.type, RDF.Statement))
         g.add((s, RDF.subject, URIRef(item_iri(name, folder))))
-        g.add((s, RDF.predicate, mk(w["property"])))
+        g.add((s, RDF.predicate, URIRef(word(w["property"]))))
         for v in w["value"] if isinstance(w["value"], list) else [w["value"]]:
             g.add((s, RDF.object, URIRef(item_iri(str(v), folder)) if str(v) in known else Literal(typed(v))))
-        for k in ("until", "recorded", "from"):
-            if w.get(k):
-                g.add((s, mk(k), Literal(str(w[k]))))
+        g.add((s, URIRef(iri("schema:validThrough")), Literal(str(w["until"]))))
+        if w.get("recorded"):
+            g.add((s, URIRef(iri("prov:generatedAtTime")), Literal(str(w["recorded"]))))
+        if w.get("from"):
+            g.add((s, URIRef(iri("prov:wasDerivedFrom")),
+                   URIRef(item_iri(str(w["from"]), folder)) if str(w["from"]) in known else Literal(str(w["from"]))))
 
 
 def changes_from_rdf(text, format="nt", folder=None):
-    """Board changes from RDF in the board's own form, what rdf() writes: an item:<name> with mk:type, rdfs:label,
-    mk:<field> values and mk:<relation> to other items, and mk:source, each an evidence line (kind | source | quote).
+    """Board changes from RDF in the board's own form, what rdf() writes: an item:<name> with custom:type, rdfs:label,
+    custom:<field> values (or FIELD_TERMS' terms) and custom:<relation> to other items, and dcterms:source, each an
+    evidence line (kind | source | quote).
     An item is this board's (FOLDER's, items()) or urn:graphboard:item:<name>, which a mapping writes, as it cannot know
     the board. Anything else in the graph is left out, other boards' items too. A mapping file run by Morph-KGC can
     write this form from any format."""
@@ -143,12 +157,13 @@ def changes_from_rdf(text, format="nt", folder=None):
     ours = (NS + "item:",) + ((items(folder),) if folder else ())
     name = lambda iri: next((unquote(iri[len(a):]) for a in ours if iri.startswith(a)), None)
     found, links, values = {}, {}, {}
+    standard = {iri(term): field for field, term in FIELD_TERMS.items()} | {str(RDFS.label): "title"}
     for s, p, o in Graph().parse(data=text, format=format):
         s, p = name(str(s)), str(p)
-        if s is None or not (p.startswith(NS) or p == str(RDFS.label)):
+        if s is None or not (p.startswith(NS) or p in standard):
             continue
         one = found.setdefault(s, {"set": s})
-        key = "title" if p == str(RDFS.label) else unquote(p[len(NS):])
+        key = standard.get(p) or unquote(p[len(NS):])
         if key in ("title", "type") and isinstance(o, Literal):
             one[key] = str(o)
         elif key == "source":
@@ -168,15 +183,14 @@ def changes_from_rdf(text, format="nt", folder=None):
 def describe_link(g, source, relation, target, fields, folder):
     """A link's fields in RDF. rdflib has no RDF 1.2 triple terms, so the link gets a node of its own."""
     from rdflib import RDF, Literal, URIRef
-    mk = lambda name: URIRef(NS + name)
     link = URIRef(board_iri(folder) + "link:" + "/".join(quote(part, safe="-_.") for part in (source, relation, target)))
     g.add((link, RDF.type, RDF.Statement))
     g.add((link, RDF.subject, URIRef(item_iri(source, folder))))
-    g.add((link, RDF.predicate, mk(quote(relation, safe="-_."))))
+    g.add((link, RDF.predicate, URIRef(word(relation))))
     g.add((link, RDF.object, URIRef(item_iri(target, folder))))
     for name, value in fields.items():
         value = json.dumps(value, sort_keys=True) if isinstance(value, (dict, list)) else value
-        g.add((link, mk(quote(name, safe="-_.")), Literal(value)))
+        g.add((link, URIRef(word(name)), Literal(value)))
 
 
 def export(folder):
@@ -352,7 +366,7 @@ def item_iri(name, folder):
 
 def prefixes(folder):
     """SPARQL prefixes; item: is this board's items, so a query names them as item:<name>."""
-    return "".join(f"PREFIX {p}: <{a}>\n" for p, a in {**PREFIXES, "mk": NS, "item": items(folder)}.items())
+    return "".join(f"PREFIX {p}: <{a}>\n" for p, a in {**PREFIXES, "custom": NS, "item": items(folder)}.items())
 
 
 def local_only(sparql):

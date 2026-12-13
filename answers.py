@@ -2,7 +2,7 @@ r"""Typed questions answered by a query over the board instead of a model, in th
 
 A person registers them in the board folder's queries.yaml:
 
-    confirmed: {type: noul,   sparql: "ASK { ?order mk:confirmed true }", params: [order]}
+    confirmed: {type: noul,   sparql: "ASK { ?order custom:confirmed true }", params: [order]}
     next:      {type: choice, sparql: "SELECT ?choice ?weight WHERE { ... }"}
     size:      {type: score,  sparql: "SELECT ?score WHERE { ... }"}
 
@@ -12,22 +12,21 @@ else a literal.
 An ASK that finds nothing says no, even when the fact was never there. known: is an ASK, with the same params, of what
 must be in the graph before the question is answered at all; if it fails, the question is left out:
 
-    delivered: {type: noul, params: [order], known: "ASK { ?order mk:status ?s }",
-                sparql: "ASK { ?order mk:status \"delivered\" }"}
+    delivered: {type: noul, params: [order], known: "ASK { ?order custom:status ?s }",
+                sparql: "ASK { ?order custom:status \"delivered\" }"}
 
 A request's state may carry facts for that one call, never saved, in the rows `export` writes:
 
     facts: {nodes: [{id, type, fields}], edges: [{source, relation, target, fields}]}
 
-They are queried together with the board: a node is item:<id> (joining the board's item of that name), mk:type "<type>",
-mk:<field> value; an edge is mk:<relation>. The sender answers for their being certain. What the graph says has probability 1; a choice with ?weight shares it in proportion. A question the
+They are queried together with the board: a node is item:<id> (joining the board's item of that name), custom:type "<type>",
+custom:<field> value; an edge is custom:<relation>. The sender answers for their being certain. What the graph says has probability 1; a choice with ?weight shares it in proportion. A question the
 graph cannot answer (not registered, a param missing, no rows, another type) is left out, for the next tier."""
 
 import json
 import time
 import uuid
 from pathlib import Path
-from urllib.parse import quote
 
 import yaml
 
@@ -66,7 +65,7 @@ def with_facts(rdf, items, facts, folder):
         raise ValueError("facts has nodes and edges")
     merged, names = Graph(), dict(items)
     merged += rdf
-    key = lambda name: URIRef(graph.NS + quote(str(name), safe="-_."))
+    key = lambda name: URIRef(graph.word(name))
 
     def node(id):
         names[id] = graph.item_iri(id, folder)

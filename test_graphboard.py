@@ -30,7 +30,7 @@ class MapTest(unittest.TestCase):
     def test_a_board_word_names_a_catalog_term_or_none_yet(self):
         with tempfile.TemporaryDirectory() as d:
             folder = graphboard.new_client(d, "Acme", pack="general")
-            for term, bad in (("gist:Category", False), (None, False), ("mk:widget", True), ("gist:", True)):
+            for term, bad in (("gist:Category", False), (None, False), ("custom:widget", True), ("gist:", True)):
                 change = {"define_type": "widget", **({"term": term} if term else {})}
                 problems = graphboard.edit_map(folder, [change], dry_run=True)[2]["problems"]
                 self.assertEqual(bool(problems), bad, (term, problems))
@@ -211,8 +211,8 @@ class GeneralMapTest(unittest.TestCase):
         self.assertEqual([i["id"] for i, _, _ in graph.impact(self.folder, "power")[0]], ["till", "shop"])
         self.assertEqual(graph.impact(self.folder, "shop")[0], [])
         self.assertIn("power feeds till", graph.context(self.folder, "till"))
-        self.assertEqual(graph.query(self.folder, "SELECT ?x WHERE { ?x mk:cost ?c FILTER(?c > 30) }"), "x\npower")
-        self.assertEqual(graph.query(self.folder, "ASK { item:shop mk:needs item:till . item:till a schema:Thing }"), "yes")
+        self.assertEqual(graph.query(self.folder, "SELECT ?x WHERE { ?x custom:cost ?c FILTER(?c > 30) }"), "x\npower")
+        self.assertEqual(graph.query(self.folder, "ASK { item:shop custom:needs item:till . item:till a schema:Thing }"), "yes")
         for outward in ("SELECT * WHERE { SERVICE <http://example.com/> { ?s ?p ?o } }",
                         "SELECT * WHERE { SERVICE #x\n <http://example.com/> { ?s ?p ?o } }",
                         "SELECT * FROM <file:///etc/passwd> WHERE { ?s ?p ?o }", "LOAD <http://example.com/>"):
@@ -416,8 +416,8 @@ class CoreTest(unittest.TestCase):
         self.assertIn(("material/DECISIONS.md:L5", '"Supersedes S-01"', "found"),
                       [(e["source"], e["quote"], e["status"]) for e in three["evidence"]])
         held = lambda day: graph.query(folder, (
-            "SELECT ?d WHERE { ?d mk:validFrom ?f FILTER(?f <= '%s') "
-            "FILTER NOT EXISTS { ?d mk:validThrough ?t FILTER(?t <= '%s') } } ORDER BY ?d" % (day, day)))
+            "SELECT ?d WHERE { ?d schema:validFrom ?f FILTER(?f <= '%s') "
+            "FILTER NOT EXISTS { ?d schema:validThrough ?t FILTER(?t <= '%s') } } ORDER BY ?d" % (day, day)))
         self.assertEqual((held("2026-01-15"), held("2026-03-01")), ("d\nS-01\nS-02", "d\nS-02\nS-03"))
 
 
@@ -470,7 +470,7 @@ class LinkFieldsTest(unittest.TestCase):
             self.assertNotEqual(graphboard.edit_map(folder, [{"set": "a", "link_fields": {"needs:zz": {"p": 1}}}])[1], [])
             self.assertEqual(graphboard.edit_map(folder, [{"rename": "b", "to": "c"}])[1], [])
             self.assertEqual(graph.load(folder)[2], [{"source": "a", "relation": "needs", "target": "c", "fields": {"p": 0.9}}])
-            self.assertEqual(graph.query(folder, "SELECT ?p WHERE { ?l mk:p ?p }"), "p\n0.9")
+            self.assertEqual(graph.query(folder, "SELECT ?p WHERE { ?l custom:p ?p }"), "p\n0.9")
 
 
 class AnswerTest(unittest.TestCase):
@@ -481,8 +481,8 @@ class AnswerTest(unittest.TestCase):
             item = lambda name, **more: {"set": name, "type": "thing", "evidence": ["recalled | model | test"], **more}
             graphboard.edit_map(folder, [{"define_type": "thing"}, item("b"), item("c"), item("a", needs=["b", "c"])])
             (folder / "queries.yaml").write_text(
-                'has: {type: noul, params: [x], sparql: "ASK { ?x mk:needs ?y }"}\n'
-                'which: {type: choice, params: [x], sparql: "SELECT ?choice WHERE { ?x mk:needs ?choice }"}\n')
+                'has: {type: noul, params: [x], sparql: "ASK { ?x custom:needs ?y }"}\n'
+                'which: {type: choice, params: [x], sparql: "SELECT ?choice WHERE { ?x custom:needs ?choice }"}\n')
             ask = lambda x: answers.answer(folder, {"state": {"x": x} if x else {}, "questions": {
                 "has": {"type": "noul", "instructions": "?"}, "other": {"type": "noul", "instructions": "?"},
                 "which": {"type": "choice", "instructions": "?", "criteria": {"b": "", "c": "", "d": ""}}}})["answers"]
@@ -491,8 +491,8 @@ class AnswerTest(unittest.TestCase):
             self.assertEqual((ask("b")["has"]["noul"], "which" in ask("b"), ask(None)), (0.0, False, {}))
             # Facts sent with a request join the board for that call only.
             (folder / "queries.yaml").write_text(
-                'ok: {type: noul, params: [order], sparql: "ASK { ?order mk:status \\"delivered\\" ; mk:user ?u . '
-                '?me mk:type \\"identity\\" ; mk:user ?u . ?order mk:has item:a }"}\n')
+                'ok: {type: noul, params: [order], sparql: "ASK { ?order custom:status \\"delivered\\" ; custom:user ?u . '
+                '?me custom:type \\"identity\\" ; custom:user ?u . ?order custom:has item:a }"}\n')
             facts = {"nodes": [{"id": "#W1", "type": "order", "fields": {"status": "delivered", "user": "u1"}},
                                {"id": "me", "type": "identity", "fields": {"user": "u1"}}],
                      "edges": [{"source": "#W1", "relation": "has", "target": "a"}]}
@@ -503,8 +503,8 @@ class AnswerTest(unittest.TestCase):
                 ok(order="#W1", facts={"nodes": [{}]})
             # A query can say what must be known first: without it the question is left out, not answered no.
             (folder / "queries.yaml").write_text(
-                'ok: {type: noul, params: [order], known: "ASK { ?order mk:status ?s }", '
-                'sparql: "ASK { ?order mk:status \\"delivered\\" }"}\n')
+                'ok: {type: noul, params: [order], known: "ASK { ?order custom:status ?s }", '
+                'sparql: "ASK { ?order custom:status \\"delivered\\" }"}\n')
             self.assertEqual((ok(order="#W1"), ok(order="#W1", facts=facts)["ok"]["noul"]), ({}, 1.0))
 
 
@@ -969,9 +969,9 @@ class LocalInstanceTest(unittest.TestCase):
         saw = change(partOf="shed", as_of="2026-01-02")["saw"]
         self.assertEqual((saw["was"][-1]["property"], saw["was"][-1]["value"], saw["was"][-1]["until"]), ("partOf", "shop", "2026-01-02"))
         held = lambda day: graph.query(self.folder, (   # what saw was part of on DAY: now, unless replaced after DAY
-            "SELECT ?part WHERE { { item:saw mk:partOf ?part FILTER NOT EXISTS { ?w rdf:subject item:saw ; "
-            f"rdf:predicate mk:partOf ; mk:until ?u FILTER(?u > '{day}') }} }} UNION {{ ?w rdf:subject item:saw ; "
-            f"rdf:predicate mk:partOf ; rdf:object ?part ; mk:until ?u FILTER(?u > '{day}') }} }}"))
+            "SELECT ?part WHERE { { item:saw custom:partOf ?part FILTER NOT EXISTS { ?w rdf:subject item:saw ; "
+            f"rdf:predicate custom:partOf ; schema:validThrough ?u FILTER(?u > '{day}') }} }} UNION {{ ?w rdf:subject item:saw ; "
+            f"rdf:predicate custom:partOf ; rdf:object ?part ; schema:validThrough ?u FILTER(?u > '{day}') }} }}"))
         self.assertEqual((held("2026-01-01"), held("2026-01-03")), ("part\nshop", "part\nshed"))
         before = mem.board(self.folder)
         _, problems, _ = graphboard.edit_map(self.folder, [{"set": "saw", "status": "gone"}, {"set": "x", "type": "tool", "partOf": "nowhere"}])
