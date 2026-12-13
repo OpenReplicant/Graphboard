@@ -36,8 +36,8 @@ What a board may contain comes from a pack under packs/ (client.yaml names it) a
     graphboard.py run FOLDER TOOL            run one (--dry-run); changes go through checks and approval
     graphboard.py watch FOLDER               read the sources client.yaml names where they are; mark what went stale
     graphboard.py answer FOLDER REQUEST      a decision request answered by the queries in queries.yaml
-    graphboard.py export FOLDER              write graph/nodes.jsonl, graph/edges.jsonl, graph/graph.ttl, graph/board.yaml
-    graphboard.py ingest FOLDER [FILE]       bring a board written as YAML (default FOLDER/board.yaml) into its dataset
+    graphboard.py export FOLDER              write graph/nodes.jsonl, graph/edges.jsonl, graph/graph.ttl, graph/board.yaml (only here)
+    graphboard.py ingest FOLDER FILE         bring a board written as YAML (as export writes it) into its dataset
     graphboard.py candidates|connections     from the design module (packs/design): slots filled, ports joined
 
 Who did a change, in the board's ledger, is the person at this computer (named person, unless graphboard.yaml's
@@ -537,11 +537,11 @@ class Written(yaml.SafeDumper):
         return True
 
 
-def edit_map(folder, changes, dry_run=False, record=None, export=True):
+def edit_map(folder, changes, dry_run=False, record=None, words=True):
     """Apply CHANGES to the board in FOLDER if they add no problem. Returns (done, new problems, the checked board).
     RECORD(text), if given, is called with the new board just before it is written: the ledger line goes first. This
-    writes without a ledger line of its own; approval.save is the way in that records one. EXPORT: write graph/ after
-    (replaying the ledger does not)."""
+    writes without a ledger line of its own; approval.save is the way in that records one. WORDS: send the board's
+    words to its dataset after (replaying the ledger, on a copy, does not)."""
     folder = Path(folder)
     kept = storage.of(folder)
     before = build(folder)
@@ -561,9 +561,8 @@ def edit_map(folder, changes, dry_run=False, record=None, export=True):
         if record:
             record(text)
         kept.write(text)
-        if export:
-            import graph
-            graph.export(folder)
+        if words:
+            share_words(folder, after)
     return done, new, after
 
 
@@ -786,20 +785,47 @@ def new_client(clients, name, pack=DEFAULT_PACK, website="", into=False):
     return folder
 
 
-def ingest(folder, file=None, agent=None):
-    """Bring a board written as a file (FILE, default FOLDER/board.yaml or FOLDER/map.yaml) into the board's dataset,
-    replacing what it holds, with a ledger line carrying the text. Says what it did."""
+def ingest(folder, file, agent=None):
+    """Bring a board written as a file (FILE: YAML, as export writes it) into the board's dataset, replacing what it
+    holds, with a ledger line carrying the text. Says what it did."""
     import approval
-    folder = Path(folder)
-    if file is None:
-        file = next((folder / n for n in ("board.yaml", "map.yaml") if (folder / n).is_file()), folder / "board.yaml")
+    folder, file = Path(folder), Path(file)
     file = file if file.is_absolute() else Path.cwd() / file
     text = file.read_text()
     if not isinstance(yaml.safe_load(text) or {}, dict):
         raise ValueError(f"{file}: a board is a mapping")
     approval.put(folder, text, agent=agent, activity="ingest", source=str(file))
     found = build(folder)
+    share_words(folder, found)
     return f"ingested {file}: {len(found['items'])} items, {len(found['problems'])} problems"
+
+
+LINK = "Link"       # the entity of a board's schema whose relation field lists its relations
+IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+
+
+def words_spec(data):
+    """The words of DATA (a checked board) as a Cognee graph-model spec: each type an entity, and Link, whose relation
+    is one of the board's relations, as the root. It is the board dataset's graph schema; Cognee's graph step
+    (graphboard_cognee/extractor.py) extracts text added to the dataset in these words. A type whose name Cognee would
+    refuse, and types past Cognee's 50 entities, are left out; a board without relations has none."""
+    style = data.get("style") or {}
+    types = [t for t in style.get("types") or {} if IDENTIFIER.fullmatch(t) and t != LINK][:49]
+    relations = list(style.get("relations") or {})
+    entity = lambda t: {"name": t, **({"description": d} if (d := str(style["types"][t].get("note") or "")) else {})}
+    link = {"name": LINK, "description": "a link between two items, named by one of the board's relations",
+            "fields": [{"kind": "enum", "name": "relation", "enumValues": relations},
+                       {"kind": "primitive", "name": "subject"}, {"kind": "primitive", "name": "object"}]}
+    if not relations:                       # Link needs one; core.yaml gives every pack some
+        return {"entities": []}
+    return {"root": LINK, "entities": [*map(entity, types), link]}     # Cognee's model builder wants a capital root
+
+
+def share_words(folder, data=None):
+    """Send the board's words (words_spec) to its dataset, when there are any."""
+    spec = words_spec(build(folder) if data is None else data)
+    if spec["entities"]:
+        storage.of(folder).set_schema(spec)
 
 
 def export_board(folder):
@@ -899,7 +925,7 @@ def main(argv=None):
     s.add_argument("folder", type=Path)
     s = sub.add_parser("ingest")
     s.add_argument("folder", type=Path)
-    s.add_argument("file", type=Path, nargs="?", help="a board as YAML (default FOLDER/board.yaml, or map.yaml)")
+    s.add_argument("file", type=Path, help="a board as YAML (export writes graph/board.yaml)")
     s.add_argument("--actor")
     s = sub.add_parser("review")
     s.add_argument("folder", type=Path)

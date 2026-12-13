@@ -187,6 +187,8 @@ class GeneralMapTest(unittest.TestCase):
     def test_the_graph_is_exported_traversed_and_queried(self):
         import graph
         self.grow()
+        self.assertFalse((self.folder / "graph").exists())          # written by export only
+        graph.export(self.folder)
         nodes = [json.loads(l) for l in (self.folder / "graph/nodes.jsonl").read_text().splitlines()]
         self.assertEqual(next(n for n in nodes if n["id"] == "power")["fields"]["cost"], 40)
         self.assertEqual(len((self.folder / "graph/edges.jsonl").read_text().splitlines()), 2)
@@ -929,6 +931,9 @@ class LocalInstanceTest(unittest.TestCase):
         self.assertFalse((self.folder / ".graphboard").exists())
         self.assertEqual(ledger.replay(self.folder), storage.of(self.folder).read())
         self.assertIn("ingested", graphboard.ingest(self.folder, graphboard.export_board(self.folder)))   # out and back
+        spec = storage.of(self.folder).schema()                  # the board's words went with it
+        self.assertEqual(spec["entities"][-1]["name"], "Link")
+        self.assertIn("partOf", spec["entities"][-1]["fields"][0]["enumValues"])
         self.assertEqual([r["activity"] for r in ledger.lines(self.folder)][-1], "ingest")
         self.assertEqual(ledger.replay(self.folder), storage.of(self.folder).read())
 

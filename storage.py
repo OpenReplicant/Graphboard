@@ -124,12 +124,18 @@ class Store:
     def drop_undo(self, key):
         self.drop(key)
 
+    def set_schema(self, spec):
+        """Keep SPEC (graphboard.words_spec) as the dataset's graph schema; nothing is sent when it is what was."""
+        if _sent.get(self.key) != spec:
+            self._send_schema(spec)
+            _sent[self.key] = spec
+
 
 class Cognee(Store):
     """The board in its dataset on Cognee's server, through graphboard_cognee's /graphboard/v1/boards routes."""
 
     def __init__(self, folder, where):
-        self.folder, self.url = Path(folder), where
+        self.folder, self.url, self.key = Path(folder), where, f"{where} {dataset(folder)}"
         self.base = f"{where}/graphboard/v1/boards/{urllib.parse.quote(dataset(folder))}"
 
     def _board(self):
@@ -180,12 +186,19 @@ class Cognee(Store):
     def set_line(self, stream, n, line):
         send(f"{self.base}/lines/{stream}/{n}", {"line": line}, method="PUT")
 
+    def _send_schema(self, spec):
+        send(f"{self.base}/schema", {"schema": spec}, method="PUT")
+
+    def schema(self):
+        return send(f"{self.base}/schema")["schema"]
+
 
 class Memory(Store):
     """The same, in this process: nothing outlives it."""
 
     def __init__(self, folder):
-        self.folder, self.text, self.kept, self.streams = Path(folder), None, {}, {}
+        self.folder, self.text, self.kept, self.streams, self.spec = Path(folder), None, {}, {}, None
+        self.key = id(self)
 
     def read(self):
         return self.text
@@ -222,8 +235,15 @@ class Memory(Store):
     def set_line(self, stream, n, line):
         self.streams[stream][n - 1] = json.dumps(line, ensure_ascii=False, default=str)
 
+    def _send_schema(self, spec):
+        self.spec = json.loads(json.dumps(spec))
+
+    def schema(self):
+        return self.spec
+
 
 _scratch = {}
+_sent = {}          # store key -> the schema last sent from this process
 _all = None             # in_memory(): every folder's store, in this process
 
 

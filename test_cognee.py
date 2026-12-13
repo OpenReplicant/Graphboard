@@ -19,12 +19,12 @@ class Graph:
 
 
 class Stub(http.server.BaseHTTPRequestHandler):
-    reply = {}
+    reply, asked = {}, []
 
     def log_message(self, *a): pass
 
     def do_POST(self):
-        self.rfile.read(int(self.headers["content-length"]))
+        Stub.asked.append(json.loads(self.rfile.read(int(self.headers["content-length"]))))
         body = json.dumps({"choices": [Stub.reply]}).encode()
         self.send_response(200)
         self.send_header("content-type", "application/json")
@@ -69,6 +69,29 @@ class ExtractorTest(unittest.TestCase):
         self.assertEqual(sorted(n["id"] for n in got.nodes), ["bitcoin", "coinbase", "i"])
         self.assertEqual(len(got.edges), 2)
         self.assertEqual(extractor.STATS["truncated"], 1)
+
+    def test_a_board_dataset_is_extracted_in_its_words(self):
+        spec = {"entities": [{"name": "person"}, {"name": "unit"},
+                             {"name": "Link", "fields": [{"kind": "enum", "name": "relation", "enumValues": ["memberOf"]},
+                                                         {"name": "subject"}, {"name": "object"}]}]}
+        self.assertEqual(extractor.words(spec), (["person", "unit", "other"], ["memberOf"]))
+        self.assertIsNone(extractor.words({"entities": [{"name": "person"}]}))
+
+        async def board_words():
+            return extractor.words(spec)
+        old = extractor.vocabulary
+        extractor.vocabulary = board_words
+        self.addCleanup(setattr, extractor, "vocabulary", old)
+        Stub.asked.clear()
+        got = self.run_on("Ana is a member of Sales; Ana likes Sales.", json.dumps({
+            "entities": [{"name": "Ana", "type": "person"}, {"name": "Sales", "type": "unit"}],
+            "relations": [{"subject": "Ana", "relation": "memberOf", "object": "Sales"},
+                          {"subject": "Ana", "relation": "likes", "object": "Sales"}]}))
+        sent = json.loads(Stub.asked[0]["messages"][0]["content"].split("\n", 1)[1].rsplit("\n", 1)[0])
+        self.assertEqual(sent["entities"][0]["type"], ["person", "unit", "other"])
+        self.assertEqual(sent["relations"][0]["relation"], ["memberOf"])
+        self.assertEqual([e["relationship_name"] for e in got.edges], ["memberOf"])
+        self.assertEqual(extractor.STATS["dropped_relation"], 1)
 
     def test_a_failed_reply_gives_an_empty_graph(self):
         got = self.run_on("text", "not json")

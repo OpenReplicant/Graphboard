@@ -516,8 +516,6 @@ def restore(folder, id, agent=None, cause=None):
                              text=text, state=ledger.digest(text))
         storage.of(folder).write(text)
         storage.of(folder).drop(archive_key(id))
-    import graph
-    graph.export(folder)
     return line
 
 

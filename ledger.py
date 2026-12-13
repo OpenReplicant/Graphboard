@@ -226,7 +226,7 @@ def replay(folder):
     import graphboard
     import history
     folder = Path(folder).resolve()
-    skip = {"board.yaml", "map.yaml", ".graphboard", "graph", "map.html"}
+    skip = {".graphboard", "graph", "map.html"}
     rows = lines(folder)
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / folder.name
@@ -256,7 +256,7 @@ def _replay(rows, copy, kept, graphboard, history):
             kept.write(text)
             with history.on(str(row["at"])[:10]):
                 try:
-                    _, new, _ = graphboard.edit_map(copy, asked, export=False)
+                    _, new, _ = graphboard.edit_map(copy, asked, words=False)
                 except ValueError as error:
                     new = [str(error)]
             if new:

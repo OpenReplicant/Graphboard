@@ -120,8 +120,11 @@ cite. The board is `$GRAPHBOARD_ROOT/memory` (default `~/.graphboard/memory`), m
 wire's shape: `./graphboard.py answer FOLDER JSON`, MCP `answer`, or `POST /c/<board>/v1/systemone` on the dashboard
 (`answers.py`). `sealed: true` in `client.yaml` keeps evaluation names out of the graph and its requests (`sealing.py`).
 
-**Graph files:** each save writes `graph/nodes.jsonl`, `graph/edges.jsonl` and `graph/graph.ttl` (outputs; the dataset is
-the original). Traversal is NetworkX, SPARQL is rdflib. `impact` follows only relations that declare `affects:`.
+**Graph files:** `export` writes `graph/nodes.jsonl`, `graph/edges.jsonl`, `graph/graph.ttl` and `graph/board.yaml`
+(outputs; the dataset is the original). Traversal is NetworkX, and `query` is SPARQL with rdflib over the board's
+fields and adopted terms. Cognee's own `/api/v1/datasets/{id}/sparql` sees the same items and links under the same
+addresses (`urn:graphboard:item:<name>`), without fields. Each save sends the board's words (its pack's types and
+relations) as the dataset's graph schema, and text cognified into the dataset is extracted in those words. `impact` follows only relations that declare `affects:`.
 
 **Software boards:** copy source into `FOLDER/material/code`, then
 `packs/software/scripts/python_map.py FOLDER | ./graphboard.py edit FOLDER` (Python imports and quoted file names).
@@ -200,7 +203,7 @@ links as nodes and edges, and the rest of its state beside them through graphboa
 kept values (the approval queue, undo, window state, the archive, the chat's session) and line streams (the ledger's
 `main` and `see`, the chat). `storage.py` is the client; the server is `cognee: URL` in the instance's `graphboard.yaml`
 (default `http://127.0.0.1:8096`, this computer only). The folder keeps what the board cites (`client.yaml`, `material/`,
-`notes/`) and the exports. A board as a file comes in with `graphboard.py ingest FOLDER [FILE]` and goes out with
+`notes/`) and the exports. A board as a file comes in with `graphboard.py ingest FOLDER FILE` and goes out with
 `export` (`graph/board.yaml`); a hand edit of an exported file changes nothing until it is ingested. Pack tools get the
 board's YAML on stdin.
 

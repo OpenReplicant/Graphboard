@@ -4,7 +4,9 @@ Each item is a BoardItem node: its id is the slug's (one item is one node across
 the slug, its title is embedded (Cognee's search finds it), and the item's fields are kept whole on the node, so the
 board read back is the board written. Each link (a field whose value names another item) is an edge named after the
 field, carrying the link's link_fields. One BoardDoc node keeps the rest of the board (domain, ontology, ...) and the
-order of its types and items.
+order of its types and items. An item's node carries graphboard's address for it (urn:graphboard:item:<name>) as its
+ontology_uri, and each edge graphboard's address for its relation as its predicate_uri, so Cognee's own SPARQL
+(POST /api/v1/datasets/{id}/sparql) names items and links as graphboard's query does.
 
 A save rewrites only what changed: an item whose fields changed, or that is new, is put again with every link that
 touches it; an item no longer on the board goes, with its links. Items are compared by a digest of their fields.
@@ -13,6 +15,8 @@ touches it; an item no longer on the board goes, with its links. Items are compa
     mark = await write(name, text, user)   # replace the board, all of it; returns the new mark
     await mark(name, user)                 # changes when the board does
     await near(name, query, top, user)     # [(likeness, item name)], nearest in meaning to QUERY first
+    await set_schema(name, spec, user)     # the board's words as the dataset's graph schema; True if it changed
+    await schema_of(dataset_id)            # that schema, or None (the graph step reads it)
 
 The rest of the board's state is in the same dataset, in the graph only (nothing of it is embedded): named JSON values
 (BoardKept: what waits for approval, undo, an agent's window, an archived item) and numbered lines (BoardLine: the
@@ -26,8 +30,11 @@ import hashlib
 import json
 import uuid
 
+from urllib.parse import quote
+
 import yaml
 
+NS = "urn:graphboard:"                       # graph.py's addresses: item:<name>, and <relation>
 NOT_LINKS = {"title", "description", "evidence", "proof", "derive", "link_fields", "status", "kind", "date"}
 SPACE = uuid.UUID("6f0b6f9e-2b55-4a8e-9d55-6a1c0b0a7d11")   # graphboard's namespace for node ids
 
@@ -77,6 +84,14 @@ def types():
     return _types
 
 
+def item_iri(slug):
+    return NS + "item:" + quote(slug, safe="-_.")
+
+
+def relation_iri(relation):
+    return NS + quote(relation, safe="-_.")
+
+
 def node_id(board, slug):
     return uuid.uuid5(SPACE, f"{board}\0{slug}")
 
@@ -117,7 +132,7 @@ def nodes_of(board, text):
         raise ValueError("an item's name is used twice")
     made, edges = {}, []
     for n, (kind, slug, fields) in enumerate(items):
-        made[slug] = BoardItem(id=node_id(board, slug), board=board, name=slug, kind=kind,
+        made[slug] = BoardItem(id=node_id(board, slug), board=board, name=slug, kind=kind, ontology_uri=item_iri(slug),
                                title=str(fields.get("title") or slug), body=json.dumps(fields, ensure_ascii=False, default=str),
                                position=n, digest=digest([kind, n, fields]))
         edges += [(slug, r, t, f) for r, t, f in links(slug, fields, known)]
@@ -205,7 +220,7 @@ async def write(name, text, user):
             old_items = [uuid.UUID(i) for i in old if stored[i].get("type") == "BoardItem"]
             if old_items:
                 await get_vector_engine().delete_data_points("BoardItem_title", old_items)
-        put = [(str(made[s].id), str(made[t].id), r, {"relationship_name": r, **({"link_fields": json.dumps(f)} if f else {})})
+        put = [(str(made[s].id), str(made[t].id), r, {"relationship_name": r, "predicate_uri": relation_iri(r), **({"link_fields": json.dumps(f)} if f else {})})
                for s, r, t, f in edges if str(made[s].id) in again or str(made[t].id) in again]
         if changed:
             await add_data_points(changed, custom_edges=put or None)
@@ -225,6 +240,37 @@ async def near(name, query, top, user):
         rows = await (await get_graph_engine()).get_nodes([str(h.id) for h in hits]) if hits else []
     names = {str(props(r)["id"]): props(r).get("name") for r in rows}
     return [(round(max(0.0, 1 - float(h.score)), 3), names[str(h.id)]) for h in hits if names.get(str(h.id))]
+
+
+async def schema_of(dataset_id):
+    """The graph schema stored for dataset DATASET_ID (a GraphSchemaSpec as Cognee's GET /schema gives it), or None."""
+    from sqlalchemy import select
+    from cognee.infrastructure.databases.relational import get_relational_engine
+    from cognee.modules.data.models import DatasetConfiguration
+    async with get_relational_engine().get_async_session() as session:
+        config = await session.scalar(select(DatasetConfiguration).where(DatasetConfiguration.dataset_id == dataset_id))
+    return config.graph_schema if config else None
+
+
+async def set_schema(name, spec, user):
+    """Keep SPEC as dataset NAME's graph schema, where Cognee's PUT /api/v1/datasets/{id}/schema keeps one (its custom
+    prompt is left as it is). SPEC is checked as Cognee checks a schema. Returns whether it changed."""
+    from sqlalchemy import select
+    from cognee.infrastructure.databases.relational import get_relational_engine
+    from cognee.modules.data.models import DatasetConfiguration
+    from cognee.modules.graph_models import GraphSchemaSpec
+    spec = GraphSchemaSpec.model_validate(spec).model_dump(by_alias=True, exclude_none=True)
+    dataset = await _dataset(name, user, create=True)
+    async with get_relational_engine().get_async_session() as session:
+        config = await session.scalar(select(DatasetConfiguration).where(DatasetConfiguration.dataset_id == dataset.id))
+        if config is not None and config.graph_schema == spec:
+            return False
+        if config is None:
+            session.add(DatasetConfiguration(dataset_id=dataset.id, graph_schema=spec))
+        else:
+            config.graph_schema = spec
+        await session.commit()
+    return True
 
 
 class Gap(ValueError):
@@ -331,11 +377,12 @@ def routes(router, get_authenticated_user):
     GET, PUT, DELETE /boards/{name}/kept/{key}    {value}; {value}; -
     GET /boards/{name}/lines/{stream}?since=N     [line]
     POST /boards/{name}/lines/{stream}            {n, line}: 409 unless N is the next number
-    PUT /boards/{name}/lines/{stream}/{n}         {line}: replace a line that is there"""
+    PUT /boards/{name}/lines/{stream}/{n}         {line}: replace a line that is there
+    GET, PUT /boards/{name}/schema                {schema}; {schema}: the board's words (a graph-model spec)"""
     from typing import Any
 
     from fastapi import Depends, HTTPException
-    from pydantic import BaseModel
+    from pydantic import BaseModel, Field
 
     class Value(BaseModel):
         value: Any = None
@@ -395,6 +442,22 @@ def routes(router, get_authenticated_user):
     @router.post("/boards/{name}/near")
     async def near_board(name: str, body: Near, user=Depends(get_authenticated_user)):
         return [{"likeness": score, "name": item} for score, item in await near(name, body.query, body.top, user)]
+
+    class Schema(BaseModel):
+        schema_: dict = Field(alias="schema")
+
+    @router.get("/boards/{name}/schema")
+    async def get_schema(name: str, user=Depends(get_authenticated_user)):
+        dataset = await _dataset(name, user, create=False)
+        return {"schema": await schema_of(dataset.id) if dataset else None}
+
+    @router.put("/boards/{name}/schema")
+    async def put_schema(name: str, body: Schema, user=Depends(get_authenticated_user)):
+        from pydantic import ValidationError
+        try:
+            return {"changed": await set_schema(name, body.schema_, user)}
+        except ValidationError as error:
+            raise HTTPException(422, str(error)[:2000])
 
     @router.get("/boards/{name}")
     async def get_board(name: str, user=Depends(get_authenticated_user)):

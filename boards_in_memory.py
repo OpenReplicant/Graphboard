@@ -1,6 +1,6 @@
 """The tests' boards, kept in memory (storage.in_memory), never in Cognee. Imported first by each test module.
 
-loaded(FOLDER) puts FOLDER's board.yaml (or map.yaml) in its store, as a board that was there before its ledger began;
+loaded(FOLDER) puts FOLDER's board.yaml in its store, as a board that was there before its ledger began;
 the shipped boards (examples/, catalogs/) are loaded on import, since tests read them in place."""
 import atexit
 import os
@@ -19,10 +19,8 @@ atexit.register(shutil.rmtree, _runtime, True)
 
 def loaded(folder):
     folder = Path(folder)
-    for name in ("board.yaml", "map.yaml"):
-        if (folder / name).is_file():
-            storage.of(folder).write((folder / name).read_text())
-            break
+    if (folder / "board.yaml").is_file():
+        storage.of(folder).write((folder / "board.yaml").read_text())
     return folder
 
 

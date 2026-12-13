@@ -54,7 +54,15 @@ as a thin client of the routes, for scripts and tests.
 1. Items and links become nodes and edges in the board's dataset. Done.
 2. `storage.py`'s file store goes; edits, approval, the ledger and undo work on the dataset. Done (S-253): no file is
    written but exports; `graphboard.py ingest` brings a board written as YAML in.
-3. Packs become dataset schemas; recall and SPARQL use Cognee's.
+3. Packs become dataset schemas; recall and SPARQL use Cognee's. Done in part (S-254). Each save sends the board's
+   words as its dataset's graph schema (`graphboard.words_spec`: each type an entity, and `Link`, whose `relation` is
+   one of the board's relations, as the root, since Cognee's model builder wants a capital root and a pack's relation
+   names no target type). The NuExtract graph step reads that schema for the dataset it is cognifying, not through
+   `graph_model`: the reply is NuExtract's template either way. Item nodes carry graphboard's IRIs (`ontology_uri`,
+   `predicate_uri`), so Cognee's `/sparql` names items and links as `graphboard.py query` does. That query stays
+   graphboard's own: Cognee's RDF view has a node's name and its edges, not its fields, types or adopted terms.
+   Recall already searches the item nodes; whether its word and link walk is still needed is not yet measured.
+   `graph/` is written by `export` only.
 4. Material and notes go in as Data; the quote rule reads them there.
 5. `local.py` goes. `dashboard.py`, `chat.py` and `agent.py` stay until the desktop and manager replace them.
 

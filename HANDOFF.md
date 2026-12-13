@@ -30,7 +30,7 @@ It is Substrate's map and memory. Apache-2.0 (LICENSE still has the owner-name p
   call; a query's `known:` says what must be there before it answers).
 - `sealed: true` in `client.yaml` (`sealing.py`): no evaluation names in the graph or a request; check, export, query
   and answers only. A graph instance is called a **board**, not a map (owner, 2026-12-08);
-  folders made before keep `map.yaml`. "Map" stays as the verb; code names, URLs and `skills/map` are unchanged.
+  "Map" stays as the verb; code names, URLs and `skills/map` are unchanged.
 - Outside sources: `sources:` in `client.yaml`, `sources.py` (locator with fingerprint, stale, `graphboard.py watch`).
 - Postgres was the engine of choice (owner, 2026-12-07) until Cognee (Substrate S-246, S-247); see "Cognee overhaul" below.
 
@@ -68,17 +68,23 @@ go out through export. Gone: the file store and `store:`, `recall.cognee` (now t
 sync and `/graphboard/v1/index`, ledger segments and `rotate`, `chain: auto` (the chain is on unless `chain: off`), the
 old `log.jsonl` reader. Tests keep every board in memory (`boards_in_memory.py`, `storage.in_memory`); the plugin
 launcher test runs only when a Cognee answers on 8096. Still files, for later steps: `same.jsonl` (same.py,
-`bench/run.py`), `client.yaml`, `material/`, `notes/`, and the `graph/` export after each save. A board folder from
-before keeps its `board.yaml` and `.graphboard/`; `graphboard.py ingest FOLDER` brings the board in, but its old ledger,
-queue, undo and window state are not carried over.
+`bench/run.py`), `client.yaml`, `material/` and `notes/`. Boards from before were tests (owner: "existing boards don't
+matter"): nothing reads an old `board.yaml`, `map.yaml` or `.graphboard/` state.
+
+## Packs as dataset schemas (S-254, 2026-12-12)
+A save, an ingest and an undo send the board's words to its dataset as Cognee's graph schema (`graphboard.words_spec`,
+`storage.set_schema`, route `PUT /graphboard/v1/boards/{name}/schema`; sent only when it changed). NuExtract's graph
+step reads it for the dataset being cognified (`extractor.vocabulary`) and drops relations outside it. Item nodes carry
+`urn:graphboard:item:<name>` as `ontology_uri` and edges `urn:graphboard:<relation>` as `predicate_uri`, so Cognee's
+`/sparql` agrees with `graphboard.py query` on names. `graph/` is written by `export` only; `ingest` takes a FILE.
+Left: a cognify into a board dataset with NuExtract running (checked so far with a stand-in server and with the schema
+lookup in Cognee's process: the GPU had no room beside the decider), and a measurement of recall's word and link walk
+against search over the nodes.
 
 ## After renaming the folder
 - Claude Code memory is keyed by path. Copy it, NEW being the new folder name:
   `cp -r ~/.claude/projects/-home-pete-Projects-mapkit/memory ~/.claude/projects/-home-pete-Projects-NEW/`
-- `.mcp.json` and `CLAUDE.md` in boards under `~/Clients` name the old path (`self/` is rebuilt by the agent; check the others).
 - Tell the harness session: Substrate's `scripts/start.sh` and its `agent-servers.json` name the path.
-- `order-desk-world` and `babyai-world` in `~/Clients` still have `.mapkit/`; rename to `.graphboard/` to keep their queue,
-  log and undo.
 
 ## The other parts
 - **Dual-Process Harness** (`../Dual-Process Harness`): Cascode (formerly s1pair): decisions, calibration, `cascode mcp`. Its session was last

@@ -569,6 +569,5 @@ def _undo(folder, agent):
         keep_queue(folder, [next((was for now, was in followed if now == e), e) for e in queue(folder)])
     kept.drop_undo(key)
     same.retract(folder, record["after"])      # an answer that was undone is no longer an answer
-    import graph
-    graph.export(folder)
+    graphboard.share_words(folder)             # an undone define_type takes its word back
     return record["done"]
