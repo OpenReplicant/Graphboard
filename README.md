@@ -34,7 +34,7 @@ and manager replace them.
 (or `CASCODE=<folder> ./test.sh`); without it they fail with an error saying so.
 
 **General boards:** "Start a new board" opens a blank graph beside a chat (`skills/graph/SKILL.md`). The ontology starts
-nearly empty and grows inside the map (`ontology:` in `board.yaml`). A shared catalog board,
+nearly empty and grows inside the map (the board's `ontology:`). A shared catalog board,
 `~/Clients/catalog`, starts from `catalogs/seed` (entries marked `recalled`: model knowledge, not checked).
 That chat has no shell or file tools: only the board's MCP server, and web search while web is on. Web is on until
 private files are added to `material/`; `web: true|false` in `client.yaml` overrides.
@@ -84,24 +84,24 @@ module, candidates and connections), over stdio. `--actor NAME` names who its ca
 `agent`); no tool call can name another. `mcp_server.py FOLDER --http HOST:PORT` serves Streamable HTTP at `/mcp`
 instead (a bare PORT binds 127.0.0.1; there is no authentication, so put a reverse proxy in front for anything else).
 
-**Ledger:** every operation on a board is a line in `.graphboard/ledger/` (`ledger.py`): seq, time, op (`observe`,
+**Ledger:** every operation on a board is a line in its dataset's `main` stream (`ledger.py`): seq, time, op (`observe`,
 `decide`), the agent (from how it connected: the person at the command line or screen, `--actor` on the command line or
 the MCP server), activity, cause, the changes, a hash of the line and, when the chain is on, the hash of the line before.
-One writer at a time per board (`.graphboard/write.lock`); a hand edit of `board.yaml` is recorded as the person's at the
-next write; a change sent with `based_on` (the seq the writer read) that would replace a field changed since is refused
-as stale. Segments rotate (`ledger: {rotate: 50 MB}`) and close gzipped; `see` lines can be compacted (`compact: {see:
-90d}`); `chain: auto` turns the chain on for a shared board or one in a git repo with a remote. Read it with
+One writer at a time per board (a lock in the runtime folder); a change made to the dataset outside graphboard is
+recorded as the person's at the next write; a change sent with `based_on` (the seq the writer read) that would replace a field changed since is refused
+as stale. `see` lines (the `see` stream) can be compacted (`compact: {see: 90d}`, checked every 1000th); the chain is
+on unless `chain: off`. Read it with
 `graphboard.py ledger FOLDER [--since N] [--see] [--verify]`, MCP `ledger`, `GET /c/<board>/ledger` on the dashboard, or
-the content screen's History. `--verify` checks the chain and that replaying the ledger onto an empty board gives
-`board.yaml` back.
+the content screen's History. `--verify` checks the chain and that replaying the ledger onto an empty board gives the
+board back.
 
 **Window (the `agent` module):** `graphboard.py window FOLDER` (MCP `window`) is what one agent sees now, under a budget
 (`window.py`): always its goals, its open tasks and pinned items, then what bears on the message, times salience.
 Settings are `window:` in `client.yaml` (or `graphboard.yaml`), and one agent's own under `keeps: {window: {<agent>:
-{budget, always, mounts, trusted}}}`. Window state (`turn`, `seen`, `salience`, `evicted`) is per agent in
-`.graphboard/windows/`, never on the board. The pack's processors: `salience` (used items up, items shown and never used
+{budget, always, mounts, trusted}}}`. Window state (`turn`, `seen`, `salience`, `evicted`) is per agent, kept
+beside the board as `windows/<agent>`, never on it. The pack's processors: `salience` (used items up, items shown and never used
 down; no board change, no ledger line) and `retention` (the board's `keeps.retention` rules, only if it declares any:
-`evict` from the next window, `archive` to `.graphboard/archive/<id>.yaml` with an `archive` ledger line, undone by
+`evict` from the next window, `archive` to the kept `archive/<id>` with an `archive` ledger line, undone by
 `window.restore`; an agent cannot archive a pinned item or a goal or task it has not taken).
 A host that shows MCP Apps gets the board as a graph with search (`graph_view`, `ui://graphboard/board`,
 `views/board.html`). New board folders have a `.mcp.json`, so Claude Code opened there can use it.
@@ -120,8 +120,8 @@ cite. The board is `$GRAPHBOARD_ROOT/memory` (default `~/.graphboard/memory`), m
 wire's shape: `./graphboard.py answer FOLDER JSON`, MCP `answer`, or `POST /c/<board>/v1/systemone` on the dashboard
 (`answers.py`). `sealed: true` in `client.yaml` keeps evaluation names out of the graph and its requests (`sealing.py`).
 
-**Graph files:** each save writes `graph/nodes.jsonl`, `graph/edges.jsonl` and `graph/graph.ttl`. `board.yaml` is the
-original. Traversal is NetworkX, SPARQL is rdflib. `impact` follows only relations that declare `affects:`.
+**Graph files:** each save writes `graph/nodes.jsonl`, `graph/edges.jsonl` and `graph/graph.ttl` (outputs; the dataset is
+the original). Traversal is NetworkX, SPARQL is rdflib. `impact` follows only relations that declare `affects:`.
 
 **Software boards:** copy source into `FOLDER/material/code`, then
 `packs/software/scripts/python_map.py FOLDER | ./graphboard.py edit FOLDER` (Python imports and quoted file names).
@@ -195,9 +195,14 @@ Substrate sets this up with `scripts/memory.sh` (S-247, S-248). Every plugin is 
 
 ## Where it is kept
 
-A board is `board.yaml` and the approval state is under `.graphboard/`, behind one small interface (`storage.py`), so another
-store can be added without changing checks, approval or history. The ledger and the write lock are files under
-`.graphboard/` whatever the store, for now.
+In Cognee, and only there (S-253). Each board is a dataset named for its folder (`gb_<parent>_<folder>`): its items and
+links as nodes and edges, and the rest of its state beside them through graphboard's routes (`graphboard_cognee/board.py`):
+kept values (the approval queue, undo, window state, the archive, the chat's session) and line streams (the ledger's
+`main` and `see`, the chat). `storage.py` is the client; the server is `cognee: URL` in the instance's `graphboard.yaml`
+(default `http://127.0.0.1:8096`, this computer only). The folder keeps what the board cites (`client.yaml`, `material/`,
+`notes/`) and the exports. A board as a file comes in with `graphboard.py ingest FOLDER [FILE]` and goes out with
+`export` (`graph/board.yaml`); a hand edit of an exported file changes nothing until it is ingested. Pack tools get the
+board's YAML on stdin.
 
 ## Business boards
 
@@ -207,11 +212,11 @@ store can be added without changing checks, approval or history. The ledger and 
 "prospect" and `material/` holds nothing but saved public pages.
 
 **Chat and board:** each client page in the dashboard has "Chat and board": the live board beside a chat with Claude
-Code running in that folder (your `claude` login; Haiku by default). The board redraws whenever its file changes,
+Code running in that folder (your `claude` login; Haiku by default). The board redraws whenever it changes,
 from the chat or from a terminal, and lights up what changed. The chat agent cannot use the web, and may only run
 plain commands; Python can still do anything a script can, so put only material you were given in the folder.
 
-A client folder: `client.yaml` (names its pack), `material/`, `notes/consultation.md`, `analysis/`, `board.yaml`, `report.md`.
+A client folder: `client.yaml` (names its pack), `material/`, `notes/consultation.md`, `analysis/`, `report.md`; the board is in Cognee.
 To map one, open Claude Code in it (its `CLAUDE.md` points to `skills/map/SKILL.md`) and give it anything, one
 piece at a time: it proposes each change with its quote, saves on your yes, and lists questions to ask next. What you put there goes to the model: get the
 client's permission first.

@@ -45,22 +45,32 @@ recorded an outcome in a later session or got a verdict. The harness has since a
 The draft PET cell (`policy/`) went with the GLiNER extraction stack on 2026-12-12; no Morphogen cell is marked here.
 
 ## Next
-The observation record (`docs/architecture.md`; open: a hand edit of `board.yaml` becomes an observation, proposed), pack
-scripts get the board instead of the folder, one set of module kinds, `allowed`, actions.
+The observation record (`docs/architecture.md`), one set of module kinds, `allowed`, actions.
 
 ## Cognee overhaul (2026-12-12, one PR; supersedes the order in docs/plan-cognee-2026-12-12.md)
 Cognee is the memory engine (Substrate S-246) and Postgres is not required (S-247). Added: `graphboard_cognee/` (plugins
 run inside Cognee's process: the NuExtract extractor under the quote rule, Cascode's fact check on each extracted edge
-(`factcheck.py`, `--cascode URL`, off by default; Cascode's `skills/factcheck`), the server with `POST /graphboard/v1/index`);
-`recall.py` takes "near in meaning" from Cognee (`recall: {cognee: URL}`) in place of a local embeddings server. Removed:
+(`factcheck.py`, `--cascode URL`, off by default; Cascode's `skills/factcheck`), the server with graphboard's `/graphboard/v1/boards/...` routes);
+`recall.py` takes "near in meaning" from the board's own dataset in place of a local embeddings server. Removed:
 `engine.py`, `enginewire.py` and the dashboard's `/engine/` route; `providers.py`; the `instance` and `gateway` commands
 (Substrate writes the instance and runs the gateway); `extract.py` (GLiNER and the decision model; Cognee extracts now),
 `policy/` and the extraction benches (`bench/pet_*`, `bench/redocred*`, `bench/against.py`), `mockups/`. Still here and why:
 `dashboard.py`, `chat.py`, `cms.py` until the desktop shows boards and the Review page; `agent.py` and `local.py` until the
 manager (S-239) replaces `graphboard.py agent`; `bench/run.py` and `neutral.py` with them; the word scorer in `recall.py`
-as the fallback when Cognee is not set or is down; `same.py` and `calibrate.py` for same-or-new on board edits. Left: the agent hooks on Cognee's own Claude Code plugin (after
+(with the meaning search beside it); `same.py` and `calibrate.py` for same-or-new on board edits. Left: the agent hooks on Cognee's own Claude Code plugin (after
 reading it), board sync by item rather than by whole dataset, same-or-new for extracted entities through Cascode (Cognee merges by
 name today), and a run of the fact check against a live decider.
+
+## Boards in Cognee only (S-253, 2026-12-12)
+Everything about a board is in its Cognee dataset (`storage.py`, `graphboard_cognee/board.py`); the folder keeps the
+sources and the exports. Files come in only through ingest (`graphboard.py ingest`, and later the ingestion plugins) and
+go out through export. Gone: the file store and `store:`, `recall.cognee` (now the top-level `cognee:`), the passage
+sync and `/graphboard/v1/index`, ledger segments and `rotate`, `chain: auto` (the chain is on unless `chain: off`), the
+old `log.jsonl` reader. Tests keep every board in memory (`boards_in_memory.py`, `storage.in_memory`); the plugin
+launcher test runs only when a Cognee answers on 8096. Still files, for later steps: `same.jsonl` (same.py,
+`bench/run.py`), `client.yaml`, `material/`, `notes/`, and the `graph/` export after each save. A board folder from
+before keeps its `board.yaml` and `.graphboard/`; `graphboard.py ingest FOLDER` brings the board in, but its old ledger,
+queue, undo and window state are not carried over.
 
 ## After renaming the folder
 - Claude Code memory is keyed by path. Copy it, NEW being the new folder name:

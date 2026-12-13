@@ -12,7 +12,7 @@ What a board may contain comes from a pack under packs/ (client.yaml names it) a
     graphboard.py check FOLDER               are the quotes where they say, and do the references resolve?
     graphboard.py note FOLDER [TEXT]         save what was said or pasted (or --file, or stdin) in notes/, to cite it
     graphboard.py fetch FOLDER URL           save a public web page as text in material/public/, so it can be cited
-    graphboard.py edit FOLDER [FILE]         apply changes (YAML, in FILE or on stdin) to board.yaml: all of them, or
+    graphboard.py edit FOLDER [FILE]         apply changes (YAML, in FILE or on stdin) to the board: all of them, or
                                          none if any would add a problem; --dry-run checks without writing
     graphboard.py render FOLDER [-o OUT]     the board as one HTML file (default FOLDER/map.html)
     graphboard.py find FOLDER [WORDS]        items matching all the words; --linked ITEM: only those linked to ITEM
@@ -25,7 +25,7 @@ What a board may contain comes from a pack under packs/ (client.yaml names it) a
     graphboard.py memory ROOT                make (if need be) and print ROOT/memory, the agent's memory board (the plugin uses it)
     graphboard.py undo FOLDER                put the board back as it was before the last approved or automatic save
     graphboard.py ledger FOLDER              what was done to the board, line by line (--since N, --see); --verify
-                                         checks the hash chain and that replaying the ledger gives board.yaml back
+                                         checks the hash chain and that replaying the ledger gives the board back
     graphboard.py self [CLIENTS]             build or refresh graphboard's board of its own code
     graphboard.py agent [CLIENTS]            turn it on: Claude Code with a long-term memory board and the self board
     graphboard.py instance ROOT --model NAME a blank mind on a local model (--gateway, --upstream, --token-env)
@@ -36,7 +36,8 @@ What a board may contain comes from a pack under packs/ (client.yaml names it) a
     graphboard.py run FOLDER TOOL            run one (--dry-run); changes go through checks and approval
     graphboard.py watch FOLDER               read the sources client.yaml names where they are; mark what went stale
     graphboard.py answer FOLDER REQUEST      a decision request answered by the queries in queries.yaml
-    graphboard.py export FOLDER              write graph/nodes.jsonl, graph/edges.jsonl and graph/graph.ttl
+    graphboard.py export FOLDER              write graph/nodes.jsonl, graph/edges.jsonl, graph/graph.ttl, graph/board.yaml
+    graphboard.py ingest FOLDER [FILE]       bring a board written as YAML (default FOLDER/board.yaml) into its dataset
     graphboard.py candidates|connections     from the design module (packs/design): slots filled, ports joined
 
 Who did a change, in the board's ledger, is the person at this computer (named person, unless graphboard.yaml's
@@ -331,7 +332,7 @@ def build(folder, doc=None):
     except FileNotFoundError:
         return data
     except (OSError, yaml.YAMLError, AttributeError) as e:
-        problems.append(f"board.yaml cannot be read: {squash(e)}")
+        problems.append(f"the board cannot be read: {squash(e)}")
         return data
     seen = {}
     for type_, slug, fields in entries:
@@ -537,7 +538,7 @@ class Written(yaml.SafeDumper):
 
 
 def edit_map(folder, changes, dry_run=False, record=None, export=True):
-    """Apply CHANGES to FOLDER/board.yaml if they add no problem. Returns (done, new problems, the checked board).
+    """Apply CHANGES to the board in FOLDER if they add no problem. Returns (done, new problems, the checked board).
     RECORD(text), if given, is called with the new board just before it is written: the ledger line goes first. This
     writes without a ledger line of its own; approval.save is the way in that records one. EXPORT: write graph/ after
     (replaying the ledger does not)."""
@@ -712,10 +713,13 @@ def find(folder, words="", linked=None):
 
 
 def shared_catalog(root):
-    """The catalog every board under ROOT searches and adds to: a board folder itself, started from catalogs/seed."""
+    """The catalog every board under ROOT searches and adds to: a board folder itself, started from catalogs/seed (its
+    board ingested into the catalog's dataset)."""
     folder = Path(root) / "catalog"
     if not folder.exists():
-        shutil.copytree(HERE / "catalogs" / "seed", folder)
+        seed = HERE / "catalogs" / "seed"
+        shutil.copytree(seed, folder, ignore=shutil.ignore_patterns("board.yaml"))
+        ingest(folder, seed / "board.yaml", agent="graphboard")
     return folder
 
 
@@ -782,8 +786,32 @@ def new_client(clients, name, pack=DEFAULT_PACK, website="", into=False):
     return folder
 
 
+def ingest(folder, file=None, agent=None):
+    """Bring a board written as a file (FILE, default FOLDER/board.yaml or FOLDER/map.yaml) into the board's dataset,
+    replacing what it holds, with a ledger line carrying the text. Says what it did."""
+    import approval
+    folder = Path(folder)
+    if file is None:
+        file = next((folder / n for n in ("board.yaml", "map.yaml") if (folder / n).is_file()), folder / "board.yaml")
+    file = file if file.is_absolute() else Path.cwd() / file
+    text = file.read_text()
+    if not isinstance(yaml.safe_load(text) or {}, dict):
+        raise ValueError(f"{file}: a board is a mapping")
+    approval.put(folder, text, agent=agent, activity="ingest", source=str(file))
+    found = build(folder)
+    return f"ingested {file}: {len(found['items'])} items, {len(found['problems'])} problems"
+
+
+def export_board(folder):
+    """Write the board as YAML to FOLDER/graph/board.yaml (graphboard.py ingest reads it back). Returns the path."""
+    out = Path(folder) / "graph" / "board.yaml"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(storage.of(folder).read() or "")
+    return out
+
+
 def ledger_command(folder, since=None, see=False, verify=False):
-    """Print the ledger, one line each; with VERIFY, the chain check and the replay against board.yaml. Returns the
+    """Print the ledger, one line each; with VERIFY, the chain check and the replay against the board. Returns the
     exit status: 1 if either fails."""
     import ledger
     try:
@@ -801,8 +829,8 @@ def ledger_command(folder, since=None, see=False, verify=False):
             print(f"replay: {e}")
             return 1
         now = storage.of(folder).read() or ""
-        print("replay: gives board.yaml back" if again == now else
-              "replay: differs from board.yaml (changed since the last line? the next write records it as a hand edit)")
+        print("replay: gives the board back" if again == now else
+              "replay: differs from the board (changed since the last line? the next write records it as a hand edit)")
         return 0 if ok and again == now else 1
     except (ValueError, OSError) as e:
         print(e, file=sys.stderr)
@@ -869,6 +897,10 @@ def main(argv=None):
     s.add_argument("request", help="a decision request as JSON")
     s = sub.add_parser("export")
     s.add_argument("folder", type=Path)
+    s = sub.add_parser("ingest")
+    s.add_argument("folder", type=Path)
+    s.add_argument("file", type=Path, nargs="?", help="a board as YAML (default FOLDER/board.yaml, or map.yaml)")
+    s.add_argument("--actor")
     s = sub.add_parser("review")
     s.add_argument("folder", type=Path)
     s.add_argument("--approve")
@@ -891,7 +923,7 @@ def main(argv=None):
     s.add_argument("folder", type=Path)
     s.add_argument("--since", type=int, help="only the lines after this seq")
     s.add_argument("--see", action="store_true", help="the see lines (what agents' windows held) instead")
-    s.add_argument("--verify", action="store_true", help="check the chain and replay the ledger against board.yaml")
+    s.add_argument("--verify", action="store_true", help="check the chain and replay the ledger against the board")
     for name in ("self", "agent"):
         s = sub.add_parser(name)
         s.add_argument("clients", type=Path, nargs="?", default=CLIENTS)
@@ -929,6 +961,13 @@ def main(argv=None):
         return 0
     if args.command == "ledger":
         return ledger_command(args.folder, args.since, args.see, args.verify)
+    if args.command == "ingest":
+        try:
+            print(ingest(args.folder, args.file, args.actor))
+        except (ValueError, OSError, yaml.YAMLError) as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
     if args.command in ("find", "context", "impact", "query", "export"):
         import graph
         from board import Board
@@ -943,7 +982,7 @@ def main(argv=None):
                 print(Board(args.folder).query(args.sparql))
             else:
                 graph.unsealed(args.folder)
-                print("\n".join(str(p) for p in graph.export(args.folder)))
+                print("\n".join(str(p) for p in [*graph.export(args.folder), export_board(args.folder)]))
         except ValueError as e:
             print(e, file=sys.stderr)
             return 1

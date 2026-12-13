@@ -5,12 +5,9 @@ Cognee's (Cognee reads a .env from the working folder or any folder above it):
 
 --extractor nuextract (or GRAPHBOARD_EXTRACTOR=nuextract) puts extractor.extract in Cognee's graph step; without it,
 Cognee's own extractor runs. --cascode URL (or CASCODE_URL) puts each extracted edge to Cascode's fact check
-(factcheck.py); without it, every edge the extractor keeps is stored. The added route:
-
-    POST /graphboard/v1/index {"dataset": NAME}    chunk and embed what /api/v1/add put in NAME; no model call.
-        A board's items are a graph already, so recall needs them searchable, not extracted again.
-    GET /graphboard/v1/boards/{name}               the board kept in dataset NAME, as YAML (board.py)
-    PUT /graphboard/v1/boards/{name} {"text": ...} replace it: items become nodes, links edges
+(factcheck.py); without it, every edge the extractor keeps is stored. The added routes, under /graphboard/v1, keep
+each board in its own dataset: the board, its items as nodes and links as edges, and the rest of its state (board.py's
+routes() lists them).
 
 Cognee has no plugin loader, so the plugins are put in place here, before the app serves (S-247)."""
 import argparse
@@ -20,23 +17,10 @@ import socket
 
 def routes(app):
     """Add graphboard's routes to Cognee's app."""
-    from fastapi import APIRouter, Depends
-    from pydantic import BaseModel
-
-    from cognee.api.v1.cognify.cognify import get_indexing_tasks
-    from cognee.modules.run_custom_pipeline.run_custom_pipeline import run_custom_pipeline
+    from fastapi import APIRouter
     from cognee.modules.users.methods import get_authenticated_user
 
-    class Index(BaseModel):
-        dataset: str
-
     router = APIRouter()
-
-    @router.post("/index")
-    async def index(body: Index, user=Depends(get_authenticated_user)):
-        await run_custom_pipeline(tasks=await get_indexing_tasks(), dataset=body.dataset, user=user,
-                                  pipeline_name="indexing_pipeline", skip_connection_test=True)
-        return {"dataset": body.dataset, "indexed": True}
 
     from . import board
     board.routes(router, get_authenticated_user)

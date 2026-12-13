@@ -70,9 +70,9 @@ RDF stays an export (`graph.py` writes Turtle). A second board store only on dem
 1. Done 2026-12-07: `board.py` (observe, decide, ask) over the file store, used by the MCP server, dashboard, content screen,
    chat, agent hooks, local mode and the command line. Inner modules (`approval`, `recall`, `graph`, `reshape`, `selfmap`,
    packs' own code, notes, fetch and file reads) still use the folder directly.
-2. Done 2026-12-12 in a first form: the observation record is the ledger (`ledger.py`, `.graphboard/ledger/`), with
+2. Done 2026-12-12 in a first form: the observation record is the ledger (`ledger.py`; since S-253 the `main` and `see` line streams of the board's Cognee dataset), with
    `observe` and `decide` lines naming agent, activity and cause, a hash chain (a setting), rotation and see-line
-   compaction, and a test that replaying it onto an empty board gives `board.yaml` back. Every change goes through one
+   compaction, and a test that replaying it onto an empty board gives the board back. Every change goes through one
    writer under a lock; a hand edit is picked up at the next write as the person's observation; `based_on` refuses a
    stale write. Left: `archive`, `restore`, `forget`, `settings` and `act` lines (a later step), `see` lines from the
    window, and a ledger in a store that is not files.

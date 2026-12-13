@@ -1,5 +1,5 @@
 """Apply the board's keeps.retention rules once (window.retention): evict (out of an agent's next window) and archive
-(out of board.yaml into .graphboard/archive/, ledgered, undone by restore). None unless the board declares them.
+(out of the board into its kept archive/, ledgered, undone by restore). None unless the board declares them.
 
     retention.py FOLDER [ACTOR] [AGENT]     ACTOR (who archives, default "retention"); AGENT (whose window an evict
                                             touches, default "agent")"""

@@ -40,7 +40,7 @@ The graph plays the role of a model's internal representation:
 | Role | Does | Examples now |
 |---|---|---|
 | **Encoders** | input to graph, knowing an ontology | the model with a mapping skill; the Python extractor; `fetch` |
-| **Representation** | typed items, links, sources | `board.yaml`, exported as JSON lines and Turtle |
+| **Representation** | typed items, links, sources | the board's Cognee dataset, exported as YAML, JSON lines and Turtle |
 | **Processors** | graph to graph, or to an answer, depending on ontologies | checks; `impact`; SPARQL; `candidates`; a what-if |
 | **Decoders** | results into a modality | graph views, tables, context slices, replies |
 

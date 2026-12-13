@@ -12,6 +12,14 @@ touches it; an item no longer on the board goes, with its links. Items are compa
     text = await read(name, user)          # the board as YAML, None if the dataset holds no board
     mark = await write(name, text, user)   # replace the board, all of it; returns the new mark
     await mark(name, user)                 # changes when the board does
+    await near(name, query, top, user)     # [(likeness, item name)], nearest in meaning to QUERY first
+
+The rest of the board's state is in the same dataset, in the graph only (nothing of it is embedded): named JSON values
+(BoardKept: what waits for approval, undo, an agent's window, an archived item) and numbered lines (BoardLine: the
+ledger, an agent's see lines, the chat), each stream numbered 1, 2, ... with no gap.
+
+    await kept(name, key, user) / keep(name, key, value, user) / unkeep(name, key, user) / keys(name, prefix, user)
+    await lines(name, stream, since, user) / add_line(name, stream, n, line, user) / set_line(name, stream, n, line, user)
 
 Everything here runs in Cognee's process, inside the dataset's own databases (access control on, S-250)."""
 import hashlib
@@ -50,7 +58,22 @@ def types():
             digest: str
             metadata: dict = {"index_fields": []}
 
-        _types = BoardItem, BoardDoc
+        class BoardKept(DataPoint):
+            board: str
+            slot: str               # board|key: what get_node_ids_by_property looks up
+            key: str
+            value: str
+            metadata: dict = {"index_fields": []}
+
+        class BoardLine(DataPoint):
+            board: str
+            slot: str               # board|stream
+            stream: str
+            n: int
+            line: str
+            metadata: dict = {"index_fields": []}
+
+        _types = BoardItem, BoardDoc, BoardKept, BoardLine
     return _types
 
 
@@ -87,7 +110,7 @@ def links(slug, fields, known):
 
 def nodes_of(board, text):
     """(BoardDoc, {slug: BoardItem}, [(source slug, relation, target slug, link fields)])."""
-    BoardItem, BoardDoc = types()
+    BoardItem, BoardDoc = types()[:2]
     top, items = split(text)
     known = {s for _, s, _ in items}
     if len(known) != len(items):
@@ -189,13 +212,189 @@ async def write(name, text, user):
     return doc.digest
 
 
+async def near(name, query, top, user):
+    """[(likeness 0..1, item name)]: the board's items whose titles are nearest in meaning to QUERY, nearest first."""
+    from cognee.context_global_variables import set_database_global_context_variables
+    from cognee.infrastructure.databases.graph import get_graph_engine
+    from cognee.infrastructure.databases.vector import get_vector_engine
+    dataset = await _dataset(name, user, create=False)
+    if dataset is None:
+        return []
+    async with set_database_global_context_variables(dataset.id, dataset.owner_id):
+        hits = await get_vector_engine().search("BoardItem_title", query, None, top)
+        rows = await (await get_graph_engine()).get_nodes([str(h.id) for h in hits]) if hits else []
+    names = {str(props(r)["id"]): props(r).get("name") for r in rows}
+    return [(round(max(0.0, 1 - float(h.score)), 3), names[str(h.id)]) for h in hits if names.get(str(h.id))]
+
+
+class Gap(ValueError):
+    """A line numbered other than the stream's next."""
+
+
+async def _in(name, user, create, work):
+    """WORK() inside dataset NAME's databases; None when it does not exist and CREATE is false."""
+    from cognee.context_global_variables import set_database_global_context_variables
+    dataset = await _dataset(name, user, create=create)
+    if dataset is None:
+        return None
+    async with set_database_global_context_variables(dataset.id, dataset.owner_id):
+        return await work()
+
+
+async def _rows(kind, slot):
+    from cognee.infrastructure.databases.graph import get_graph_engine
+    graph = await get_graph_engine()
+    ids = await graph.get_node_ids_by_property([kind], "slot", [slot])
+    return [props(r) for r in (await graph.get_nodes(ids) if ids else [])]
+
+
+async def _put(point):
+    """Put POINT, replacing a node with its id."""
+    from cognee.tasks.storage import add_data_points
+    await add_data_points([point], graph_only=True, replace_nodes=True)
+
+
+async def kept(name, key, user):
+    """The JSON value kept under KEY, or None."""
+    async def work():
+        found = await _rows("BoardKept", f"{name}|{key}")
+        return json.loads(found[0]["value"]) if found else None
+    return await _in(name, user, False, work)
+
+
+async def keep(name, key, value, user):
+    BoardKept = types()[2]
+    point = BoardKept(id=node_id(name, f"\0kept\0{key}"), board=name, slot=f"{name}|{key}", key=key,
+                      value=json.dumps(value, ensure_ascii=False, default=str))
+    await _in(name, user, True, lambda: _put(point))
+
+
+async def unkeep(name, key, user):
+    from cognee.infrastructure.databases.graph import get_graph_engine
+
+    async def work():
+        await (await get_graph_engine()).delete_nodes([str(node_id(name, f"\0kept\0{key}"))])
+    await _in(name, user, False, work)
+
+
+async def keys(name, prefix, user):
+    """The keys kept that start with PREFIX, sorted."""
+    from cognee.infrastructure.databases.graph import get_graph_engine
+
+    async def work():
+        graph = await get_graph_engine()
+        ids = await graph.get_node_ids_by_property(["BoardKept"], "board", [name])
+        rows = [props(r) for r in (await graph.get_nodes(ids) if ids else [])]
+        return sorted(r["key"] for r in rows if str(r.get("key", "")).startswith(prefix))
+    return await _in(name, user, False, work) or []
+
+
+async def lines(name, stream, since, user):
+    """The lines of STREAM numbered after SINCE, in order."""
+    async def work():
+        rows = await _rows("BoardLine", f"{name}|{stream}")
+        return [json.loads(r["line"]) for r in sorted(rows, key=lambda r: int(r["n"])) if int(r["n"]) > since]
+    return await _in(name, user, False, work) or []
+
+
+async def add_line(name, stream, n, line, user):
+    """Add LINE as number N of STREAM; raises Gap unless N is the stream's next number."""
+    BoardLine = types()[3]
+
+    async def work():
+        rows = await _rows("BoardLine", f"{name}|{stream}")
+        if n != len(rows) + 1:
+            raise Gap(f"{stream}: line {n} where {len(rows) + 1} was due")
+        await _put(BoardLine(id=node_id(name, f"\0line\0{stream}\0{n}"), board=name, slot=f"{name}|{stream}",
+                             stream=stream, n=n, line=json.dumps(line, ensure_ascii=False, default=str)))
+    await _in(name, user, True, work)
+
+
+async def set_line(name, stream, n, line, user):
+    """Replace line N of STREAM (a body dropped by compaction or forgetting); raises Gap if there is no such line."""
+    BoardLine = types()[3]
+
+    async def work():
+        rows = await _rows("BoardLine", f"{name}|{stream}")
+        if not 1 <= n <= len(rows):
+            raise Gap(f"{stream}: there is no line {n}")
+        await _put(BoardLine(id=node_id(name, f"\0line\0{stream}\0{n}"), board=name, slot=f"{name}|{stream}",
+                             stream=stream, n=n, line=json.dumps(line, ensure_ascii=False, default=str)))
+    await _in(name, user, False, work)
+
+
 def routes(router, get_authenticated_user):
-    """GET and PUT /boards/{name}: the board in dataset NAME, as YAML."""
+    """In dataset NAME:
+    GET, PUT /boards/{name}                       the board as YAML: {text, mark}; {text}
+    POST /boards/{name}/near                      {query, top}: [{likeness, name}]
+    GET /boards/{name}/kept?prefix=               the keys kept
+    GET, PUT, DELETE /boards/{name}/kept/{key}    {value}; {value}; -
+    GET /boards/{name}/lines/{stream}?since=N     [line]
+    POST /boards/{name}/lines/{stream}            {n, line}: 409 unless N is the next number
+    PUT /boards/{name}/lines/{stream}/{n}         {line}: replace a line that is there"""
+    from typing import Any
+
     from fastapi import Depends, HTTPException
     from pydantic import BaseModel
 
+    class Value(BaseModel):
+        value: Any = None
+
+    class Line(BaseModel):
+        n: int
+        line: dict
+
+    class Again(BaseModel):
+        line: dict
+
+    @router.get("/boards/{name}/kept")
+    async def list_kept(name: str, prefix: str = "", user=Depends(get_authenticated_user)):
+        return await keys(name, prefix, user)
+
+    @router.get("/boards/{name}/kept/{key:path}")
+    async def get_kept(name: str, key: str, user=Depends(get_authenticated_user)):
+        return {"value": await kept(name, key, user)}
+
+    @router.put("/boards/{name}/kept/{key:path}")
+    async def put_kept(name: str, key: str, body: Value, user=Depends(get_authenticated_user)):
+        await keep(name, key, body.value, user)
+        return {}
+
+    @router.delete("/boards/{name}/kept/{key:path}")
+    async def delete_kept(name: str, key: str, user=Depends(get_authenticated_user)):
+        await unkeep(name, key, user)
+        return {}
+
+    @router.get("/boards/{name}/lines/{stream}")
+    async def get_lines(name: str, stream: str, since: int = 0, user=Depends(get_authenticated_user)):
+        return await lines(name, stream, since, user)
+
+    @router.post("/boards/{name}/lines/{stream}")
+    async def post_line(name: str, stream: str, body: Line, user=Depends(get_authenticated_user)):
+        try:
+            await add_line(name, stream, body.n, body.line, user)
+        except Gap as error:
+            raise HTTPException(409, str(error))
+        return {}
+
+    @router.put("/boards/{name}/lines/{stream}/{n}")
+    async def put_line(name: str, stream: str, n: int, body: Again, user=Depends(get_authenticated_user)):
+        try:
+            await set_line(name, stream, n, body.line, user)
+        except Gap as error:
+            raise HTTPException(404, str(error))
+        return {}
+
     class Board(BaseModel):
         text: str
+
+    class Near(BaseModel):
+        query: str
+        top: int = 10
+
+    @router.post("/boards/{name}/near")
+    async def near_board(name: str, body: Near, user=Depends(get_authenticated_user)):
+        return [{"likeness": score, "name": item} for score, item in await near(name, body.query, body.top, user)]
 
     @router.get("/boards/{name}")
     async def get_board(name: str, user=Depends(get_authenticated_user)):

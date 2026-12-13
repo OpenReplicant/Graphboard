@@ -4,13 +4,13 @@
     add      sourced additions save; the rest waits (the default)
     auto     everything that passes the checks saves
 
-What waits sits in .graphboard/queue.json until approved or rejected; everything done to the board, saved, queued or
-decided, is a line in its ledger (ledger.py), and each save keeps the board as it was, so it can be undone. No setting
-saves a change the checks refuse.
+What waits is kept in the board's dataset (storage.py) until approved or rejected; everything done to the board,
+saved, queued or decided, is a line in its ledger (ledger.py), and each save keeps the board as it was, so it can be
+undone. No setting saves a change the checks refuse.
 
-One writer per board: every change goes through here, one at a time under .graphboard/write.lock. A change made to
-board.yaml some other way (by hand, or a module writing the file) is noticed at the next write, by the board's hash
-against the ledger's last state, and recorded first as an observation by the person. Who did each thing (agent) is
+One writer per board: every change goes through here, one at a time under the board's write lock (storage.lock_file).
+A change made to the board some other way (straight to Cognee) is noticed at the next write, by the board's hash against
+the ledger's last state, and recorded first as an observation by the person. Who did each thing (agent) is
 passed in by the caller, from how it connected, never read from a request."""
 
 import contextlib
@@ -121,8 +121,7 @@ def writing(folder):
         finally:
             held[folder] -= 1
         return
-    (folder / ".graphboard").mkdir(parents=True, exist_ok=True)
-    with open(folder / ".graphboard" / "write.lock", "a") as lock:
+    with open(storage.lock_file(folder, "write"), "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         held[folder] = 1
         try:
@@ -133,7 +132,7 @@ def writing(folder):
 
 
 def noticed(folder):
-    """If board.yaml changed since the ledger's last line, record that first, by the person: the whole new text, which
+    """If the board changed since the ledger's last line, record that first, by the person: the whole new text, which
     replay sets directly (boards are small; the cost is one copy of the board per hand edit). A board that was there
     before the ledger began is recorded the same way, as where the ledger starts."""
     text = storage.of(folder).read() or ""

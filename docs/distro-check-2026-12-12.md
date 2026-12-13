@@ -51,9 +51,9 @@ as a thin client of the routes, for scripts and tests.
 
 ## What changes in one PR
 
-1. Items and links become nodes and edges in the board's dataset; `board.yaml` is written as an export, and read once
-   to bring an existing board in.
-2. `storage.py`'s file store goes; edits, approval, the ledger and undo work on the dataset.
+1. Items and links become nodes and edges in the board's dataset. Done.
+2. `storage.py`'s file store goes; edits, approval, the ledger and undo work on the dataset. Done (S-253): no file is
+   written but exports; `graphboard.py ingest` brings a board written as YAML in.
 3. Packs become dataset schemas; recall and SPARQL use Cognee's.
 4. Material and notes go in as Data; the quote rule reads them there.
 5. `local.py` goes. `dashboard.py`, `chat.py` and `agent.py` stay until the desktop and manager replace them.

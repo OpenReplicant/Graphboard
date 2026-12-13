@@ -9,29 +9,25 @@
     recall.py FOLDER MESSAGE            the same, as JSON
     recall.py FOLDER < request.json     {message, said, limit}
 
-Words and links need no model and no service. Meaning is optional, from Cognee's server on this computer only (the
-memory engine, S-246): the board is kept there as one dataset, one passage per item, and Cognee's vector search takes
-up to NEAREST places. In ROOT/graphboard.yaml, which only the user writes:
+Words and links need no model. Meaning comes from Cognee, where the board is kept (storage.py): its items' titles are
+embedded there, and the vector search over them takes up to NEAREST places. In ROOT/graphboard.yaml, which only the
+user writes:
 
     recall: false                                   # off: the memory lists the first items, as before
-    recall: {cognee: http://127.0.0.1:8096}         # also: speaker / self (the user's and the mind's items)
+    recall: {speaker: pete, self: mind}             # the user's and the mind's items
 
 The numbers below were set by hand on the tuning half of bench/recall.yaml, made-up cases."""
 
-import hashlib
 import json
 import math
-import os
 import re
 import sys
-import urllib.parse
-import urllib.request
-import uuid
 from pathlib import Path
 
 import yaml
 
 import graphboard
+import storage
 
 LIMIT = 20
 PARTIAL = 0.7                # what a word that only begins another is worth, against 1 for the word itself
@@ -89,11 +85,8 @@ def settings(folder):
     if found not in (None, True) and not isinstance(found, dict):
         raise ValueError("graphboard.yaml: recall is false, or a mapping")
     found = found if isinstance(found, dict) else {}
-    if found.get("embeddings"):
-        raise ValueError("graphboard.yaml: recall.embeddings is gone; name Cognee's server instead (recall.cognee)")
-    url = found.get("cognee")
-    if url and urllib.parse.urlsplit(str(url)).hostname not in ("127.0.0.1", "localhost", "::1"):
-        raise ValueError("graphboard.yaml: recall.cognee must be on this computer; what the board holds is sent to it")
+    if found.get("embeddings") or found.get("cognee"):
+        raise ValueError("graphboard.yaml: recall.embeddings and recall.cognee are gone; the board's own Cognee (cognee: URL) is used")
     return found
 
 
@@ -233,71 +226,15 @@ def described(item):
     return f"ITEM {item['id']}\ntitle: {item['title']} | type: {item['type']}. {'; '.join(facts + quotes(item))}"[:1200]
 
 
-class Stay(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
-def send(url, body=None, method=None, form=None):
-    """JSON from a server on this computer: no proxy, and no following it elsewhere. FORM: [(name, text)], sent as
-    multipart/form-data. With COGNEE_API_KEY set (Cognee with access control on), it goes as X-Api-Key."""
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), Stay)
-    headers, data = {"content-type": "application/json"}, body and json.dumps(body).encode()
-    if form is not None:
-        bound = "gb" + uuid.uuid4().hex
-        data = b"".join(f'--{bound}\r\ncontent-disposition: form-data; name="{n}"\r\n\r\n{v}\r\n'.encode() for n, v in form)
-        data += f"--{bound}--\r\n".encode()
-        headers = {"content-type": f"multipart/form-data; boundary={bound}"}
-    if os.environ.get("COGNEE_API_KEY"):
-        headers["X-Api-Key"] = os.environ["COGNEE_API_KEY"]
-    request = urllib.request.Request(url, data, headers, method=method)
-    with opener.open(request, timeout=600) as reply:
-        text = reply.read()
-    return json.loads(text) if text.strip() else None
-
-
-def dataset(folder):
-    """The Cognee dataset that holds the board in FOLDER."""
-    folder = Path(folder).resolve()
-    return f"gb_{graphboard.slugify(folder.parent.name)}_{graphboard.slugify(folder.name)}"[:100]
-
-
-def synced(folder, items, url):
-    """Put the board's items in its Cognee dataset when they changed since the last time: the dataset is made again
-    whole (one passage per item), then chunked and embedded with no model call (graphboard's index route)."""
-    name = dataset(folder)
-    passages = [described(i) for i in items]
-    mark = hashlib.sha256("\n\0".join([url, name, *passages]).encode()).hexdigest()
-    store = Path(folder) / ".graphboard" / "cognee-sync.json"
-    try:
-        if json.loads(store.read_text()).get("mark") == mark:
-            return name
-    except (OSError, ValueError, AttributeError):
-        pass
-    for found in send(url + "/api/v1/datasets") or []:
-        if found.get("name") == name:
-            send(f"{url}/api/v1/datasets/{found['id']}", method="DELETE")
-    if passages:
-        send(url + "/api/v1/add", form=[("datasetName", name), *[("raw_data", p) for p in passages]])
-        send(url + "/graphboard/v1/index", {"dataset": name})
-    store.parent.mkdir(parents=True, exist_ok=True)
-    store.write_text(json.dumps({"mark": mark, "dataset": name}))
-    return name
+send, dataset = storage.send, storage.dataset         # where they were
 
 
 def nearest(folder, message, items, config):
-    """[(likeness, item id)], nearest in meaning first, from Cognee's vector search over the board's passages."""
-    url = str(config["cognee"]).rstrip("/")
-    name = synced(folder, items, url)
-    found = send(url + "/api/v1/search", {"search_type": "CHUNKS", "datasets": [name], "query": message,
-                                          "top_k": NEAREST * 3, "only_context": True})
-    known, out = {i["id"] for i in items}, []
-    for passage in found if isinstance(found, list) else [found]:
-        text = passage.get("text", "") if isinstance(passage, dict) else str(passage)
-        for at in ITEM.finditer(text):
-            if at[1] in known and at[1] not in [n for _, n in out]:
-                out.append((round(1 - len(out) / (NEAREST * 3), 3), at[1]))
-    return out
+    """[(likeness, item id)], nearest in meaning first: Cognee's vector search over the titles of the board's items."""
+    kept = storage.of(folder)
+    known = {i["id"] for i in items}
+    found = send(f"{kept.base}/near", {"query": message, "top": NEAREST * 3})
+    return [(f["likeness"], f["name"]) for f in found or [] if f["name"] in known]
 
 
 def merge(ranked, near, limit):
@@ -335,7 +272,7 @@ def recall(folder, message, said=(), limit=LIMIT, data=None):
     ranked = sorted(scores.items(), key=lambda p: (-p[1][0], p[0]))
     out = {"total": len(items), "method": "words"}
     near = []
-    if config.get("cognee") and items and asked(message):         # nothing to look for in "hi there"
+    if isinstance(storage.of(folder), storage.Cognee) and items and asked(message):   # nothing to find in "hi there"
         try:
             near = nearest(folder, message, items, config)
             out["method"] = "words+cognee"
