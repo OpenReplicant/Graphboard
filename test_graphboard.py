@@ -375,6 +375,43 @@ class CoreTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             modules.run(folder, "nothing")
 
+    def test_a_backstage_catalog_becomes_a_board_with_each_line_cited(self):
+        import modules
+        folder = graphboard.new_client(self.tmp.name, "repos", pack="software")
+        (folder / "material/catalog").mkdir(parents=True)
+        (folder / "material/catalog/catalog-info.yaml").write_text(
+            "apiVersion: backstage.io/v1alpha1\nkind: System\nmetadata:\n  name: shop\nspec:\n  owner: team\n---\n"
+            "apiVersion: backstage.io/v1alpha1\nkind: Component\nmetadata:\n  name: till\n  description: Takes money.\n"
+            "spec:\n  type: service\n  owner: user:default/team\n  system: shop\n  providesApis: [pay]\n"
+            "  dependsOn: [resource:ledger]\n")
+        self.assertIn("backstage (encoder)", modules.listing(folder))
+        out = modules.run(folder, "backstage")
+        self.assertIn("added service till", out)
+        items = {i["id"]: i for i in graphboard.build(folder)["items"]}
+        till = items["till"]
+        self.assertEqual((till["type"], items["ledger"]["type"], items["pay"]["type"]), ("service", "datafile", "interface"))
+        self.assertEqual((items["group-team"]["type"], items["user-team"]["type"]), ("group", "person"))  # one name, two kinds
+        self.assertEqual(till["rel"], {"partOf": ["shop"], "provides": ["pay"], "needs": ["ledger"], "ownedBy": ["user-team"]})
+        self.assertEqual(till["fields"]["description"], "Takes money.")
+        self.assertIn(("material/catalog/catalog-info.yaml:L17", '"providesApis: [pay]"', "found"),
+                      [(e["source"], e["quote"], e["status"]) for e in till["evidence"]])
+
+
+class ChangesFromRdfTest(unittest.TestCase):
+    def test_a_board_written_as_rdf_reads_back_as_the_changes_that_make_it(self):
+        import graph
+        with tempfile.TemporaryDirectory() as d:
+            folder = graphboard.new_client(d, "x", pack="software")
+            proof = ["stated | notes.md | pay needs the ledger"]
+            self.assertEqual(graphboard.edit_map(folder, [
+                {"set": "ledger", "type": "datafile", "evidence": proof},
+                {"set": "pay", "type": "service", "title": "Pay", "description": "Takes money.", "needs": ["ledger"],
+                 "evidence": proof}])[1], [])
+            back = {c["set"]: c for c in graph.changes_from_rdf(graph.rdf(folder).serialize(format="nt"))}
+            self.assertEqual({k: back["pay"].get(k) for k in ("type", "title", "description", "needs", "evidence")},
+                             {"type": "service", "title": "Pay", "description": "Takes money.", "needs": ["ledger"],
+                              "evidence": ["notes.md"]})    # rdf() writes each evidence entry's source only
+
 
 class LinkFieldsTest(unittest.TestCase):
     def test_a_link_carries_fields_through_export_query_and_rename(self):

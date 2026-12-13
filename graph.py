@@ -102,6 +102,35 @@ def rdf(folder):
     return g
 
 
+def changes_from_rdf(text, format="nt"):
+    """Board changes from RDF in the board's own form, what rdf() writes: an item:<name> with mk:type, rdfs:label,
+    mk:<field> values and mk:<relation> to other items, and mk:source, each an evidence line (kind | source | quote).
+    Anything else in the graph is left out. A mapping file run by Morph-KGC can write this form from any format."""
+    from urllib.parse import unquote
+    from rdflib import RDFS, Graph, Literal, URIRef
+    item, found, links, values = NS + "item:", {}, {}, {}
+    for s, p, o in Graph().parse(data=text, format=format):
+        s, p = str(s), str(p)
+        if not s.startswith(item) or not (p.startswith(NS) or p == str(RDFS.label)):
+            continue
+        one = found.setdefault(s, {"set": unquote(s[len(item):])})
+        key = "title" if p == str(RDFS.label) else unquote(p[len(NS):])
+        if key in ("title", "type") and isinstance(o, Literal):
+            one[key] = str(o)
+        elif key == "source":
+            values.setdefault((s, "evidence"), set()).add(str(o))
+        elif isinstance(o, URIRef) and str(o).startswith(item):
+            links.setdefault((s, key), set()).add(unquote(str(o)[len(item):]))
+        elif isinstance(o, Literal) and not key.startswith(("item:", "term:")):
+            values.setdefault((s, key), set()).add(str(o))
+    line = lambda e: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", e)]    # by file, then line number
+    for (s, key), v in values.items():
+        found[s][key] = sorted(v, key=line) if key == "evidence" or len(v) > 1 else next(iter(v))
+    for (s, key), v in links.items():
+        found[s][key] = sorted(v)
+    return sorted(found.values(), key=lambda one: one["set"])
+
+
 def describe_link(g, source, relation, target, fields):
     """A link's fields in RDF. rdflib has no RDF 1.2 triple terms, so the link gets a node of its own."""
     from rdflib import RDF, Literal, URIRef

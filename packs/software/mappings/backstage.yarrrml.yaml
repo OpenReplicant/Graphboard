@@ -1,0 +1,63 @@
+# Backstage catalog entities (backstage.io/docs/features/software-catalog/descriptor-format) as a software board, in
+# graphboard's own RDF form (graph.changes_from_rdf): YARRRML, run by Morph-KGC from scripts/backstage.py, which reads
+# the YAML first, resolves each entity reference to the item it names (slug) and cites each line (evidence).
+# A record: {kind, type, slug, title, description, evidence: [...], spec: {field: [slug, ...]}}, kind in lower case.
+prefixes:
+  mk: "urn:graphboard:"
+  item: "urn:graphboard:item:"
+  rdfs: http://www.w3.org/2000/01/rdf-schema#
+mappings:
+  entity:
+    sources: [[catalog.json~jsonpath, '$[*]']]
+    s: item:$(slug)
+    po:
+      - [rdfs:label, $(title)]
+      - [mk:description, $(description)]
+      - [mk:source, $(evidence)]
+      - [mk:partOf, item:$(spec.system)~iri]
+      - [mk:partOf, item:$(spec.domain)~iri]
+      - [mk:partOf, item:$(spec.subcomponentOf)~iri]
+      - [mk:partOf, item:$(spec.parent)~iri]
+      - [mk:ownedBy, item:$(spec.owner)~iri]
+      - [mk:needs, item:$(spec.dependsOn)~iri]
+      - [mk:provides, item:$(spec.providesApis)~iri]
+      - [mk:calls, item:$(spec.consumesApis)~iri]
+      - [mk:memberOf, item:$(spec.memberOf)~iri]
+  dependencyOf:     # the other way: X dependencyOf Y is Y needs X
+    sources: [[catalog.json~jsonpath, '$[?(@.spec.dependencyOf)]']]
+    s: item:$(spec.dependencyOf)
+    po:
+      - [mk:needs, item:$(slug)~iri]
+  # The pack's type for each kind (and component type)
+  service:
+    sources: [[catalog.json~jsonpath, '$[?(@.kind=="component" and @.type in ["service","website"])]']]
+    s: item:$(slug)
+    po: [[mk:type, service]]
+  library:
+    sources: [[catalog.json~jsonpath, '$[?(@.kind=="component" and @.type=="library")]']]
+    s: item:$(slug)
+    po: [[mk:type, library]]
+  module:
+    sources: [[catalog.json~jsonpath, '$[?(@.kind=="component" and @.type not in ["service","website","library"])]']]
+    s: item:$(slug)
+    po: [[mk:type, module]]
+  system:
+    sources: [[catalog.json~jsonpath, '$[?(@.kind in ["system","domain"])]']]
+    s: item:$(slug)
+    po: [[mk:type, system]]
+  interface:
+    sources: [[catalog.json~jsonpath, '$[?(@.kind=="api")]']]
+    s: item:$(slug)
+    po: [[mk:type, interface]]
+  datafile:
+    sources: [[catalog.json~jsonpath, '$[?(@.kind=="resource")]']]
+    s: item:$(slug)
+    po: [[mk:type, datafile]]
+  group:
+    sources: [[catalog.json~jsonpath, '$[?(@.kind=="group")]']]
+    s: item:$(slug)
+    po: [[mk:type, group]]
+  person:
+    sources: [[catalog.json~jsonpath, '$[?(@.kind=="user")]']]
+    s: item:$(slug)
+    po: [[mk:type, person]]
