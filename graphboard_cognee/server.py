@@ -2,10 +2,12 @@
 Cognee's (Cognee reads a .env from the working folder or any folder above it):
 
     python -m graphboard_cognee.server [--host 127.0.0.1] [--port 8096] [--extractor nuextract] [--cascode URL]
+        [--follow-ups FILE]
 
 --extractor nuextract (or GRAPHBOARD_EXTRACTOR=nuextract) puts extractor.extract in Cognee's graph step; without it,
 Cognee's own extractor runs. --cascode URL (or CASCODE_URL) puts each extracted edge to Cascode's fact check
-(factcheck.py); without it, every edge the extractor keeps is stored. The added routes, under /graphboard/v1, keep
+(factcheck.py); without it, every edge the extractor keeps is stored. --follow-ups FILE (or GRAPHBOARD_FOLLOW_UPS)
+runs the commands FILE lists after the graph writes they ask for (follow_ups.py). The added routes, under /graphboard/v1, keep
 each board in its own dataset: the board, its items as nodes and links as edges, and the rest of its state (board.py's
 routes() lists them); and the catalog of ontologies in one dataset (ontologies.py).
 
@@ -37,6 +39,8 @@ def main(argv=None):
     p.add_argument("--extractor", choices=["cognee", "nuextract"], default=os.environ.get("GRAPHBOARD_EXTRACTOR", "cognee"))
     p.add_argument("--cascode", default=os.environ.get("CASCODE_URL", ""), metavar="URL",
                    help="Cascode's decision service with skills/factcheck (off when empty)")
+    p.add_argument("--follow-ups", default=os.environ.get("GRAPHBOARD_FOLLOW_UPS", ""), metavar="FILE",
+                   help="commands to run after graph writes (follow_ups.py; off when empty)")
     a = p.parse_args(argv)
     if a.extractor == "nuextract":
         from . import extractor
@@ -47,6 +51,9 @@ def main(argv=None):
         factcheck.install()
     import uvicorn
     from cognee.api.client import app
+    if a.follow_ups:
+        from . import follow_ups
+        follow_ups.install(a.follow_ups)
     routes(app)
     # Bound before serving, as Cognee's own start_api_server does: a second server on the port fails at once.
     sock = socket.create_server((a.host, a.port), reuse_port=False)

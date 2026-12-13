@@ -247,3 +247,64 @@ x:Unit skos:narrowMatch x:Team ."""
         self.assertEqual(terms["u:isPartOf"]["matches"], [{"predicate": "skos:closeMatch", "term": "x:within"}])
         self.assertEqual(sorted(r for _, _, r, _ in edges), ["broadMatch", "subClassOf"])   # both sides catalogued
         self.assertFalse(any(kind == "mapping" for kind, _ in nodes.values()))
+
+
+class FollowUps(unittest.TestCase):
+    """follow_ups.py without Cognee: which commands a change starts, what they are given, how many run at once."""
+
+    def rules(self, text):
+        import os, tempfile
+        from graphboard_cognee import follow_ups
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
+            f.write(text)
+        try:
+            return follow_ups.load(f.name)
+        finally:
+            os.remove(f.name)
+
+    def change(self):
+        from graphboard_cognee import follow_ups
+
+        class BoardItem:
+            def __init__(self, id, kind, name):
+                self.id, self.kind, self.name = id, kind, name
+        return follow_ups.describe([BoardItem("a", "service", "pay"), BoardItem("b", "datafile", "ledger")],
+                                   [("a", "b", "needs", {})], dataset="d1")
+
+    def test_a_change_starts_the_commands_that_ask_for_it(self):
+        import sys
+        from graphboard_cognee import follow_ups
+        py = json.dumps(sys.executable)
+        rules = self.rules(f"""
+- run: [{py}, -c, "import sys, json; c = json.load(sys.stdin); sys.exit(len(c['edges']))"]
+  when: {{relations: [needs]}}
+- run: [{py}, -c, "import sys, json; c = json.load(sys.stdin); sys.exit(10 + len(c['nodes']))"]
+  when: {{types: [service]}}
+- run: [{py}, -c, "pass"]
+  when: {{types: [person], relations: [calls]}}
+- run: [{py}, -c, "import sys; sys.exit(7)"]
+""")
+        change = self.change()
+        self.assertEqual(change["nodes"][0], {"id": "a", "type": "BoardItem", "kind": "service", "name": "pay"})
+
+        async def go():
+            return await asyncio.gather(*follow_ups.announce(change, rules))
+        self.assertEqual(asyncio.run(go()), [1, 12, 7])   # the third asks for neither; the fourth for every change
+
+    def test_at_once_limits_how_many_run_together(self):
+        import os, sys, tempfile
+        from graphboard_cognee import follow_ups
+        mark = tempfile.mkdtemp()
+        self.addCleanup(os.rmdir, mark)
+        py = json.dumps(sys.executable)
+        script = (f"import os, time; p = os.path.join({mark!r}, str(os.getpid())); open(p, 'w').close(); "
+                  f"n = len(os.listdir({mark!r})); time.sleep(0.3); os.remove(p); raise SystemExit(n)")
+        rules = self.rules(f"- run: [{py}, -c, {json.dumps(script)}]\n  at_once: 1\n")
+
+        async def go():
+            return await asyncio.gather(*[t for _ in range(3) for t in follow_ups.announce(self.change(), rules)])
+        self.assertEqual(asyncio.run(go()), [1, 1, 1])    # never two at once
+
+    def test_a_rule_needs_a_command(self):
+        with self.assertRaises(ValueError):
+            self.rules("- when: {types: [service]}\n")
