@@ -75,3 +75,12 @@ bridges:
     url: https://raw.githubusercontent.com/semanticarts/gistBFO/0d9e14a6a824a65299cbf4f02e4948eb2287dca7/gistBFO.ttl
     sha256: 63b58489c6ae6c9deb52596e65225f3b9de5330e91eaf49671ef4322d1560d3c
     license: CC BY 4.0
+
+# Mapping sets (SSSOM TSV): each row says a term of one ontology matches a term of another (S-255 step 3). Exact,
+# broad and narrow matches at 0.9 confidence or more go to Cognee as OWL axioms (gb-mappings); the rest stay mappings only.
+# A set kept in this repository is named by its file; one published elsewhere is pinned by url and sha256.
+mappings:
+  business:
+    title: the business pack's terms mapped to the other models it searched (0.1.0)
+    file: packs/business/ontology/mappings.sssom.tsv
+    license: Apache-2.0

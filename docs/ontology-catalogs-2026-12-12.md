@@ -1,6 +1,6 @@
 # Ontology catalogs, mapping and learning: what graphboard adds to Cognee (2026-12-12)
 
-Status: decided (Substrate S-255). Step 2 is built; steps 3 to 5 are next.
+Status: decided (Substrate S-255, S-256). Steps 2 and 3 are built; steps 4 and 5 are next.
 
 ## The owner's direction
 
@@ -25,9 +25,9 @@ adds three things Cognee does not have:
    with its label, definition, parents and (for a property) its domain and range, in one Cognee dataset
    (`gb_ontologies`), found by meaning. "What class is this?" and "what relation joins these?" are answered with
    published terms.
-2. **Vocabulary mapping.** "This term matches that one", kept as a claim with its confidence and justification (the
-   business pack's SSSOM file is the first set). Exact matches go to Cognee as equivalences, so its grounding follows
-   them; close and related matches stay claims. The file format (OWL, SSSOM) is a detail.
+2. **Vocabulary mapping.** "This term matches that one", kept as an SSSOM mapping with its confidence and
+   justification (the business pack's SSSOM file is the first set). Exact matches go to Cognee as equivalences, so its grounding follows
+   them; close and related matches stay mappings only. The file format (OWL, SSSOM) is a detail.
 3. **Learning through graph mapping.** A generic learner (the librarian, `docs/librarian-proposal-2026-12-10.md`) makes
    four routine decisions: same as an item on the map or new; which catalog class; which catalog relation; does one term
    match another. Each starts as System 2 following a skill and compiles to System 1 through Cascode's ledger as cases
@@ -74,10 +74,49 @@ schema.org's 922 classes crowd the rest out ("a company that supplies parts to u
 is scoped to the ontologies a board uses. Qwen3's query instruction was tried and set aside: 6/10 and 10/10, MRR 0.38
 and 0.60, no better on ten cases. Ten cases measure little; the learner's own check (step 5) is the real measure.
 
+## What is built (step 3): mappings
+
+Owner (2026-12-12): "go on with step 3, mappings"; and, of a word of mine, "'claim nodes'? is this more residue?" It
+was: SSSOM already names the thing. A mapping (`sssom:Mapping`) is one row of a mapping set: subject, predicate,
+object, justification, confidence, comment.
+
+- `ontologies.yaml` lists mapping sets under `mappings:` (a file in this repository, or a pinned URL). The first is the
+  business pack's `mappings.sssom.tsv` (35 rows).
+- Each mapping is a node in `gb_ontologies` (type `sssom:Mapping`, stored as `CatalogMapping`), joined to the
+  catalogued terms it names by `sssom:subject_id` and `sssom:object_id`; two catalogued terms also get a direct edge
+  under the mapping's predicate (`skos:exactMatch`, ...). Terms outside the catalog (Valueflows, BPMN) keep their
+  IRIs from the set's `curie_map`.
+- `graphboard.py ontologies mappings org:Organization` lists the mappings naming a term, most confident first.
+- A load also puts each ontology, each bridge and one file of axioms (`gb-mappings`) in Cognee's ontology store, under
+  keys a cognify names (`ontology_key`). The axioms: an exact match at 0.9 confidence or more becomes
+  `owl:equivalentClass` or `owl:equivalentProperty`, a broad or narrow match `rdfs:subClassOf` or
+  `rdfs:subPropertyOf`; close and related matches stay mappings only. Each file is replaced only when its text changes.
+- Substrate's Cognee gets `owlrl` 7.1.4 (its `ontology` extra, the version its lock holds) and
+  `ONTOLOGY_REASONING=owl_rl`.
+
+Checked live (scratch Cognee, then Cognee's own `RDFLibOntologyResolver` on the files as Cognee stored them):
+
+| ontologies named | reasoning | triples | time | what "person" grounds to, and its parents |
+|---|---|---|---|---|
+| FOAF, schema.org, mappings | none | 18,149 | 0.7 s | foaf:Person; agent, spatialthing |
+| FOAF, schema.org, mappings | owl_rl | 33,578 | 14 s | foaf:Person; also person, thing (schema.org's, through the exact match) |
+| gist, BFO, gistBFO, ORG, mappings | none | 4,176 | 0.2 s | gist:Person; a restriction only |
+| gist, BFO, gistBFO, ORG, mappings | owl_rl | 8,949 | 4.9 s | gist:Person; also BFO's entity, continuant, independent continuant (through the bridge) |
+
+So equivalences and the bridge are followed. Two limits of Cognee's grounding showed:
+
+- **It matches by local name only.** Classes are looked up by the last part of their IRI, so `org:Organization`,
+  `foaf:Organization`, `gist:Organization` and `schema:Organization` are one key and the last one loaded wins
+  ("organization" grounded to ORG's, not gist's). Naming many ontologies in one cognify loses the default's terms.
+  Graphboard's catalog search (by meaning, scoped, by IRI) is what picks the term; step 4 has to hand Cognee the
+  chosen IRI, or name few ontologies in the order that should win.
+- **owl_rl leaves blank nodes in the walk** (the restrictions gist uses), which show up as `is_a` targets with
+  generated names, and it costs seconds on each cognify.
+
+Both are candidates for an issue or pull request to Cognee (the owner decides).
+
 ## Next
 
-3. **Mappings.** Mapping sets as claims in the dataset; exact matches sent to Cognee as OWL equivalences with
-   `owl_rl` reasoning. gistBFO is the first published set; the business pack's SSSOM file the first of ours.
 4. **Modelers.** Each pack names its ontologies (the default plus its domains) and uses only their terms: its types
    and relations become catalog terms, and the board's schema (S-254) lists the classes it adopted. Pack concepts with
    no term found in a search (design's slot, option, port, connection; agent's goal and rule; experience's fact and

@@ -8,13 +8,24 @@ compact names (gist:Organization). Its text (label and definition) is embedded, 
 also edges, so Cognee's graph and SPARQL see the hierarchy. A bridge (gistBFO) adds parents across ontologies: a gist
 class read in BFO's terms. One CatalogOntology node per ontology keeps its title, version, source and licence.
 
+Mappings (step 3) are SSSOM's: each row of a mapping set (subject, predicate, object, justification, confidence) is
+one sssom:Mapping, stored as a CatalogMapping node joined to the terms it names by sssom:subject_id and
+sssom:object_id; two catalogued terms also get a direct skos edge. What a mapping lets Cognee infer goes to Cognee's ontology store with the ontologies: an exact match at LEAST confidence or more
+becomes owl:equivalentClass or owl:equivalentProperty, a broad or narrow match rdfs:subClassOf or rdfs:subPropertyOf;
+close and related matches stay mappings only. A cognify that names the keys (ontology_key, see stored) grounds what it
+extracts in them, and with ONTOLOGY_REASONING=owl_rl follows the equivalences.
+
     found = terms(text, fmt, namespace, prefix, prefixes)   # [term dict] of one ontology; no Cognee needed
     joined = bridged(text, fmt, prefixes)                   # {curie: [parent curie]} a bridge adds
     await load(sources, user)                               # rebuild the catalog from SOURCES; {terms, changed, gone}
     await search(query, kind, ontologies, top, user)        # [term dict with likeness], nearest first
     await listed(user)                                      # [ontology dict]
+    meta, rows = sssom(text)                                # an SSSOM TSV, its IRIs expanded
+    axioms = equivalences(mappings, least)                  # Turtle: what the mappings let a reasoner infer
+    await mapped(term, user)                                # [mapping] that names TERM (a compact name or an IRI)
 
 A reload puts again only what changed (each node carries a digest of its contents)."""
+import csv
 import hashlib
 import json
 import uuid
@@ -22,6 +33,8 @@ import uuid
 DATASET = "gb_ontologies"
 SPACE = uuid.UUID("2c5c8a3e-6a7d-4f0e-9a51-3f1d8e7b6c40")   # graphboard's namespace for catalog node ids
 KINDS = ("class", "property")
+LEAST = 0.9     # an exact, broad or narrow match below this confidence stays a mapping only
+KEY = "gb-"     # the prefix of graphboard's keys in Cognee's ontology store: gb-gist, gb-mappings
 WIDE = 1000     # hits read when only some ontologies are wanted: the search cannot filter, so it reads past the rest
 
 RDFS = "http://www.w3.org/2000/01/rdf-schema#"
@@ -33,6 +46,11 @@ DEFINITIONS = (SKOS + "definition", "http://purl.obolibrary.org/obo/IAO_0000115"
 PARENTS = {"class": RDFS + "subClassOf", "property": RDFS + "subPropertyOf"}
 DOMAINS = (RDFS + "domain", SCHEMA + "domainIncludes")
 RANGES = (RDFS + "range", SCHEMA + "rangeIncludes")
+OWL = "http://www.w3.org/2002/07/owl#"
+SSSOM = "https://w3id.org/sssom/"
+STANDARD = {"skos": SKOS, "owl": OWL, "rdfs": RDFS, "semapv": "https://w3id.org/semapv/vocab/", "sssom": SSSOM}
+TYPES = {"owl class": "class", "owl object property": "property", "owl data property": "property",
+         "rdf property": "property", "skos concept": "class"}    # SSSOM's subject_type and object_type
 
 _types = None
 
@@ -63,7 +81,18 @@ def types():
             digest: str
             metadata: dict = {"index_fields": []}
 
-        _types = {"class": CatalogClass, "property": CatalogProperty, "ontology": CatalogOntology}
+        class CatalogMapping(DataPoint):
+            catalog: str
+            name: str               # "org:Organization skos:exactMatch schema:Organization"
+            subject: str
+            predicate: str
+            object: str
+            body: str               # the mapping as JSON
+            digest: str
+            metadata: dict = {"index_fields": []}
+
+        _types = {"class": CatalogClass, "property": CatalogProperty, "ontology": CatalogOntology,
+                  "mapping": CatalogMapping}
     return _types
 
 
@@ -150,9 +179,78 @@ def bridged(text, fmt, prefixes):
     return {k: sorted(v) for k, v in found.items()}
 
 
+def sssom(text):
+    """(meta, rows) of an SSSOM TSV: META its YAML header (the '#' lines), each row its columns with subject_id,
+    predicate_id, object_id and mapping_justification expanded to IRIs by the header's curie_map; confidence a float or
+    None."""
+    import yaml
+    lines = text.splitlines()
+    meta = yaml.safe_load("\n".join(line[1:] for line in lines if line.startswith("#"))) or {}
+    names = {**STANDARD, **(meta.get("curie_map") or {})}
+
+    def iri(value):
+        head, _, rest = (value or "").partition(":")
+        return names[head] + rest if rest and head in names else value or ""
+    rows = []
+    for r in csv.DictReader([line for line in lines if line and not line.startswith("#")], delimiter="\t"):
+        r = {k: (v or "").strip() for k, v in r.items() if k}
+        for k in ("subject_id", "predicate_id", "object_id", "mapping_justification"):
+            r[k] = iri(r.get(k))
+        r["confidence"] = float(r["confidence"]) if r.get("confidence") else None
+        rows.append(r)
+    return meta, rows
+
+
+def mappings(text, source, prefixes, found):
+    """The mappings of one mapping set: [{name, subject, predicate, object (compact names), subject_iri, object_iri,
+    predicate_iri, kind, set, source, justification, confidence, comment}]. FOUND is the catalog {iri: term}; KIND is
+    'class' or 'property' from the row's types or the catalogued side, else ''."""
+    meta, rows = sssom(text)
+    names = dict(prefixes)
+    for p, ns in {**STANDARD, **(meta.get("curie_map") or {})}.items():
+        if p not in names and ns not in names.values():
+            names[p] = ns
+    out = []
+    for r in rows:
+        s, p, o = r["subject_id"], r["predicate_id"], r["object_id"]
+        kind = (TYPES.get(r.get("subject_type", "").lower()) or TYPES.get(r.get("object_type", "").lower())
+                or (found.get(s) or found.get(o) or {}).get("kind", ""))
+        c = {"type": SSSOM + "Mapping", "subject": curie(s, names), "predicate": curie(p, names), "object": curie(o, names),
+             "subject_iri": s, "predicate_iri": p, "object_iri": o, "kind": kind,
+             "set": str(meta.get("mapping_set_id") or source), "source": source,
+             "justification": curie(r.get("mapping_justification", ""), names),
+             "confidence": r["confidence"], "comment": r.get("comment", "")}
+        c["name"] = f"{c['subject']} {c['predicate']} {c['object']}"
+        out.append(c)
+    return out
+
+
+def equivalences(found, least=LEAST):
+    """Turtle of what the mappings in FOUND let a reasoner infer: exact matches as owl:equivalentClass or
+    owl:equivalentProperty, broad and narrow matches as rdfs:subClassOf or rdfs:subPropertyOf (the broader term the
+    parent), each only when its kind is known and its confidence is LEAST or more (or not given). Close and related
+    matches, and anything else, are left as mappings."""
+    from rdflib import Graph, URIRef
+    g = Graph()
+    g.bind("owl", OWL)
+    for c in found:
+        if c["kind"] not in KINDS or (c["confidence"] is not None and c["confidence"] < least):
+            continue
+        s, o = URIRef(c["subject_iri"]), URIRef(c["object_iri"])
+        same = URIRef(OWL + ("equivalentClass" if c["kind"] == "class" else "equivalentProperty"))
+        under = URIRef(PARENTS[c["kind"]])
+        if c["predicate_iri"] == SKOS + "exactMatch":
+            g.add((s, same, o))
+        elif c["predicate_iri"] == SKOS + "broadMatch":
+            g.add((s, under, o))
+        elif c["predicate_iri"] == SKOS + "narrowMatch":
+            g.add((o, under, s))
+    return g.serialize(format="turtle")
+
+
 def built(sources):
     """The catalog's nodes from SOURCES: [{prefix, namespace, title, version, url, license, role, format, text}], role
-    'ontology' or 'bridge'. Returns ({id: (kind, values)}, [(child id, parent id, relation)])."""
+    'ontology', 'bridge' or 'mappings' (SSSOM). Returns ({id: (kind, values)}, [(from id, to id, relation, its IRI)])."""
     prefixes = {s["prefix"]: s["namespace"] for s in sources if s.get("role", "ontology") == "ontology"}
     found, about = {}, {}
     for s in sources:
@@ -161,7 +259,11 @@ def built(sources):
         if s.get("role", "ontology") == "ontology":
             for t in terms(s["text"], s.get("format", "turtle"), s["namespace"], s["prefix"], prefixes):
                 found[t["name"]] = t
+    rows = []
+    by_iri = {t["iri"]: t for t in found.values()}
     for s in sources:
+        if s.get("role") == "mappings":
+            rows += mappings(s["text"], s["prefix"], prefixes, by_iri)
         if s.get("role") == "bridge":
             for name, parents in bridged(s["text"], s.get("format", "turtle"), prefixes).items():
                 if name in found:
@@ -174,7 +276,16 @@ def built(sources):
         for p in t["parents"]:
             if p in found:
                 edges.append((str(node_id(t["iri"])), str(node_id(found[p]["iri"])),
-                              "subClassOf" if t["kind"] == "class" else "subPropertyOf"))
+                              "subClassOf" if t["kind"] == "class" else "subPropertyOf", PARENTS[t["kind"]]))
+    for c in rows:
+        here = str(node_id("mapping\0" + "\0".join((c["set"], c["subject_iri"], c["predicate_iri"], c["object_iri"]))))
+        nodes[here] = ("mapping", c)
+        for side in ("subject", "object"):
+            if c[side + "_iri"] in by_iri:
+                edges.append((here, str(node_id(c[side + "_iri"])), side + "_id", SSSOM + side + "_id"))
+        if c["subject_iri"] in by_iri and c["object_iri"] in by_iri:
+            edges.append((str(node_id(c["subject_iri"])), str(node_id(c["object_iri"])),
+                          c["predicate_iri"].rsplit("#", 1)[-1].rsplit("/", 1)[-1], c["predicate_iri"]))
     return nodes, edges
 
 
@@ -185,6 +296,11 @@ def _text_of(t):
 def point(node_id_, kind, values):
     """The DataPoint for one built node."""
     made = types()
+    if kind == "mapping":
+        c = values
+        return made["mapping"](id=uuid.UUID(node_id_), catalog=DATASET, name=c["name"], subject=c["subject"],
+                               predicate=c["predicate"], object=c["object"],
+                               body=json.dumps(c, ensure_ascii=False), digest=digest(c))
     if kind == "ontology":
         body = values["body"]
         return made["ontology"](id=uuid.UUID(node_id_), catalog=DATASET, name=values["name"],
@@ -203,12 +319,13 @@ def _props(row):
 async def _stored():
     from cognee.infrastructure.databases.graph import get_graph_engine
     graph = await get_graph_engine()
-    ids = await graph.get_node_ids_by_property(["CatalogClass", "CatalogProperty", "CatalogOntology"], "catalog", [DATASET])
+    ids = await graph.get_node_ids_by_property(["CatalogClass", "CatalogProperty", "CatalogOntology", "CatalogMapping"], "catalog", [DATASET])
     return {str(_props(r)["id"]): _props(r) for r in (await graph.get_nodes(ids) if ids else [])}
 
 
 async def load(sources, user):
-    """Rebuild the catalog from SOURCES (see built). Returns {terms, changed, gone}."""
+    """Rebuild the catalog from SOURCES (see built), and put the ontologies, bridges and the mappings' axioms in
+    Cognee's ontology store (stored). Returns {terms, mappings, changed, gone, stored}."""
     from cognee.infrastructure.databases.graph import get_graph_engine
     from cognee.infrastructure.databases.vector import get_vector_engine
     from cognee.tasks.storage import add_data_points
@@ -227,13 +344,46 @@ async def load(sources, user):
                 mine = [uuid.UUID(i) for i in old if stored[i].get("type") == kind]
                 if mine:
                     await get_vector_engine().delete_data_points(f"{kind}_text", mine)
-        put = [(s, t, r, {"relationship_name": r, "predicate_uri": RDFS + r}) for s, t, r in edges
+        put = [(s, t, r, {"relationship_name": r, "predicate_uri": uri}) for s, t, r, uri in edges
                if s in again or t in again]
         if changed:
             await add_data_points(changed, custom_edges=put or None)
-        return {"terms": sum(1 for k, _ in nodes.values() if k == "term"), "changed": len(changed),
+        return {"terms": sum(1 for k, _ in nodes.values() if k == "term"),
+                "mappings": sum(1 for k, _ in nodes.values() if k == "mapping"), "changed": len(changed),
                 "gone": len([i for i in stored if i not in wanted])}
-    return await _in(DATASET, user, True, work)
+    done = await _in(DATASET, user, True, work)
+    found = [v for k, v in nodes.values() if k == "mapping"]
+    files = {KEY + s["prefix"]: (s["text"], s.get("format", "turtle")) for s in sources
+             if s.get("role", "ontology") in ("ontology", "bridge")}
+    files[KEY + "mappings"] = (equivalences(found), "turtle")
+    return {**done, "stored": await stored(files, user)}
+
+
+async def stored(files, user):
+    """Put FILES ({key: (text, rdflib format)}) in Cognee's ontology store for USER, each only when its text changed
+    (the description carries its digest); keys of ours (KEY...) not in FILES are removed. Returns the keys a cognify
+    names (ontology_key) to use them."""
+    import io
+
+    from cognee.api.v1.ontologies.ontologies import OntologyService
+    from starlette.datastructures import Headers, UploadFile
+    service = OntologyService()
+    have = await service.list_ontologies(user)
+    suffix = {"turtle": ".ttl", "xml": ".rdf", "nt": ".nt", "json-ld": ".jsonld"}
+    for key, (text, fmt) in files.items():
+        mark = "graphboard " + digest(text)
+        if (have.get(key) or {}).get("description") == mark:
+            continue
+        if key in have:
+            await service.delete_ontology(key, user)
+        data = text.encode("utf-8")
+        await service.upload_ontology(key, UploadFile(io.BytesIO(data), filename=key + suffix.get(fmt, ".ttl"),
+                                                      headers=Headers({"content-type": "application/octet-stream"})),
+                                      user, description=mark)
+    for key in have:
+        if key.startswith(KEY) and key not in files:
+            await service.delete_ontology(key, user)
+    return sorted(files)
 
 
 async def search(query, kind, only, top, user):
@@ -265,6 +415,26 @@ async def search(query, kind, only, top, user):
     return out[:top]
 
 
+async def mapped(term, user):
+    """[mapping]: the mappings whose subject or object is TERM (a compact name such as org:Organization, or an
+    IRI), most confident first."""
+    from cognee.infrastructure.databases.graph import get_graph_engine
+    from .board import _in
+
+    async def work():
+        graph = await get_graph_engine()
+        ids = set()
+        for side in ("subject", "object"):
+            ids |= set(await graph.get_node_ids_by_property(["CatalogMapping"], side, [term]))
+        rows = [_props(r) for r in (await graph.get_nodes(list(ids)) if ids else [])]
+        if not rows and "://" in term:
+            rows = [n for n in (await _stored()).values() if n.get("type") == "CatalogMapping"
+                    and term in (json.loads(n["body"])["subject_iri"], json.loads(n["body"])["object_iri"])]
+        return [json.loads(r["body"]) for r in rows]
+    found = await _in(DATASET, user, False, work) or []
+    return sorted(found, key=lambda c: (-(c["confidence"] if c["confidence"] is not None else 1), c["name"]))
+
+
 async def listed(user):
     from .board import _in
 
@@ -276,7 +446,8 @@ async def listed(user):
 def routes(router, get_authenticated_user):
     """POST /ontologies           {sources: [...]}: rebuild the catalog (built's SOURCES); {terms, changed, gone}
     POST /ontologies/search    {query, kind?, ontologies?, top?}: [term with likeness]
-    GET /ontologies            [ontology]"""
+    GET /ontologies            [ontology]
+    POST /ontologies/mappings  {term}: [mapping] naming the term"""
     from typing import Optional
 
     from fastapi import Depends
@@ -291,6 +462,9 @@ def routes(router, get_authenticated_user):
         ontologies: list[str] = []
         top: int = 10
 
+    class Term(BaseModel):
+        term: str
+
     @router.post("/ontologies")
     async def load_catalog(body: Sources, user=Depends(get_authenticated_user)):
         return await load(body.sources, user)
@@ -298,6 +472,10 @@ def routes(router, get_authenticated_user):
     @router.post("/ontologies/search")
     async def search_catalog(body: Query, user=Depends(get_authenticated_user)):
         return await search(body.query, body.kind, body.ontologies, body.top, user)
+
+    @router.post("/ontologies/mappings")
+    async def term_mappings(body: Term, user=Depends(get_authenticated_user)):
+        return await mapped(body.term, user)
 
     @router.get("/ontologies")
     async def list_ontologies(user=Depends(get_authenticated_user)):

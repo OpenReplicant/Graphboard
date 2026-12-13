@@ -38,7 +38,8 @@ What a board may contain comes from a pack under packs/ (client.yaml names it) a
     graphboard.py answer FOLDER REQUEST      a decision request answered by the queries in queries.yaml
     graphboard.py export FOLDER              write graph/nodes.jsonl, graph/edges.jsonl, graph/graph.ttl, graph/board.yaml (only here)
     graphboard.py ingest FOLDER FILE         bring a board written as YAML (as export writes it) into its dataset
-    graphboard.py ontologies load|search|list  the catalog of ontologies (ontologies.yaml): load it into Cognee, search it
+    graphboard.py ontologies load|search|list|mappings  the catalog of ontologies (ontologies.yaml) and the mappings
+                                             between them: load it into Cognee, search it
     graphboard.py candidates|connections     from the design module (packs/design): slots filled, ports joined
 
 Who did a change, in the board's ledger, is the person at this computer (named person, unless graphboard.yaml's
@@ -929,7 +930,7 @@ def main(argv=None):
     s.add_argument("file", type=Path, help="a board as YAML (export writes graph/board.yaml)")
     s.add_argument("--actor")
     s = sub.add_parser("ontologies")
-    s.add_argument("action", choices=["load", "search", "list"])
+    s.add_argument("action", choices=["load", "search", "list", "mappings"])
     s.add_argument("query", nargs="?", default="")
     s.add_argument("--kind", choices=["class", "property"])
     s.add_argument("--in", dest="only", default="", help="prefixes, comma-separated (gist,schema)")
@@ -1003,8 +1004,11 @@ def main(argv=None):
             elif args.action == "list":
                 print(ontologies.table(ontologies.listed(args.at)))
             elif not args.query:
-                print("ontologies search needs a QUERY", file=sys.stderr)
+                print(f"ontologies {args.action} needs a {'TERM' if args.action == 'mappings' else 'QUERY'}",
+                      file=sys.stderr)
                 return 2
+            elif args.action == "mappings":
+                print(ontologies.mappings(ontologies.mapped(args.query, args.at)))
             else:
                 only = [x for x in args.only.split(",") if x]
                 print(ontologies.shown(ontologies.search(args.query, args.kind, only, args.top, args.at)))

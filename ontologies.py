@@ -4,6 +4,7 @@ check each digest, send them to Cognee (graphboard_cognee/ontologies.py builds t
     graphboard.py ontologies load [--at FOLDER]                 fetch what is not cached, rebuild the catalog
     graphboard.py ontologies search QUERY [--kind class|property] [--in gist,schema] [--top N] [--at FOLDER]
     graphboard.py ontologies list [--at FOLDER]
+    graphboard.py ontologies mappings TERM [--at FOLDER]       the mappings naming TERM (org:Organization)
 
 FOLDER is any board folder (default .): its graphboard.yaml names the Cognee server, as for its boards. Files are
 cached under $XDG_CACHE_HOME/graphboard/ontologies by digest; nothing is fetched that is already there."""
@@ -52,11 +53,13 @@ def sources(found=None):
     """What the catalog is built from: each ontology, then each bridge, with its text."""
     found = found or manifest()
     out = []
-    for role, group in (("ontology", "ontologies"), ("bridge", "bridges")):
+    for role, group in (("ontology", "ontologies"), ("bridge", "bridges"), ("mappings", "mappings")):
         for prefix, entry in (found.get(group) or {}).items():
+            text = (HERE / entry["file"]).read_text() if entry.get("file") else fetched(entry)
             out.append({"prefix": prefix, "namespace": entry.get("namespace", ""), "title": entry.get("title"),
-                        "version": str(entry.get("version", "")), "url": entry["url"], "license": entry.get("license"),
-                        "role": role, "format": entry.get("format", "turtle"), "text": fetched(entry)})
+                        "version": str(entry.get("version", "")), "url": entry.get("url") or entry.get("file"),
+                        "license": entry.get("license"), "role": role,
+                        "format": entry.get("format", "sssom" if role == "mappings" else "turtle"), "text": text})
     return out
 
 
@@ -73,13 +76,26 @@ def search(query, kind=None, only=(), top=10, folder="."):
                         method="POST")
 
 
+def mapped(term, folder="."):
+    return storage.send(f"{base(folder)}/mappings", {"term": term}, method="POST") or []
+
+
+def mappings(found):
+    """Mappings as lines: confidence, subject, predicate, object, then the comment."""
+    lines = []
+    for c in found:
+        sure = "  -  " if c["confidence"] is None else f"{c['confidence']:.2f}"
+        lines.append(f"{sure}  {c['name']}  [{c['source']}]" + (f"  {c['comment']}" if c.get("comment") else ""))
+    return "\n".join(lines)
+
+
 def listed(folder="."):
     return storage.send(base(folder)) or []
 
 
 def table(found):
     """The loaded ontologies, one line each: prefix, ontology or bridge, version, title."""
-    return "\n".join(f"{o['prefix']:8} {o['role']:8} {o['version']:14} {o['title']}" for o in found)
+    return "\n".join(f"{o['prefix']:8} {o['role']:9} {o['version']:14} {o['title']}" for o in found)
 
 
 def shown(terms):

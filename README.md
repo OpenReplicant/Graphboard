@@ -124,7 +124,8 @@ wire's shape: `./graphboard.py answer FOLDER JSON`, MCP `answer`, or `POST /c/<b
 `docs/ontology-catalogs-2026-12-12.md`). `ontologies.yaml` pins them: gist over BFO 2020 by default (the gistBFO bridge),
 with W3C ORG, FOAF, PROV-O, SKOS and schema.org. `graphboard.py ontologies load` puts every class and property in
 Cognee's `gb_ontologies` dataset; `graphboard.py ontologies search "a company that supplies us" --kind class --in
-gist,org` finds the terms nearest in meaning. Packs still carry their own words until they become modelers.
+gist,org` finds the terms nearest in meaning. Mapping sets (SSSOM) say which terms match: `graphboard.py ontologies mappings
+org:Organization` lists them, and the sure exact, broad and narrow ones go to Cognee's ontology store as OWL axioms. Packs still carry their own words until they become modelers.
 
 **Graph files:** `export` writes `graph/nodes.jsonl`, `graph/edges.jsonl`, `graph/graph.ttl` and `graph/board.yaml`
 (outputs; the dataset is the original). Traversal is NetworkX, and `query` is SPARQL with rdflib over the board's

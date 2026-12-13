@@ -78,6 +78,10 @@ schema.org 30.1; each pinned by URL and sha256), `graphboard.py ontologies load|
 `graphboard_cognee/ontologies.py` (the `gb_ontologies` dataset, each term a node under its IRI). Next, in
 `docs/ontology-catalogs-2026-12-12.md`: mappings (step 3), packs as modelers with no words of their own (step 4), the
 learner's four decisions (step 5). Search is best scoped to a board's ontologies; schema.org crowds the rest out.
+Step 3 (S-256) is built: SSSOM mapping sets listed in `ontologies.yaml` load as `sssom:Mapping` nodes joined to the
+terms they name (`graphboard.py ontologies mappings TERM`); a load also puts the ontologies, the bridge and the sure
+exact/broad/narrow matches as OWL axioms (`gb-mappings`) in Cognee's ontology store, and Cognee follows them under
+`ONTOLOGY_REASONING=owl_rl`. Cognee grounds by local name only, so same-named classes collide (see the doc).
 
 ## Packs as dataset schemas (S-254, 2026-12-12)
 A save, an ingest and an undo send the board's words to its dataset as Cognee's graph schema (`graphboard.words_spec`,
