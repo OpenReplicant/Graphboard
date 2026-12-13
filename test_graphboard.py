@@ -2298,7 +2298,7 @@ class LearnerTest(unittest.TestCase):
                                     "params": {"term": "gist:Equipment", "match": "broad"}},
                            "feeds": {"status": "decided", "actor": "s2", "action": "none_fits"}}
         lines = self.learner.learn(self.folder)
-        raws = {r["raw"]["word"]: r["raw"] for p, r in Decider.seen}
+        raws = {r["raw"]["word"]: r["raw"] for p, r in Decider.seen if p == "/v1/s1/decide"}
         self.assertEqual(raws["pump"]["kind"], "type")
         self.assertEqual(raws["pump"]["note"], "moves water")
         self.assertEqual(raws["pump"]["examples"], ["Pump one"])
@@ -2335,6 +2335,15 @@ class LearnerTest(unittest.TestCase):
         self.assertEqual((own["term"], own["match"], own["note"]), ("gist:Equipment", "broad", "moves water"))
         self.assertNotIn("learned", own)
         self.assertEqual(self.learner.learn(self.folder)[-1][:5], "feeds")      # only the word still with none is asked
+
+    def test_what_system_2_decided_is_system_1s_outcome_as_s2_audit(self):
+        Decider.answers = {"pump": {"status": "decided", "actor": "s2", "action": "adopt",
+                                    "params": {"term": "gist:Equipment", "match": "broad"}},
+                           "feeds": {"status": "held", "actor": None, "action": "none_fits"}}
+        self.learner.learn(self.folder)
+        outcomes = [r for p, r in Decider.seen if p == "/v1/s1/outcome"]
+        self.assertEqual(outcomes, [{"episode_id": "ep-pump", "label_source": "s2_audit",
+                                     "correct": {"action": "adopt", "params": {"term": "gist:Equipment", "match": "broad"}}}])
 
     def test_an_approval_with_no_person_behind_it_is_not_an_outcome(self):
         Decider.answers = {"pump": {"status": "decided", "action": "adopt", "params": {"term": "gist:Equipment"}}}

@@ -4,7 +4,8 @@ graphboard is two things:
 
 - **The map.** A board is a typed graph of anything: systems, organisations, environments, data or ideas. Every item
   cites the lines it came from. You can see a board, check it, change it under review and undo, compute over it, and
-  hand a slice of it to a model. One folder holds one board. Packs (general, software, business) give its vocabulary.
+  hand a slice of it to a model. A board lives in its Cognee dataset; its folder keeps the sources it cites and the
+  exports. Packs (general, software, business) give its words, each a term from a published ontology.
 - **Plugins for Cognee,** the memory engine (Substrate S-246). Cognee stores, extracts and searches. graphboard adds
   what it lacks, in `graphboard_cognee/`:
   - an extractor that keeps only what the text says;
@@ -33,8 +34,8 @@ and manager replace them.
 `./test.sh` needs `uv` and the packages in its cache. The calibration tests import Cascode from `../Dual-Process Harness`
 (or `CASCODE=<folder> ./test.sh`); without it they fail with an error saying so.
 
-**General boards:** "Start a new board" opens a blank graph beside a chat (`skills/graph/SKILL.md`). The ontology starts
-nearly empty and grows inside the map (the board's `ontology:`). A shared catalog board,
+**General boards:** "Start a new board" opens a blank graph beside a chat (`skills/graph/SKILL.md`). The board's own
+words (its `ontology:`) start nearly empty and grow inside the map; each takes a catalog term, or waits for the learner. A shared catalog board,
 `~/Clients/catalog`, starts from `catalogs/seed` (entries marked `recalled`: model knowledge, not checked).
 That chat has no shell or file tools: only the board's MCP server, and web search while web is on. Web is on until
 private files are added to `material/`; `web: true|false` in `client.yaml` overrides.

@@ -195,12 +195,37 @@ catalog (2,926 terms), the stack's Qwen3-Embedding-0.6B, and System 1 alone (`--
   bridge says they are equivalent, so they count wrong (the bench counts a bridged equivalent as right).
 - System 1's confidence does not yet tell right from wrong (mean 0.49 on right picks, 0.48 on wrong), so there is
   nothing to calibrate: every pick should wait for a person, which it does. It compiles as outcomes accumulate.
-- Not run: System 2 on the skill (`--arm pair_step`). Through Substrate's gateway NIM answered 429 and the gateway
-  has no route to the local decider, so the run was left. (`--out` keeps the rows; `bench/results/` is not committed.)
+- I first wrote here that System 2 was not run because NIM answered 429 through Substrate's gateway and the gateway
+  had no route to the local decider. Both were wrong: the 429 was the model I chose (GLM-5.3 Flash, which NIM's free
+  tier was refusing, S-244), and the gateway does route System 1 to the decider (checked 2026-12-12).
+
+System 2 on the skill (`cascode serve --arm pair_step`, System 2 Nemotron 3.5 Super VL on NIM; 2026-12-12), the
+same 73 words, beside System 1 alone:
+
+| | System 1 alone | System 1, then System 2 when unsure |
+|---|---|---|
+| pick is the chosen term | 0.30 | 0.44 |
+| where the search found it (49) | 0.45 | 0.65 |
+| decided by System 2 | | 53 of 73, of which right 0.51 (System 1 alone 0.32 on the same words) |
+| kept by System 1 (confident) | | 20, of which right 0.25 |
+| said none fits | 0.34 | 0.26 (19; for 8 of them the term was found) |
+| time per word | about 1 s | median 39 s when System 2 answers |
+
+- System 2 is worth its time on this skill: of the words found, two in three are now right.
+- System 1's confidence is still no signal: the 20 it kept were right less often than those it handed over, and its
+  confidence on right and wrong picks is 0.46 and 0.44. Its first answer agreed with System 2's on 28 of 53.
+- Each decision System 2 makes is sent back as System 1's outcome, labelled `s2_audit` (`learner.audited`); a
+  person's verdict stays `human`, fitted apart. The 56 labels of this run went through `cascode calibrate
+  --source s2_audit`: curves fitted (ECE 0.15), no threshold, since Cascode sets one only from 200 labels per risk
+  level. These labels come only from what System 1 handed over, so its confident picks are labelled only by people.
+- Through Substrate's gateway the same run works as served by Substrate's `scripts/memory.sh` (6 of 6 on a trial,
+  4 by System 2). (`--out` keeps the rows; `bench/results/` is not committed.)
 
 ## Next
 
-- System 2 on the skill, when the gateway's System 2 answers: it is the skill's own measure, and its decisions are
-  System 1's first cases.
+- Labels enough to calibrate System 1 (200 per risk level), from people and System 2; and a sample of System 1's
+  confident picks put to System 2, since those are never handed over.
+- A held-out set for the bench: the query instruction was chosen on these 73 words, so the bench is a fair judge
+  (a Morphogen cell) only on words and answers that the one tuning the learner has not seen.
 - The search: relations most; a bridge between same-meaning terms (gist:Person, foaf:Person) helps both search and
   scoring.
