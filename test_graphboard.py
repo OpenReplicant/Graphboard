@@ -407,10 +407,32 @@ class ChangesFromRdfTest(unittest.TestCase):
                 {"set": "ledger", "type": "datafile", "evidence": proof},
                 {"set": "pay", "type": "service", "title": "Pay", "description": "Takes money.", "needs": ["ledger"],
                  "evidence": proof}])[1], [])
-            back = {c["set"]: c for c in graph.changes_from_rdf(graph.rdf(folder).serialize(format="nt"))}
+            back = {c["set"]: c for c in graph.changes_from_rdf(graph.rdf(folder).serialize(format="nt"), folder=folder)}
             self.assertEqual({k: back["pay"].get(k) for k in ("type", "title", "description", "needs", "evidence")},
                              {"type": "service", "title": "Pay", "description": "Takes money.", "needs": ["ledger"],
                               "evidence": ["notes.md"]})    # rdf() writes each evidence entry's source only
+
+    def test_two_boards_items_of_one_name_stay_two(self):
+        import graph
+        with tempfile.TemporaryDirectory() as d:
+            proof = ["stated | notes.md | pay needs the ledger"]
+            one, two = (graphboard.new_client(d, name, pack="software") for name in ("shop", "bank"))
+            for folder, title in ((one, "Till"), (two, "Wire")):
+                self.assertEqual(graphboard.edit_map(folder, [
+                    {"set": "ledger", "type": "datafile", "evidence": proof},
+                    {"set": "pay", "type": "service", "title": title, "needs": ["ledger"], "evidence": proof}])[1], [])
+            self.assertNotEqual(graph.item_iri("pay", one), graph.item_iri("pay", two))
+            both = graph.rdf(one) + graph.rdf(two)
+            self.assertEqual(sorted(str(s) for s in both.subjects(graph_label(), None) if str(s).endswith(":pay")),
+                             sorted([graph.item_iri("pay", one), graph.item_iri("pay", two)]))
+            self.assertEqual(graph.query(one, "SELECT ?t WHERE { item:pay rdfs:label ?t }"), "t\nTill")
+            back = graph.changes_from_rdf(both.serialize(format="nt"), folder=two)     # the other board's are left out
+            self.assertEqual({c["set"]: c.get("title") for c in back}, {"ledger": "ledger", "pay": "Wire"})
+
+
+def graph_label():
+    from rdflib import RDFS
+    return RDFS.label
 
 
 class LinkFieldsTest(unittest.TestCase):
@@ -922,6 +944,11 @@ class LocalInstanceTest(unittest.TestCase):
         self.assertNotIn("was", saw["fields"])
         saw = change(partOf="shed", as_of="2026-01-02")["saw"]
         self.assertEqual((saw["was"][-1]["property"], saw["was"][-1]["value"], saw["was"][-1]["until"]), ("partOf", "shop", "2026-01-02"))
+        held = lambda day: graph.query(self.folder, (   # what saw was part of on DAY: now, unless replaced after DAY
+            "SELECT ?part WHERE { { item:saw mk:partOf ?part FILTER NOT EXISTS { ?w rdf:subject item:saw ; "
+            f"rdf:predicate mk:partOf ; mk:until ?u FILTER(?u > '{day}') }} }} UNION {{ ?w rdf:subject item:saw ; "
+            f"rdf:predicate mk:partOf ; rdf:object ?part ; mk:until ?u FILTER(?u > '{day}') }} }}"))
+        self.assertEqual((held("2026-01-01"), held("2026-01-03")), ("part\nshop", "part\nshed"))
         before = mem.board(self.folder)
         _, problems, _ = graphboard.edit_map(self.folder, [{"set": "saw", "status": "gone"}, {"set": "x", "type": "tool", "partOf": "nowhere"}])
         self.assertTrue(problems)                                # many changes at once pass the same checks
