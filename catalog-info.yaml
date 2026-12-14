@@ -1,0 +1,31 @@
+# graphboard's cells for Morphogen (its judge reads spec.morphogen; docs/contract.md in Morphogen). One so far.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: learner
+  description: >-
+    Picks the published term for a board's own word, and how it matches (learner.py, served by Cascode as the
+    skills adopt-term and match-terms). The packs' own words are the practice set (bench/terms_score.py
+    --export-packs); the held-out words and their answers stay with the operator.
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  morphogen:
+    description: >-
+      Pick the right published term for each word, and its match (exact, or the nearest wider term), with
+      System 1 settling as many steps as it can.
+    change:
+      - skills/learner/**
+      - learner.py
+    # The bench needs the decider, Cognee and Cascode: Substrate's meter runs it on Kaggle at this commit (pushed)
+    # and prints the picks. SUBSTRATE names a Substrate checkout; the words are in MORPHOGEN_INPUTS.
+    run: >-
+      python3 -I "$SUBSTRATE/scripts/kaggle/learner.py" --picks --words "$MORPHOGEN_INPUTS/words.yaml"
+      --graphboard "$(git rev-parse HEAD)"
+    score: uv run --quiet --script bench/terms_score.py
+    better: term higher, match higher
+    tests: ./test.sh
+    rounds: {warmup: 0, repeats: 1, max_repeats: 1}   # an hour or more a run; the per-word scores carry the test
+    timeout: 43200
+    optimizers: [worker]
