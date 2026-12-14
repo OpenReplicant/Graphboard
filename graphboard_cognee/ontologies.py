@@ -190,9 +190,23 @@ def bridged(text, fmt, prefixes):
     return {k: sorted(v) for k, v in found.items()}, sorted(matches)
 
 
+def noted(text, fmt, prefixes):
+    """{term: [note]}: the scope and usage notes a bridge gives catalogued terms (its own, for terms whose publishers give
+    none), in English or untagged."""
+    from rdflib import URIRef
+    g = _graph(text, fmt)
+    found = {}
+    for s in {s for p in NOTES for s in g.subjects(URIRef(p)) if isinstance(s, URIRef)}:
+        name = curie(str(s), prefixes)
+        if name != str(s):
+            found[name] = _texts(g, s, NOTES)
+    return found
+
+
 def built(sources):
     """The catalog's nodes from SOURCES: [{prefix, namespace, title, version, url, license, role, format, text}], role
-    'ontology' or 'bridge'. Each term carries its matches, [{predicate, term}], from either side of a bridge's match.
+    'ontology' or 'bridge'. Each term carries its matches, [{predicate, term}], from either side of a bridge's match, and
+    the notes its publisher and any bridge give it.
     Returns ({id: (kind, values)}, [(from id, to id, relation, its IRI)])."""
     prefixes = {s["prefix"]: s["namespace"] for s in sources if s.get("role", "ontology") == "ontology"}
     found, about, matches = {}, {}, []
@@ -206,6 +220,9 @@ def built(sources):
         if s.get("role") == "bridge":
             parents, said = bridged(s["text"], s.get("format", "turtle"), prefixes)
             matches += said
+            for name, notes in noted(s["text"], s.get("format", "turtle"), prefixes).items():
+                if name in found:
+                    found[name]["notes"] = sorted({*found[name]["notes"], *notes})
             for name, ps in parents.items():
                 if name in found:
                     found[name]["parents"] = sorted({*found[name]["parents"], *ps})

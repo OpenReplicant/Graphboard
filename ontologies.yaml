@@ -92,3 +92,8 @@ bridges:
     joins: [gist, org, foaf, prov, schema]
     file: packs/business/ontology/mappings.ttl
     license: Apache-2.0
+  notes:
+    title: graphboard's own scope notes, use for and not for, for terms whose publishers give none
+    joins: [bfo, org, foaf, prov, schema, skos, sosa]
+    file: ontology-notes.ttl
+    license: Apache-2.0

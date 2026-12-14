@@ -1,0 +1,132 @@
+# graphboard's own scope notes for catalog terms whose publishers give none: what each term is used for, what it is not
+# for, and which term to use instead. One skos:scopeNote per term, written to tell apart the terms that are often found
+# together for one word (the candidates the learner was offered at least twice for the packs' own words, 2026-12-13).
+# Curated by hand. Apache-2.0.
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix bfo: <http://purl.obolibrary.org/obo/BFO_> .
+@prefix org: <http://www.w3.org/ns/org#> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix schema: <https://schema.org/> .
+@prefix sosa: <http://www.w3.org/ns/sosa/> .
+
+# BFO: upper-level categories, for the most general match only.
+bfo:0000015 skos:scopeNote "Use for anything that happens over time with participants: a job, a delivery, a repair, a meeting. Not for a plan or procedure written down in advance (that is information), nor a single instant (process boundary)."@en .
+bfo:0000016 skos:scopeNote "Use for a tendency a thing has because of its physical make-up, such as fragility or flammability. Not for a business capability, a role or a purpose."@en .
+bfo:0000017 skos:scopeNote "Use only as the general category over roles, functions and dispositions. Not for a business word: prefer role (BFO 23) or function (BFO 34), or a domain term."@en .
+bfo:0000023 skos:scopeNote "Use for a role something has because of its circumstances, social or institutional, such as being a customer, an employee or a supplier. Not for a job position in an organization (org:Post) nor a person or organization itself."@en .
+bfo:0000034 skos:scopeNote "Use for what a thing is built or evolved to do, such as a pump's function to move water. Not for a business department or function in the organizational sense (use org:OrganizationalUnit), nor a task."@en .
+bfo:0000035 skos:scopeNote "Use for an instant at which a process starts, ends or changes. Not for a process that lasts, nor an event with participants and duration."@en .
+bfo:0000062 skos:scopeNote "Use to order two occurrences in time: this one came after that one. Not for dependence, cause or the order of steps in a plan."@en .
+bfo:0000117 skos:scopeNote "Use when one process contains another as a part, such as a project having a task as part. Not for physical parts of objects, nor membership."@en .
+bfo:0000121 skos:scopeNote "Use when a process has a phase, a stretch of its whole duration, as a part. Not for sub-steps that are themselves distinct processes (has occurrent part), nor physical parts."@en .
+bfo:0000132 skos:scopeNote "Use when this process is a part of a larger process, such as a task in a project. Not for physical parts of objects, nor membership in a group."@en .
+
+# FOAF: people, groups and their documents on the web.
+foaf:Document skos:scopeNote "Use for any document or web page, in the broadest sense. Not for a specific business record such as an invoice or contract (prefer a gist or schema term that names it)."@en .
+foaf:Group skos:scopeNote "Use for a set of agents taken together, such as a team or a mailing list's members, with no claim of formal structure. Not for a legally recognized organization (org:FormalOrganization) or a department (org:OrganizationalUnit)."@en .
+foaf:Organization skos:scopeNote "Use for an organization when only FOAF terms are wanted. Prefer org:Organization or org:FormalOrganization, which carry structure, units and memberships. Not for an informal group (foaf:Group)."@en .
+foaf:PersonalProfileDocument skos:scopeNote "Use only for a web document describing its author, a FOAF profile. Not for a person, a customer record or a résumé."@en .
+foaf:Project skos:scopeNote "Use for a collective endeavour as FOAF describes it, loosely. Prefer a term for work with a goal, schedule and participants (gist:Project, or a process) when one fits. Not for an organization."@en .
+foaf:focus skos:scopeNote "Use only to link a SKOS concept to the real thing it stands for. Not for a topic, an interest or what a document is about."@en .
+foaf:made skos:scopeNote "Use to link an agent to something it made. Not for owning, publishing or authorizing something (use an ownership or publisher term)."@en .
+foaf:maker skos:scopeNote "Use to link a thing to the agent that made it. Not for its owner, publisher or seller."@en .
+foaf:topic_interest skos:scopeNote "Use for a thing a person is interested in, on a personal profile. Not for what a document is about, nor a business's line of work."@en .
+
+# W3C Organization ontology: structure, units, posts and memberships.
+org:ChangeEvent skos:scopeNote "Use for an event that changes an organization's identity or structure: a merger, a split, a re-founding. Not for ordinary business events such as a sale, a hire or an order."@en .
+org:FormalOrganization skos:scopeNote "Use for an organization recognized in law, with rights and duties: a company, a charity, a government body. Not for a team or department inside one (org:OrganizationalUnit), nor an informal group (foaf:Group)."@en .
+org:Membership skos:scopeNote "Use for the membership itself as a record: who belongs to which organization, in which role, over which period. Not for the member, the organization, or a simple 'is a member of' link (org:memberOf)."@en .
+org:Organization skos:scopeNote "Use for any organized group with a shared purpose and identity, formal or not: a business, a club, a team with its own name. Prefer org:FormalOrganization for a legal body and org:OrganizationalUnit for a part of one. Not for a person."@en .
+org:OrganizationalUnit skos:scopeNote "Use for a part of a larger organization that has standing only inside it: a department, a crew, a branch office's team. Not for a separate company (org:FormalOrganization), nor a job position (org:Post)."@en .
+org:Role skos:scopeNote "Use for a kind of part someone plays in an organization, as a type: manager, estimator, member. Not for the position as a seat that one person fills (org:Post), nor the person."@en .
+org:hasMember skos:scopeNote "Use to link an organization to an agent who belongs to it, with no detail on how. Not for units within it (org:hasUnit) nor its posts."@en .
+org:hasMembership skos:scopeNote "Use to link an agent to a membership record it takes part in. Not for linking straight to the organization (org:memberOf)."@en .
+org:hasUnit skos:scopeNote "Use to link a formal organization to a department or other unit inside it. Not for subsidiary companies (org:hasSubOrganization), nor members."@en .
+org:linkedTo skos:scopeNote "Use for an unnamed relationship between two organizations, such as supplier or partner, when no more specific term fits. Not for containment (org:hasSubOrganization) nor membership."@en .
+org:member skos:scopeNote "Use on a membership record to name the agent who is the member. Not for linking an organization directly to its members (org:hasMember)."@en .
+org:memberOf skos:scopeNote "Use to say an agent belongs to an organization, with no detail on the role. Not for an employee's position (org:holds a post) nor a unit's place in its parent (org:unitOf)."@en .
+org:purpose skos:scopeNote "Use for what an organization is for, its reason to exist or its line of work. Not for a goal of one project, nor a thing's function."@en .
+org:resultedFrom skos:scopeNote "Use to link an organization to the change event that created or changed it, such as a merger. Not for what caused an ordinary business event."@en .
+org:resultingOrganization skos:scopeNote "Use to link a merger, split or other change event to the organization it produced. Not for outputs of ordinary work."@en .
+org:role skos:scopeNote "Use on a membership record to name the role the member plays. Not for a role outside an organization's membership."@en .
+org:subOrganizationOf skos:scopeNote "Use when this organization is contained in another, such as a subsidiary in its group or a team in a department. Prefer org:unitOf for a department of a formal organization. Not for membership or partnership."@en .
+org:transitiveSubOrganizationOf skos:scopeNote "Use only to query every organization that contains this one, at any depth. When stating structure, use org:subOrganizationOf."@en .
+org:unitOf skos:scopeNote "Use to link a department or other unit to the formal organization it is part of. Not for a separate company owned by another (org:subOrganizationOf), nor a person's membership."@en .
+
+# PROV-O: where things came from. Its qualified terms and Influence classes are for detail records, rarely a board's word.
+prov:Activity skos:scopeNote "Use for something that occurs over time and acts on or produces things, as provenance records it: a job, a run, an edit. Not for a plan or template of work, nor a thing produced."@en .
+prov:ActivityInfluence skos:scopeNote "Use only as an abstract detail record of an activity's influence. Almost never a board's word: prefer prov:Activity or a specific relation."@en .
+prov:AgentInfluence skos:scopeNote "Use only as an abstract detail record of an agent's influence. Almost never a board's word: prefer prov:Agent or a specific relation."@en .
+prov:End skos:scopeNote "Use only as the detail record of what ended an activity. Not for an end date (prov:endedAtTime) nor an event in general."@en .
+prov:Entity skos:scopeNote "Use for any thing whose provenance is tracked: a document, a dataset, a product, a version. Very broad: prefer a term that names what kind of thing it is. Not for an activity or an agent."@en .
+prov:EntityInfluence skos:scopeNote "Use only as an abstract detail record of an entity's influence. Almost never a board's word: prefer prov:Entity or a specific relation."@en .
+prov:Generation skos:scopeNote "Use only as the detail record of an entity being produced by an activity. For the plain link use prov:wasGeneratedBy. Not for a product or output itself."@en .
+prov:Usage skos:scopeNote "Use only as the detail record of an activity using an entity. For the plain link use prov:used. Not for a usage policy or consumption figures."@en .
+prov:actedOnBehalfOf skos:scopeNote "Use when one agent acts for another who is responsible: an employee for the firm, an agent for a client. Not for membership or ownership."@en .
+prov:alternateOf skos:scopeNote "Use when two descriptions are of the same thing in different aspects or versions. Not for one thing derived from another (prov:wasDerivedFrom), nor a related item."@en .
+prov:endedAtTime skos:scopeNote "Use for the time an activity ended. Not for a deadline or due date, nor an entity's expiry (prov:invalidatedAtTime)."@en .
+prov:entity skos:scopeNote "Use only inside a detail record to name the entity involved. Not for a general link to a thing."@en .
+prov:hadMember skos:scopeNote "Use to link a collection, as a provenance entity, to an entity in it. Not for members of a group or organization (org:hasMember)."@en .
+prov:hadRole skos:scopeNote "Use only inside a detail record, for the part an entity or agent played in an activity. Not for a job role in an organization (org:Role)."@en .
+prov:qualifiedAssociation skos:scopeNote "Use only to attach a detail record to 'activity was associated with agent'. For the plain link use prov:wasAssociatedWith."@en .
+prov:qualifiedAttribution skos:scopeNote "Use only to attach a detail record to 'entity was attributed to agent'. For the plain link use prov:wasAttributedTo."@en .
+prov:qualifiedCommunication skos:scopeNote "Use only to attach a detail record to 'activity was informed by activity'. For the plain link use prov:wasInformedBy. Not for messages between people."@en .
+prov:qualifiedDelegation skos:scopeNote "Use only to attach a detail record to 'agent acted on behalf of agent'. For the plain link use prov:actedOnBehalfOf."@en .
+prov:qualifiedDerivation skos:scopeNote "Use only to attach a detail record to 'entity was derived from entity'. For the plain link use prov:wasDerivedFrom."@en .
+prov:qualifiedEnd skos:scopeNote "Use only to attach a detail record of what ended an activity. Not for an end time (prov:endedAtTime)."@en .
+prov:qualifiedGeneration skos:scopeNote "Use only to attach a detail record to 'entity was generated by activity'. For the plain link use prov:wasGeneratedBy."@en .
+prov:qualifiedInfluence skos:scopeNote "Use only as the most general detail-record link; prefer a specific qualified term. Almost never a board's word."@en .
+prov:qualifiedInvalidation skos:scopeNote "Use only to attach a detail record of an entity being invalidated. For the plain link use prov:wasInvalidatedBy."@en .
+prov:qualifiedPrimarySource skos:scopeNote "Use only to attach a detail record to 'entity had primary source'. For the plain link use prov:hadPrimarySource."@en .
+prov:qualifiedRevision skos:scopeNote "Use only to attach a detail record to 'entity was a revision of entity'. For the plain link use prov:wasRevisionOf."@en .
+prov:qualifiedStart skos:scopeNote "Use only to attach a detail record of what started an activity. Not for a start time (prov:startedAtTime)."@en .
+prov:qualifiedUsage skos:scopeNote "Use only to attach a detail record to 'activity used entity'. For the plain link use prov:used."@en .
+prov:used skos:scopeNote "Use when an activity used a thing: a job used materials, a run used a dataset. Not for ownership, nor for an agent doing the work (prov:wasAssociatedWith)."@en .
+prov:wasAssociatedWith skos:scopeNote "Use when an agent had a part or responsibility in an activity: who did the job. Not for things the activity used (prov:used)."@en .
+prov:wasDerivedFrom skos:scopeNote "Use when a thing was made from, or is a transformation of, another: a quote from an estimate, a report from data. Prefer prov:wasRevisionOf for a new version. Not for who made it."@en .
+prov:wasGeneratedBy skos:scopeNote "Use when a thing was produced by an activity: an invoice by billing, a report by a run. Not for the agent who made it, nor what it was derived from."@en .
+prov:wasInfluencedBy skos:scopeNote "Use only when no more specific relation fits: it says one thing had some effect on another. Prefer prov:wasDerivedFrom, prov:used, prov:wasGeneratedBy or prov:wasAssociatedWith."@en .
+prov:wasInformedBy skos:scopeNote "Use when one activity depended on something another activity produced, such as invoicing informed by the job. Not for people informing each other, nor messages."@en .
+prov:wasInvalidatedBy skos:scopeNote "Use when an activity ended a thing's usefulness: a quote superseded, a record deleted, stock consumed. Not for an error or a rejection decision."@en .
+
+# schema.org: web markup terms; broad, but strong for business types and roles.
+schema:ArchiveComponent skos:scopeNote "Use only for an item held in an archive, as archives describe it. Not for a component or part of a product or system."@en .
+schema:BusinessFunction skos:scopeNote "Use only for the kind of rights an offer transfers: sell, lease, repair, dispose. Not for a department or business function in the organizational sense (org:OrganizationalUnit), nor a task."@en .
+schema:Class skos:scopeNote "Use only for a class in a vocabulary's schema, a type definition. Not for a category, classification or a class of people or products."@en .
+schema:Dataset skos:scopeNote "Use for a body of structured data published as one set. Not for a single record, a spreadsheet file (schema:SpreadsheetDigitalDocument) or a database system."@en .
+schema:EducationalOrganization skos:scopeNote "Use for a school, college or other educational organization. Not for a training session or course."@en .
+schema:Intangible skos:scopeNote "Use only as schema.org's umbrella for non-physical things; prefer a specific term. Not as a business word on its own."@en .
+schema:LibrarySystem skos:scopeNote "Use only for a network of libraries. Not for a software system, a catalog or a collection."@en .
+schema:MedicalIntangible skos:scopeNote "Use only for non-physical medical things such as codes or dosage guidance. Not outside medicine."@en .
+schema:OperatingSystem skos:scopeNote "Use only for an operating system of a computer. Not for a business's operating system in the sense of its processes and routines."@en .
+schema:Organization skos:scopeNote "Use for any organization in schema.org markup: business, school, club. In a board's model prefer org:Organization or org:FormalOrganization, which carry units and memberships. Not for a person."@en .
+schema:OrganizationRole skos:scopeNote "Use for a qualified link saying a person held a role in an organization, with dates or a title. Not for the role as a type (org:Role) nor a position as a seat (org:Post)."@en .
+schema:Taxon skos:scopeNote "Use only for a biological taxon, a species or genus. Not for a category, classification or taxonomy of business things (skos:Concept)."@en .
+schema:grantee skos:scopeNote "Use only for who is granted access to a digital document. Not for the recipient of a payment, a grant or a delivery."@en .
+schema:memberOf skos:scopeNote "Use to say a person or organization belongs to an organization or program, in schema.org markup. Same meaning as org:memberOf. Not for an employee's position."@en .
+schema:owner skos:scopeNote "Use to link a thing to the person or organization that owns it. Not for who made it (foaf:maker) or who uses it."@en .
+schema:publishedBy skos:scopeNote "Use only on a publication event, for the agent that published. For who publishes a work use schema:publisher."@en .
+schema:recipient skos:scopeNote "Use for who receives something in an action: a message, a payment, a delivery. Not for a customer in general, nor an owner."@en .
+
+# SKOS and SOSA.
+skos:Concept skos:scopeNote "Use for an entry in a list of categories, codes or a taxonomy: a job type, a skill, a priority level. Not for a real thing, person or event the category describes."@en .
+sosa:ActuatableProperty skos:scopeNote "Use for a property of a thing that a device or action can change, such as a room's temperature set by a thermostat. Not for a setting of a software system or a business parameter in general."@en .
+sosa:Actuation skos:scopeNote "Use for one act of a device or procedure changing something in the world, such as a valve closing. Not for a business task or a job done by people."@en .
+sosa:FeatureOfInterest skos:scopeNote "Use for the thing whose properties are observed or changed: the building a sensor measures, the batch sampled. Not for a topic of interest or a product feature."@en .
+sosa:ObservableProperty skos:scopeNote "Use for a property that can be measured, such as temperature, weight or response time. Not for a measurement result (sosa:Result), nor a KPI as a target."@en .
+sosa:Observation skos:scopeNote "Use for one act of measuring or estimating a property, with its result, time and method: an inspection reading, a test result. Not for a remark, a comment or a finding in a report."@en .
+sosa:Result skos:scopeNote "Use for the value an observation or actuation produced. Not for a business outcome or the result of a project."@en .
+sosa:Sample skos:scopeNote "Use for a physical or statistical sample taken to stand for something larger. Not for an example or a product sample given to a customer."@en .
+sosa:actsOnProperty skos:scopeNote "Use to link an actuation to the property it changed. Not for business actions."@en .
+sosa:hosts skos:scopeNote "Use to link a platform to the sensor or device mounted on it. Not for hosting a website, an event or a guest."@en .
+sosa:isFeatureOfInterestOf skos:scopeNote "Use to link a thing to the observations or actuations about it. Not for topics or interests."@en .
+sosa:isHostedBy skos:scopeNote "Use to link a sensor or device to the platform it is mounted on. Not for web hosting or events."@en .
+sosa:isObservedBy skos:scopeNote "Use to link a measurable property to the sensor that can observe it. Not for people watching or monitoring work."@en .
+sosa:madeByActuator skos:scopeNote "Use to link an actuation to the device that made it. Not for who did a business task (prov:wasAssociatedWith)."@en .
+sosa:madeBySampler skos:scopeNote "Use to link an act of sampling to the device or agent that took the sample. Not for other kinds of work."@en .
+sosa:madeBySensor skos:scopeNote "Use to link an observation to the sensor that made it. Not for a person's report or inspection by a person in general."@en .
+sosa:madeObservation skos:scopeNote "Use to link a sensor to an observation it made. Not for people's remarks."@en .
+sosa:madeSampling skos:scopeNote "Use to link a sampler to the act of sampling it performed. Not for other kinds of work."@en .
+sosa:observedProperty skos:scopeNote "Use to link an observation to the property it measured. Not for what a report is about."@en .
+sosa:observes skos:scopeNote "Use to link a sensor to the property it can measure. Not for people watching or monitoring work."@en .

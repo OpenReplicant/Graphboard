@@ -255,6 +255,25 @@ x:Unit skos:narrowMatch x:Team ."""
         self.assertEqual(sorted(r for _, _, r, _ in edges), ["broadMatch", "subClassOf"])   # both sides catalogued
         self.assertFalse(any(kind == "mapping" for kind, _ in nodes.values()))
 
+    def test_a_bridge_adds_notes_to_the_terms_it_names(self):
+        from graphboard_cognee import ontologies
+        notes = """@prefix l: <https://example.org/l/> . @prefix x: <https://example.org/x/> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+l:Aggregate skos:scopeNote "Use for a whole. Not for a part."@en . x:Gone skos:scopeNote "Not catalogued."@en ."""
+        nodes, _ = ontologies.built([*self.sources(), {"prefix": "n", "role": "bridge", "text": notes}])
+        terms = {v["name"]: v for kind, v in nodes.values() if kind == "term"}
+        self.assertEqual(terms["l:Aggregate"]["notes"], ["Use for a whole. Not for a part."])
+        self.assertEqual(terms["u:Organization"]["notes"], ["Members may be organizations.", "Not all organizations have members."])
+
+    def test_graphboards_own_notes_name_catalogued_terms(self):
+        import ontologies as manifest
+        from graphboard_cognee import ontologies
+        entries = manifest.manifest()["ontologies"]
+        prefixes = {p: e["namespace"] for p, e in entries.items()}
+        named = ontologies.noted((manifest.HERE / "ontology-notes.ttl").read_text(), "turtle", prefixes)
+        self.assertGreater(len(named), 100)
+        self.assertTrue(all(":" in n and not n.startswith("http") for n in named), named)
+
 
 class FollowUps(unittest.TestCase):
     """follow_ups.py without Cognee: which commands a change starts, what they are given, how many run at once."""
