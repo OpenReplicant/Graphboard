@@ -108,7 +108,7 @@ def examples(data, kind, word, n=5):
 def candidates(query, kind, only, folder, top=TOP):
     """The catalog terms nearest QUERY, as the skill's observer reads them."""
     hits = ontologies.search(query, "class" if kind == "type" else "property", list(only), top, folder)
-    keep = ("label", "definition", "parents", "domain", "range")
+    keep = ("label", "definition", "notes", "examples", "parents", "domain", "range")
     return [{"term": h["name"], **{k: h[k] for k in keep if h.get(k)}} for h in hits or []]
 
 
@@ -195,11 +195,12 @@ def told(folder, learned, yes):
 
 
 def describe(term, folder):
-    """A catalog term as match-terms' observer reads it: {term, label, definition, parents}."""
+    """A catalog term as match-terms' observer reads it: {term, label, definition, notes, examples, parents}."""
     prefix, _, local = term.partition(":")
     for hit in ontologies.search(spaced(local), None, [prefix], 20, folder) or []:
         if hit.get("name") == term:
-            return {"term": term, **{k: hit[k] for k in ("label", "definition", "parents") if hit.get(k)}}
+            return {"term": term, **{k: hit[k] for k in ("label", "definition", "notes", "examples", "parents")
+                                     if hit.get(k)}}
     return {"term": term}
 
 

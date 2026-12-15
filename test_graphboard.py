@@ -2312,7 +2312,8 @@ class Decider(http.server.BaseHTTPRequestHandler):
 class LearnerTest(unittest.TestCase):
     """The learner (learner.py): the board's words with no term, put to a skill; its pick proposed; the verdict sent back."""
 
-    HITS = [{"name": "gist:Equipment", "label": "Equipment", "definition": "a physical thing used", "likeness": 0.8},
+    HITS = [{"name": "gist:Equipment", "label": "Equipment", "definition": "a physical thing used", "likeness": 0.8,
+             "notes": ["Not land or buildings."], "examples": ["A machine, a router."]},
             {"name": "gist:isConnectedTo", "label": "is connected to", "likeness": 0.7}]
 
     def setUp(self):
@@ -2408,6 +2409,7 @@ class LearnerTest(unittest.TestCase):
         seen = observer("adopt-term")(raw, "", None)
         self.assertEqual(list(seen["candidates"]["terms"]), ["gist:Equipment"])
         self.assertIn("moves water", seen["text"])
+        self.assertIn("Use: Not land or buildings. Examples: A machine, a router.", seen["text"])
         seen = observer("match-terms")({"a": {"term": "gist:Equipment"}, "b": {"term": "schema:Product", "label": "Product"}}, "", None)
         self.assertIn("schema:Product", seen["text"])
 

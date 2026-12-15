@@ -3,8 +3,9 @@ by meaning (Substrate S-255, docs/ontology-catalogs-2026-12-12.md). It is a type
 asks "what class is this?" or "what relation joins these?" and picks a published term instead of minting one.
 
 Each term is a node whose id and ontology_uri come from its IRI: a CatalogClass or a CatalogProperty, with its label,
-its definition, its parents (rdfs:subClassOf, rdfs:subPropertyOf) and, for a property, its domain and range, all as
-compact names (gist:Organization). Its text (label and definition) is embedded, one collection per kind. Parents are
+its definition, its publisher's notes on its use (skos:scopeNote) and examples (skos:example), its parents
+(rdfs:subClassOf, rdfs:subPropertyOf) and, for a property, its domain and range, all as compact names
+(gist:Organization). Its text (label, definition and examples) is embedded, one collection per kind. Parents are
 also edges, so Cognee's graph and SPARQL see the hierarchy. A bridge (gistBFO) adds parents across ontologies: a gist
 class read in BFO's terms. One CatalogOntology node per ontology keeps its title, version, source and licence.
 
@@ -40,6 +41,11 @@ SCHEMA = "https://schema.org/"
 LABELS = (SKOS + "prefLabel", RDFS + "label")
 DEFINITIONS = (SKOS + "definition", "http://purl.obolibrary.org/obo/IAO_0000115", RDFS + "comment",
                "http://purl.org/dc/terms/description")
+# What the publisher says about using a term (when it applies, when it does not) and examples of it: gist and BFO write
+# them for most terms. Shown to whoever picks a term; the examples are embedded too, the notes not (a "not for X"
+# embeds near X).
+NOTES = (SKOS + "scopeNote", "http://purl.org/vocab/vann/usageNote", "http://purl.obolibrary.org/obo/IAO_0000600")
+EXAMPLES = (SKOS + "example", "http://purl.obolibrary.org/obo/IAO_0000112")
 PARENTS = {"class": RDFS + "subClassOf", "property": RDFS + "subPropertyOf"}
 DOMAINS = (RDFS + "domain", SCHEMA + "domainIncludes")
 RANGES = (RDFS + "range", SCHEMA + "rangeIncludes")
@@ -62,7 +68,7 @@ def types():
             name: str               # the compact name: gist:Organization
             ontology: str
             label: str
-            text: str               # label and definition: what is embedded
+            text: str               # label, definition and examples: what is embedded
             body: str               # the term as JSON
             digest: str
             metadata: dict = {"index_fields": ["text"]}
@@ -115,6 +121,18 @@ def _text(g, s, preds):
     return ""
 
 
+def _texts(g, s, preds):
+    """Every English (or untagged) literal S has for PREDS, in order, whitespace folded; the other languages only when
+    a predicate has no English one."""
+    from rdflib import Literal, URIRef
+    out = []
+    for p in preds:
+        found = sorted((o for o in g.objects(s, URIRef(p)) if isinstance(o, Literal)), key=str)
+        best = [o for o in found if o.language in (None, "en", "en-US", "en-GB")] or found
+        out += [" ".join(str(o).replace("\\n", "\n").split()) for o in best]
+    return list(dict.fromkeys(t for t in out if t))
+
+
 def _names(g, s, preds, prefixes):
     from rdflib import URIRef
     return sorted({curie(str(o), prefixes) for p in preds for o in g.objects(s, URIRef(p)) if isinstance(o, URIRef)})
@@ -122,7 +140,7 @@ def _names(g, s, preds, prefixes):
 
 def terms(text, fmt, namespace, prefix, prefixes):
     """The classes and properties an ontology defines in its own NAMESPACE (not those it only mentions), each
-    {iri, name, kind, ontology, label, definition, parents, domain, range}; deprecated and superseded terms left out."""
+    {iri, name, kind, ontology, label, definition, notes, examples, parents, domain, range}; deprecated and superseded terms left out."""
     from rdflib import OWL, RDF, RDFS as R, Literal, URIRef
     g = _graph(text, fmt)
     kinds = {"class": (OWL.Class, R.Class),
@@ -142,6 +160,7 @@ def terms(text, fmt, namespace, prefix, prefixes):
             local = iri[len(namespace):]
             term = {"iri": iri, "name": curie(iri, prefixes), "kind": kind, "ontology": prefix,
                     "label": _text(g, s, LABELS) or local, "definition": _text(g, s, DEFINITIONS),
+                    "notes": _texts(g, s, NOTES), "examples": _texts(g, s, EXAMPLES),
                     "parents": [p for p in _names(g, s, [PARENTS[kind]], prefixes) if ":" in p]}
             if kind == "property":
                 term["domain"] = _names(g, s, DOMAINS, prefixes)
@@ -214,7 +233,10 @@ def built(sources):
 
 
 def _text_of(t):
-    return f"{t['label']}: {t['definition']}"[:1000] if t["definition"] else t["label"]
+    text = f"{t['label']}: {t['definition']}" if t["definition"] else t["label"]
+    if t.get("examples"):
+        text += " For example: " + " ".join(t["examples"])
+    return text[:1000]
 
 
 def point(node_id_, kind, values):

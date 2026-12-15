@@ -12,7 +12,7 @@ metadata:
 
 # match-terms
 
-Two terms from published ontologies are shown with their definitions. Say how A matches B: exact_match when they mean the same and either can stand for the other; close_match when near enough to use one for the other in most cases; broad_match when B is wider than A (A is one kind of B); narrow_match when B is narrower than A; related_match when they are related but neither the same nor one a kind of the other; no_match otherwise.
+Two terms from published ontologies are shown with their definitions, and where the publisher wrote them, notes on when each applies and examples. Say how A matches B: exact_match when they mean the same and either can stand for the other; close_match when near enough to use one for the other in most cases; broad_match when B is wider than A (A is one kind of B); narrow_match when B is narrower than A; related_match when they are related but neither the same nor one a kind of the other; no_match otherwise.
 
 ## When to use
 
