@@ -65,11 +65,12 @@ def workspace(root, source=graphboard.HERE):
 
 def extras(root):
     """What the operator adds in <root>/agent-servers.json: {"mcpServers": {name: {command, args, env}}, "allow": {name: [tools]},
-    "plugins": [folders], "dirs": [folders], "tools": [permission rules]}.
+    "plugins": [folders], "dirs": [folders], "tools": [permission rules], "about": file, "workspace": folder}.
     Each plugin folder is passed to Claude Code as --plugin-dir and each of dirs as --add-dir, for this launch only.
     Only the MCP tools listed under allow, and the rules under tools (Claude Code's, such as "Edit(/x/**)"), run without
     asking; the rest follow the manual permission mode. memory and self are reserved, as names and as folders: the boards
-    change only through their servers, so a folder inside them cannot be added."""
+    change only through their servers, so a folder inside them cannot be added.
+    about and workspace are read by launch() (an agent that is not graphboard's own)."""
     path = Path(root) / "agent-servers.json"
     if not path.exists():
         return {}, [], [], []
@@ -90,11 +91,32 @@ def branch_of(work):
     return subprocess.run(["git", "-C", str(work), "branch", "--show-current"], capture_output=True, text=True).stdout.strip() or BRANCH
 
 
+def launch(root):
+    """(opening text, working folder) for this root. By default graphboard's agent skill and a worktree of graphboard's
+    code (workspace()). The operator's agent-servers.json may name another agent: "about", a file whose text opens the
+    system prompt in place of the skill, and "workspace", a plain folder to start in (made if missing) in place of the
+    worktree. Either may be set without the other."""
+    path = Path(root) / "agent-servers.json"
+    data = json.loads(path.read_text()) if path.exists() else {}
+    about = Path(data["about"]).expanduser() if data.get("about") else SKILL
+    if not about.is_file():
+        raise ValueError(f"{path}: about names no file: {about}")
+    if data.get("workspace"):
+        work = Path(data["workspace"]).expanduser().resolve()
+        if work.is_relative_to((Path(root) / "memory").resolve()):
+            raise ValueError(f"{path}: the workspace cannot be inside the memory board")
+        work.mkdir(parents=True, exist_ok=True)
+        return about.read_text(), work, ""
+    work = workspace(root)
+    return about.read_text(), work, f" (branch {branch_of(work)})"
+
+
 def command(root, claude, model=None):
     """(arguments, folder to start in). Sets up the three folders."""
     root = Path(root).expanduser().resolve()
     root.mkdir(parents=True, exist_ok=True)
-    remembers, work = memory(root), workspace(root)
+    remembers = memory(root)
+    opening, work, branch = launch(root)
     graphboard.shared_catalog(root)
     servers = {name: graphboard.mcp_config(folder)["mcpServers"]["graphboard"] for name, folder in (("memory", remembers),)}
     added, allowed, plugins, dirs = extras(root)
@@ -106,7 +128,7 @@ def command(root, claude, model=None):
     settings = {"hooks": {"SessionStart": hook("session"), "UserPromptSubmit": hook("prompt")},
                 "permissions": {"deny": [*[f"Edit(/{folder}/**)" for folder in guarded],
                                          *[f"Edit(/{root / name})" for name in ("graphboard.yaml", "same-lines.yaml")]]}}
-    about = (SKILL.read_text() + f"\n\nYour running code: {graphboard.HERE} (read only). Your workspace: {work} (branch {branch_of(work)}). "
+    about = (opening + f"\n\ngraphboard's running code: {graphboard.HERE} (read only). Your workspace: {work}{branch}. "
              f"The memory board: {remembers}.")
     args = [claude, "--permission-mode", "manual", "--setting-sources", "project", "--strict-mcp-config",
             "--mcp-config", json.dumps({"mcpServers": servers}), "--settings", json.dumps(settings),
@@ -142,8 +164,8 @@ def at_start(folder):
 def at_prompt(folder, event):
     """The UserPromptSubmit hook: keep the user's words so memory can cite them."""
     said = str(event.get("prompt") or "").strip()
-    if not said or said.startswith("/"):
-        return ""
+    if not said or said.startswith("/") or said.startswith("<task-notification>"):
+        return ""                                   # a command, or Claude Code telling the agent a background task ended
     if said.lower().startswith("off the record") or SECRET.search(said):
         return "These words were not saved to memory (off the record, or they look like they hold a secret). Do not map them."
     note = graphboard.save_note(folder, said, "the user, in a session").relative_to(folder)
