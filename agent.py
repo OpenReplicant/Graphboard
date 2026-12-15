@@ -142,8 +142,8 @@ def at_start(folder):
 def at_prompt(folder, event):
     """The UserPromptSubmit hook: keep the user's words so memory can cite them."""
     said = str(event.get("prompt") or "").strip()
-    if not said or said.startswith("/"):
-        return ""
+    if not said or said.startswith("/") or said.startswith("<task-notification>"):
+        return ""                                   # a command, or Claude Code telling the agent a background task ended
     if said.lower().startswith("off the record") or SECRET.search(said):
         return "These words were not saved to memory (off the record, or they look like they hold a secret). Do not map them."
     note = graphboard.save_note(folder, said, "the user, in a session").relative_to(folder)

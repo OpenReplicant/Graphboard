@@ -1523,7 +1523,8 @@ class AgentTest(unittest.TestCase):
     def test_hooks_keep_words_but_not_secrets(self):
         import agent
         before = len(list((self.memory / "notes").glob("2*.md")))
-        for said in ("/clear", "off the record: x", "my password: hunter2", "key sk-abcdefghijklmnopqrstu"):
+        for said in ("/clear", "off the record: x", "my password: hunter2", "key sk-abcdefghijklmnopqrstu",
+                     "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>"):
             agent.at_prompt(self.memory, {"prompt": said})
         self.assertEqual(len(list((self.memory / "notes").glob("2*.md"))), before)
         self.assertIn("notes/", agent.at_prompt(self.memory, {"prompt": "We ship on Fridays."}))
