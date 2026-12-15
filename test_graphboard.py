@@ -1598,6 +1598,23 @@ class AgentTest(unittest.TestCase):
         with unittest.mock.patch.object(agent, "workspace", lambda root: root / "work"), self.assertRaises(ValueError):
             agent.command(self.root, "claude")
 
+    def test_the_operator_can_name_another_agent_and_a_plain_workspace(self):
+        import agent
+        (self.root / "about.md").write_text("# You are the manager\n")
+        (self.root / "agent-servers.json").write_text(json.dumps({"about": str(self.root / "about.md"), "workspace": str(self.root / "work")}))
+        with unittest.mock.patch.object(agent, "workspace", side_effect=AssertionError("no worktree")):
+            args, work = agent.command(self.root, "claude")
+        prompt = args[args.index("--append-system-prompt") + 1]
+        self.assertTrue(prompt.startswith("# You are the manager"))
+        self.assertNotIn("You are graphboard", prompt)
+        self.assertNotIn("branch", prompt)
+        self.assertEqual(work, (self.root / "work").resolve())
+        self.assertTrue(work.is_dir())
+        for bad in ({"about": str(self.root / "missing.md")}, {"workspace": str(self.root / "memory" / "w")}):
+            (self.root / "agent-servers.json").write_text(json.dumps(bad))
+            with unittest.mock.patch.object(agent, "workspace", lambda root: root / "w2"), self.assertRaises(ValueError):
+                agent.command(self.root, "claude")
+
     def test_the_operator_can_add_folders_and_allow_tools_there_but_not_inside_the_boards(self):
         import agent
         skills = self.root / "skills"
