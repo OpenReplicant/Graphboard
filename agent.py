@@ -65,7 +65,8 @@ def workspace(root, source=graphboard.HERE):
 
 def extras(root):
     """What the operator adds in <root>/agent-servers.json: {"mcpServers": {name: {command, args, env}}, "allow": {name: [tools]},
-    "plugins": [folders], "dirs": [folders], "tools": [permission rules], "about": file, "workspace": folder}.
+    "deny": {name: [tools]}, "plugins": [folders], "dirs": [folders], "tools": [permission rules], "about": file,
+    "workspace": folder}. A tool under deny is refused, never asked about, and wins over allow.
     Each plugin folder is passed to Claude Code as --plugin-dir and each of dirs as --add-dir, for this launch only.
     Only the MCP tools listed under allow, and the rules under tools (Claude Code's, such as "Edit(/x/**)"), run without
     asking; the rest follow the manual permission mode. memory and self are reserved, as names and as folders: the boards
@@ -73,7 +74,7 @@ def extras(root):
     about and workspace are read by launch() (an agent that is not graphboard's own)."""
     path = Path(root) / "agent-servers.json"
     if not path.exists():
-        return {}, [], [], []
+        return {}, [], [], [], []
     data = json.loads(path.read_text())
     servers = data.get("mcpServers", {})
     if "memory" in servers:
@@ -82,9 +83,10 @@ def extras(root):
     boards = [(Path(root) / "memory").resolve()]
     if inside := [str(d) for d in dirs if any(d.is_relative_to(b) for b in boards)]:
         raise ValueError(f"{path}: dirs inside the memory board cannot be added: {', '.join(inside)}")
+    deny = [f"mcp__{name}__{tool}" for name, tools in data.get("deny", {}).items() if name in servers for tool in tools]
     allow = [f"mcp__{name}__{tool}" for name, tools in data.get("allow", {}).items() if name in servers for tool in tools]
-    allow += [str(rule) for rule in data.get("tools", [])]
-    return servers, allow, [str(Path(p).expanduser()) for p in data.get("plugins", [])], [str(d) for d in dirs]
+    allow = [rule for rule in allow if rule not in deny] + [str(rule) for rule in data.get("tools", [])]
+    return servers, allow, [str(Path(p).expanduser()) for p in data.get("plugins", [])], [str(d) for d in dirs], deny
 
 
 def branch_of(work):
@@ -119,7 +121,7 @@ def command(root, claude, model=None):
     opening, work, branch = launch(root)
     graphboard.shared_catalog(root)
     servers = {name: graphboard.mcp_config(folder)["mcpServers"]["graphboard"] for name, folder in (("memory", remembers),)}
-    added, allowed, plugins, dirs = extras(root)
+    added, allowed, plugins, dirs, denied = extras(root)
     servers.update(added)
     run = f"UV_OFFLINE=1 {shlex.quote(str(graphboard.HERE / 'graphboard.py'))} hook"
     hook = lambda what: [{"hooks": [{"type": "command", "command": f"{run} {what} {shlex.quote(str(remembers))}"}]}]
@@ -127,7 +129,8 @@ def command(root, claude, model=None):
     guarded = [remembers, (root / "catalog").resolve(), work / ".claude", graphboard.HERE]
     settings = {"hooks": {"SessionStart": hook("session"), "UserPromptSubmit": hook("prompt")},
                 "permissions": {"deny": [*[f"Edit(/{folder}/**)" for folder in guarded],
-                                         *[f"Edit(/{root / name})" for name in ("graphboard.yaml", "same-lines.yaml")]]}}
+                                         *[f"Edit(/{root / name})" for name in ("graphboard.yaml", "same-lines.yaml")],
+                                         *denied]}}
     about = (opening + f"\n\ngraphboard's running code: {graphboard.HERE} (read only). Your workspace: {work}{branch}. "
              f"The memory board: {remembers}.")
     args = [claude, "--permission-mode", "manual", "--setting-sources", "project", "--strict-mcp-config",
