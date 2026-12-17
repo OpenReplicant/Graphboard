@@ -179,6 +179,62 @@ class BoardSplit(unittest.TestCase):
                          [("partOf", "b", {"share": 0.5}), ("uses", "b", {})])
         self.assertEqual(board.links("a", {"partOf": "a"}, {"a"}), [])
 
+class AgentsShare(unittest.TestCase):
+    """board._dataset without Cognee: a board a person makes is shared with their agents, read and write only."""
+
+    def run_dataset(self, user, agents, existing=None):
+        import sys, types
+        from graphboard_cognee import board
+        made, given = [], []
+
+        async def by_name(name, who, permission):
+            return existing
+
+        async def create(name, who):
+            made.append((name, who))
+            return types.SimpleNamespace(id="d-" + name)
+
+        async def agents_of(user_id):
+            return agents.get(user_id, [])
+
+        async def give(principal, dataset_id, permission):
+            given.append((principal, dataset_id, permission))
+
+        names = ["cognee", "cognee.modules", "cognee.modules.data", "cognee.modules.data.methods",
+                 "cognee.modules.users", "cognee.modules.users.methods", "cognee.modules.users.permissions",
+                 "cognee.modules.users.permissions.methods"]
+        saved = {n: sys.modules.get(n) for n in names}
+        fakes = {n: types.ModuleType(n) for n in names}
+        fakes["cognee.modules.data.methods"].get_authorized_dataset_by_name = by_name
+        fakes["cognee.modules.data.methods"].create_authorized_dataset = create
+        fakes["cognee.modules.users.methods"].get_user_agents = agents_of
+        fakes["cognee.modules.users.permissions.methods"].give_permission_on_dataset = give
+        sys.modules.update(fakes)
+        try:
+            found = asyncio.run(board._dataset("b1", user, create=True))
+        finally:
+            for n, m in saved.items():
+                if m is None:
+                    sys.modules.pop(n, None)
+                else:
+                    sys.modules[n] = m
+        return found, made, given
+
+    def test_a_persons_new_board_reaches_their_agents(self):
+        import types
+        person = types.SimpleNamespace(id="p")
+        found, made, given = self.run_dataset(person, {"p": ["agent"]})
+        self.assertEqual(made, [("b1", person)])
+        self.assertEqual(given, [("agent", "d-b1", "read"), ("agent", "d-b1", "write")])
+
+    def test_a_found_board_and_an_agents_board_share_nothing_more(self):
+        import types
+        _, made, given = self.run_dataset(types.SimpleNamespace(id="p"), {"p": ["agent"]},
+                                          existing=types.SimpleNamespace(id="d0"))
+        self.assertEqual((made, given), ([], []))
+        _, made, given = self.run_dataset(types.SimpleNamespace(id="agent"), {"p": ["agent"]})
+        self.assertEqual((len(made), given), (1, []))
+
 
 if __name__ == "__main__":
     unittest.main()
