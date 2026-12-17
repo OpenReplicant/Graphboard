@@ -1583,6 +1583,23 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(args[args.index("--permission-mode") + 1], "manual")
         self.assertEqual(sorted(json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]), ["memory"])
 
+    def test_the_agent_is_denied_the_tools_the_operator_lists(self):
+        """deny: tools the operator keeps for a person (Substrate: the judge's verdicts). Denied, not left to ask, and
+        never allowed even if allow names them too."""
+        import agent
+        (self.root / "agent-servers.json").write_text(json.dumps(
+            {"mcpServers": {"morphogen": {"type": "http", "url": "http://127.0.0.1:1/mcp"}},
+             "allow": {"morphogen": ["status", "judge"]}, "deny": {"morphogen": ["judge", "tune"], "nothere": ["x"]}}))
+        with unittest.mock.patch.object(agent, "workspace", lambda root: root / "work"):
+            args, work = agent.command(self.root, "claude")
+        deny = json.loads(args[args.index("--settings") + 1])["permissions"]["deny"]
+        self.assertIn("mcp__morphogen__judge", deny)
+        self.assertIn("mcp__morphogen__tune", deny)
+        self.assertNotIn("mcp__nothere__x", deny)
+        allowed = args[args.index("--allowedTools") + 1:]
+        self.assertIn("mcp__morphogen__status", allowed)
+        self.assertNotIn("mcp__morphogen__judge", allowed)
+
     def test_the_agent_takes_extra_servers_from_a_file_and_allows_only_what_is_listed(self):
         import agent
         (self.root / "agent-servers.json").write_text(json.dumps(
