@@ -4,6 +4,8 @@ modules: [design]
 encoders:
   python: {run: scripts/python_map.py, does: "modules, imports and named files from the source saved in material/code"}
   backstage: {run: scripts/backstage.py, prints: rdf, does: "systems, components, APIs, resources, groups and people, and their relations, from Backstage catalog files saved in material/catalog (mappings/backstage.yarrrml.yaml, run by Morph-KGC)"}
+decoders:
+  morphogen: {run: scripts/morphogen.py, does: "the board as Morphogen's files (morphogen/v1): a Map and a Catalog, or a Blueprint on a board marked as one, written to morphogen_out in client.yaml (else graph/morphogen)"}
 ontologies: [schema, prov, foaf]
 types:
   system:    {term: "schema:SoftwareApplication"}

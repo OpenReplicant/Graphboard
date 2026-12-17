@@ -10,6 +10,8 @@ graphboard's skills and tools (Substrate S-239, S-246..S-259).
 designer and the catalog researcher, that work in Cognee and export the map, blueprints and catalogs to git in
 Morphogen's `morphogen-spec` (Backstage as a second export). Cognee in Substrate's stack is graphboard's. The window and
 board environment move to Cascode; the parts below under "Kept until Substrate replaces them" retire.
+The export is built: `graphboard.py run FOLDER morphogen` (the software pack's decoder) writes the board as
+Morphogen's files, and three skills drive it (`system-mapper`, `blueprint-designer`, `catalog-researcher`).
 
 ## Plugins (`graphboard_cognee/`)
 

@@ -20,6 +20,13 @@ provenance setting; Morphogen neither reads nor administers it. Moving out: the 
 and `packs/agent` to Cascode (its Cognee observer and environment); the per-turn "what each agent saw" record to
 Morphogen. Whether to keep `ledger.py` (who changed which field, which Cognee's provenance does not record) is the
 owner's open question. The old UIs below retire once Cognee's UI, Viewspace and Substrate's agent replace them.
+*Built, 2026-12-17:* the three agents are skills (`skills/system-mapper`, `skills/blueprint-designer`,
+`skills/catalog-researcher`) around one decoder in the software pack, `morphogen` (`packs/software/scripts/morphogen.py`):
+`graphboard.py run FOLDER morphogen` writes a Map and a Catalog, or a Blueprint on a board whose `client.yaml` says
+`morphogen_kind: blueprint`, to `morphogen_out` (else `graph/morphogen/`). By default the files live beside the code
+they describe, and a system of several repositories keeps them in the one that pins the others (Substrate): the
+owner's open question 6, answered "whatever you think is best", so it can be revisited. The `remove` mark, the
+Backstage export and per-catalog boards are not written yet.
 
 ## Where things are
 - **A board** is its Cognee dataset (S-253; `storage.py`, `graphboard_cognee/board.py`). Its folder keeps sources and

@@ -397,6 +397,66 @@ class CoreTest(unittest.TestCase):
                       [(e["source"], e["quote"], e["status"]) for e in till["evidence"]])
 
 
+    def test_a_software_board_becomes_morphogens_files(self):
+        import modules
+        folder = graphboard.new_client(self.tmp.name, "shop", pack="software")
+        (folder / "material").mkdir(exist_ok=True)
+        (folder / "material/notes.md").write_text("The till takes money and needs the ledger.\n")
+        rules = {"change": "till/core.py", "run": "python bench.py", "score": "python score.py", "better": "accuracy"}
+        board = {"items": {
+            "system": {"shop": {"title": "Shop", "ownedBy": "team"}},
+            "group": {"team": {"title": "Team"}},
+            "service": {"till": {"title": "Till", "description": "Takes money.", "partOf": "shop", "needs": "ledger",
+                                 "provides": "pay", "ownedBy": "team", "location": "till/", "morphogen": rules,
+                                 "evidence": ['stated | material/notes.md:L1 | "The till takes money"']}},
+            "datafile": {"ledger": {"title": "Ledger", "partOf": "shop"}},
+            "interface": {"pay": {"title": "Pay"}},
+            "slot": {"scheduler": {"title": "Scheduler", "partOf": "shop"}},
+            "option": {"cron": {"title": "Cron", "fills": "scheduler"}},
+            "catalog": {"tools": {"title": "Tools"}}}}
+        storage.of(folder).write(yaml.safe_dump(board))
+        self.assertIn("morphogen (decoder)", modules.listing(folder))
+        out = modules.run(folder, "morphogen")
+        self.assertIn("left out: tools (catalog)", out)
+        files = folder / "graph/morphogen"
+        docs = {f.name: yaml.safe_load(f.read_text()) for f in files.iterdir()}
+        self.assertEqual(docs["morphogen.yaml"]["spec"]["targets"], ["catalog.yaml", "map.yaml"])
+        cells = {c["name"]: c for c in docs["map.yaml"]["spec"]["cells"]}
+        self.assertEqual(cells["till"], {
+            "name": "till", "description": "Takes money.", "in": "shop", "owner": "group:default/team",
+            "kind": "component", "type": "service", "location": "till/", "provides": ["pay"], "consumes": ["ledger"],
+            "morphogen": rules,
+            "evidence": [{"trust": "stated", "source": "material/notes.md:L1", "quote": "The till takes money"}]})
+        self.assertEqual((cells["ledger"]["kind"], cells["shop"]["kind"]), ("resource", "system"))
+        self.assertNotIn("team", cells)                                   # an owner, not a cell
+        catalog = docs["catalog.yaml"]["spec"]
+        self.assertEqual(catalog["options"], [{"name": "cron", "morphogen": {"fills": "component:default/scheduler"}}])
+        # a blueprint board: its slots are cells open to choice, its requirements as written, its files where it says
+        (folder / "client.yaml").write_text((folder / "client.yaml").read_text()
+                                            + "morphogen_kind: blueprint\nmorphogen_from: shop\nmorphogen_out: ../plans\n")
+        board["items"]["service"]["till"]["requirements"] = [{"name": "fast", "kpi": {"metric": "p95_ms", "max": 200}}]
+        storage.of(folder).write(yaml.safe_dump(board))
+        modules.run(folder, "morphogen")
+        blueprint = yaml.safe_load((folder.parent / "plans/blueprint.yaml").read_text())
+        self.assertEqual(blueprint["spec"]["from"], "shop")
+        self.assertIn({"name": "scheduler", "in": "shop", "choose": {"role": "scheduler", "from": ["shop"]}},
+                      blueprint["spec"]["cells"])
+        self.assertEqual(blueprint["spec"]["requirements"],
+                         [{"about": ["till"], "name": "fast", "kpi": {"metric": "p95_ms", "max": 200}}])
+        schemas = HERE.parent / "morphogen/schemas"     # Morphogen beside this checkout: check the files against its schemas
+        try:
+            from jsonschema import Draft202012Validator
+            from referencing import Registry, Resource
+        except ImportError:
+            return
+        if not (schemas / "morphogen-artifact.v1.json").is_file():
+            return
+        found = [json.loads(f.read_text()) for f in schemas.glob("morphogen-*.v1.json")]
+        check = Draft202012Validator(next(s for s in found if s["$id"].endswith("morphogen-artifact.v1.json")),
+                                     registry=Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in found))
+        for doc in [*docs.values(), blueprint]:
+            self.assertEqual([e.message for e in check.iter_errors(doc)], [], doc["kind"])
+
     def test_a_decision_record_becomes_decisions_valid_until_one_supersedes_them(self):
         import graph, modules
         folder = graphboard.new_client(self.tmp.name, "decisions", pack="memory")
