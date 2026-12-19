@@ -1300,56 +1300,6 @@ class CalibrationTest(unittest.TestCase):
         self.assertIn('"label": {"value": true', shown.getvalue())
 
 
-class BenchTest(unittest.TestCase):
-    def setUp(self):
-        sys.path.insert(0, str(Path(__file__).resolve().parent / "bench"))
-        import run
-        self.run_ = run
-
-    def test_every_case_seeds_cleanly_and_a_blank_result_is_scored(self):
-        ids = [c["id"] for c in self.run_.cases()]
-        self.assertEqual(len(ids), len(set(ids)))
-        for case in self.run_.cases():
-            with tempfile.TemporaryDirectory() as root:
-                folder = self.run_.prepare(root, case, {"name": "claude-test"})
-                seen = self.run_.snapshot(folder)
-                wrong = self.run_.grade(case, seen, seen, "Which one?")
-                if case["kind"] == "ambiguity" and case["expect"].get("asks"):
-                    self.assertEqual(wrong, [], case["id"])
-                if case["expect"].get("new", [0])[0] > 0:
-                    self.assertTrue(wrong, case["id"])
-
-    def test_padding_makes_a_map_large_and_is_not_graded(self):
-        import local
-        case = next(c for c in self.run_.cases() if c["kind"] == "identity" and c.get("seed"))
-        with tempfile.TemporaryDirectory() as root:
-            folder = self.run_.prepare(root, case, {"name": "claude-test"}, pad=80, settings={"recall": False})
-            self.assertEqual(len(graphboard.build(folder)["items"]), 81 + len(case["seed"]))
-            self.assertEqual(sorted(self.run_.snapshot(folder)), sorted(s[0] for s in case["seed"]))
-            self.assertNotIn("recall", local.memory(folder, message=case["say"]).lower().split("items on the board")[1][:80])
-            (Path(root) / local.CONFIG).write_text("model: {name: claude-test}\n")
-            recalled = local.memory(folder, message=case["say"])
-            self.assertLess(recalled.count("(thing)"), 40)
-
-    def test_a_run_keeps_what_same_or_new_answered(self):
-        import same
-        case = next(c for c in self.run_.cases() if c["kind"] == "identity" and c.get("seed"))
-        with tempfile.TemporaryDirectory() as root:
-            folder = self.run_.prepare(root, case, {"name": "claude-test"}, settings={"same": {"decider": "http://127.0.0.1:9"}})
-            self.assertEqual(self.run_.asked(folder), [])
-            with unittest.mock.patch.object(same, "ask", lambda url, state: (0.5, "stub")):
-                same.check(folder, {"name": "x", "type": "t", "title": "x"}, [{"name": "y", "type": "t", "title": "y", "known": ""}], "m")
-            self.assertEqual(self.run_.asked(folder), [["x", "y", 0.5, "ask"]])
-
-    def test_grading_catches_duplicates_and_direction(self):
-        item = lambda i, rel=None: {"id": i, "title": i, "type": "machine", "rel": rel or {}, "fields": {}}
-        case = next(c for c in self.run_.cases() if c["id"] == "link-needs")
-        before = {"laser-cutter": item("laser-cutter")}
-        good = {"laser-cutter": item("laser-cutter", {"needs": ["fume-extractor"]}), "fume-extractor": item("fume-extractor")}
-        backwards = {"laser-cutter": item("laser-cutter"), "fume-extractor": item("fume-extractor", {"needs": ["laser-cutter"]})}
-        self.assertEqual(self.run_.grade(case, before, good, "ok"), [])
-        self.assertTrue(self.run_.grade(case, before, backwards, "ok"))
-
 
 class RecallTest(unittest.TestCase):
     """The tuning half of bench/recall.yaml, no model: every case but the synonyms comes back whole, and taking any
@@ -1478,13 +1428,16 @@ class RecallTest(unittest.TestCase):
         self.assertEqual(json.loads(asyncio.run(call()))["items"][0]["id"], "dana-okonkwo")
 
 
-class AgentTest(unittest.TestCase):
+class ApprovalSettingTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name).resolve()
-        import agent
-        self.memory = agent.memory(self.root)
+        graphboard.new_client(self.root, "memory", pack="memory", into=True)     # a memory board that saves what is stated
+        self.memory = self.root / "memory"
+        info = yaml.safe_load((self.memory / "client.yaml").read_text())
+        info.update({"web": False, "approve": "add"})
+        (self.memory / "client.yaml").write_text(yaml.safe_dump(info, sort_keys=False))
         self.note = graphboard.save_note(self.memory, "I prefer short replies. Dana runs billing.").name
         self.q = lambda words: f'stated | notes/{self.note}:L3 | "{words}"'
 
@@ -1519,133 +1472,6 @@ class AgentTest(unittest.TestCase):
         self.assertEqual((self.ids(), len(approval.queue(self.memory))), ([], 2))
         approval.decide(self.memory, "all", True)
         self.assertEqual(self.ids(), ["ops"])
-
-    def test_hooks_keep_words_but_not_secrets(self):
-        import agent
-        before = len(list((self.memory / "notes").glob("2*.md")))
-        for said in ("/clear", "off the record: x", "my password: hunter2", "key sk-abcdefghijklmnopqrstu",
-                     "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>"):
-            agent.at_prompt(self.memory, {"prompt": said})
-        self.assertEqual(len(list((self.memory / "notes").glob("2*.md"))), before)
-        self.assertIn("notes/", agent.at_prompt(self.memory, {"prompt": "We ship on Fridays."}))
-        self.assertIn("Long-term memory", agent.at_start(self.memory))
-
-    def test_a_folder_holding_only_skills_still_gets_a_memory_map(self):
-        import agent
-        root = self.root / "fresh"
-        (root / "memory/skills").mkdir(parents=True)
-        (root / "memory/notes").mkdir()
-        (root / "memory/notes/said.md").write_text("kept\n")
-        folder = agent.memory(root)
-        self.assertTrue((folder / "client.yaml").is_file() and (folder / "skills").is_dir())
-        self.assertEqual((folder / "notes/said.md").read_text(), "kept\n")
-        self.assertEqual(agent.memory(root), folder)
-
-    def test_a_second_agent_folder_gets_its_own_workspace_branch(self):
-        import agent, subprocess
-        code = self.root / "code2"
-        code.mkdir()
-        git = lambda *a: subprocess.run(["git", "-C", str(code), "-c", "user.name=t", "-c", "user.email=t@t", *a],
-                                        check=True, capture_output=True)
-        git("init", "-q")
-        (code / "a").write_text("x")
-        git("add", "a")
-        git("commit", "-qm", "a")
-        one, two = (agent.workspace(self.root / n, code) for n in ("one", "two"))
-        self.assertEqual(agent.branch_of(one), "self/workspace")
-        self.assertRegex(agent.branch_of(two), r"^self/workspace-[0-9a-f]{6}$")
-        shutil.rmtree(two)
-        self.assertEqual(agent.workspace(self.root / "two", code), two)
-
-    def test_the_workspace_holds_the_running_code(self):
-        import agent, subprocess
-        code = self.root / "code"
-        code.mkdir()
-        git = lambda *a: subprocess.run(["git", "-C", str(code), "-c", "user.email=t@example.test", "-c", "user.name=t", *a],
-                                        check=True, capture_output=True)
-        git("init", "-q")
-        (code / "a.py").write_text("x = 1\n")
-        with self.assertRaises(ValueError):
-            agent.workspace(self.root, code)
-        git("add", "-A"), git("commit", "-qm", "one")
-        work = agent.workspace(self.root, code)
-        (code / "a.py").write_text("x = 2\n")
-        git("commit", "-qam", "two")
-        agent.workspace(self.root, code)
-        self.assertEqual((work / "a.py").read_text(), "x = 2\n")
-
-    def test_the_agent_launch_guards_the_maps(self):
-        import agent
-        with unittest.mock.patch.object(agent, "workspace", lambda root: root / "work"):
-            args, work = agent.command(self.root, "claude")
-        settings = json.loads(args[args.index("--settings") + 1])
-        self.assertTrue(any("memory" in rule for rule in settings["permissions"]["deny"]))
-        self.assertEqual(args[args.index("--permission-mode") + 1], "manual")
-        self.assertEqual(sorted(json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]), ["memory"])
-
-    def test_the_agent_is_denied_the_tools_the_operator_lists(self):
-        """deny: tools the operator keeps for a person (Substrate: the judge's verdicts). Denied, not left to ask, and
-        never allowed even if allow names them too."""
-        import agent
-        (self.root / "agent-servers.json").write_text(json.dumps(
-            {"mcpServers": {"morphogen": {"type": "http", "url": "http://127.0.0.1:1/mcp"}},
-             "allow": {"morphogen": ["status", "judge"]}, "deny": {"morphogen": ["judge", "tune"], "nothere": ["x"]}}))
-        with unittest.mock.patch.object(agent, "workspace", lambda root: root / "work"):
-            args, work = agent.command(self.root, "claude")
-        deny = json.loads(args[args.index("--settings") + 1])["permissions"]["deny"]
-        self.assertIn("mcp__morphogen__judge", deny)
-        self.assertIn("mcp__morphogen__tune", deny)
-        self.assertNotIn("mcp__nothere__x", deny)
-        allowed = args[args.index("--allowedTools") + 1:]
-        self.assertIn("mcp__morphogen__status", allowed)
-        self.assertNotIn("mcp__morphogen__judge", allowed)
-
-    def test_the_agent_takes_extra_servers_from_a_file_and_allows_only_what_is_listed(self):
-        import agent
-        (self.root / "agent-servers.json").write_text(json.dumps(
-            {"mcpServers": {"cascode": {"command": "cascode", "args": ["mcp"]}}, "allow": {"cascode": ["skills", "decide"]}, "plugins": ["/x/morphogen"]}))
-        with unittest.mock.patch.object(agent, "workspace", lambda root: root / "work"):
-            args, work = agent.command(self.root, "claude")
-        self.assertEqual(sorted(json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]), ["cascode", "memory"])
-        allowed = args[args.index("--allowedTools") + 1:]
-        self.assertIn("mcp__cascode__decide", allowed)
-        self.assertNotIn("mcp__cascode__refit", allowed)
-        self.assertEqual(args[args.index("--plugin-dir") + 1], "/x/morphogen")
-        (self.root / "agent-servers.json").write_text(json.dumps({"mcpServers": {"memory": {"command": "x"}}}))
-        with unittest.mock.patch.object(agent, "workspace", lambda root: root / "work"), self.assertRaises(ValueError):
-            agent.command(self.root, "claude")
-
-    def test_the_operator_can_name_another_agent_and_a_plain_workspace(self):
-        import agent
-        (self.root / "about.md").write_text("# You are the manager\n")
-        (self.root / "agent-servers.json").write_text(json.dumps({"about": str(self.root / "about.md"), "workspace": str(self.root / "work")}))
-        with unittest.mock.patch.object(agent, "workspace", side_effect=AssertionError("no worktree")):
-            args, work = agent.command(self.root, "claude")
-        prompt = args[args.index("--append-system-prompt") + 1]
-        self.assertTrue(prompt.startswith("# You are the manager"))
-        self.assertNotIn("You are graphboard", prompt)
-        self.assertNotIn("branch", prompt)
-        self.assertEqual(work, (self.root / "work").resolve())
-        self.assertTrue(work.is_dir())
-        for bad in ({"about": str(self.root / "missing.md")}, {"workspace": str(self.root / "memory" / "w")}):
-            (self.root / "agent-servers.json").write_text(json.dumps(bad))
-            with unittest.mock.patch.object(agent, "workspace", lambda root: root / "w2"), self.assertRaises(ValueError):
-                agent.command(self.root, "claude")
-
-    def test_the_operator_can_add_folders_and_allow_tools_there_but_not_inside_the_boards(self):
-        import agent
-        skills = self.root / "skills"
-        (self.root / "agent-servers.json").write_text(json.dumps(
-            {"dirs": [str(skills)], "tools": [f"Edit({skills}/**)", f"Bash(git -C {skills} *)"]}))
-        with unittest.mock.patch.object(agent, "workspace", lambda root: root / "work"):
-            args, work = agent.command(self.root, "claude")
-        self.assertIn(str(skills), [args[i + 1] for i, a in enumerate(args) if a == "--add-dir"])
-        allowed = args[args.index("--allowedTools") + 1:]
-        self.assertIn(f"Edit({skills}/**)", allowed)
-        self.assertIn(f"Bash(git -C {skills} *)", allowed)
-        (self.root / "agent-servers.json").write_text(json.dumps({"dirs": [str(self.root / "memory" / "skills")]}))
-        with unittest.mock.patch.object(agent, "workspace", lambda root: root / "work"), self.assertRaises(ValueError):
-            agent.command(self.root, "claude")
 
 
 class BoardTest(unittest.TestCase):
@@ -2234,31 +2060,6 @@ class ReshapeTest(unittest.TestCase):
         self.assertIn("co2-laser", self.items())
 
 
-class PluginManifestTest(unittest.TestCase):
-    def test_manifest_hooks_and_launcher(self):
-        here = Path(__file__).resolve().parent
-        manifest = json.loads((here / ".claude-plugin" / "plugin.json").read_text())
-        hooks = json.loads((here / "hooks" / "hooks.json").read_text())["hooks"]
-        self.assertEqual(manifest["name"], "graphboard")
-        self.assertIn("Apache License", (here / "LICENSE").read_text()[:200])
-        self.assertEqual(manifest["license"], "Apache-2.0")
-        self.assertTrue((here / manifest["skills"]).is_dir())
-        self.assertEqual(set(hooks), {"SessionStart", "UserPromptSubmit"})
-        commands = [manifest["mcpServers"]["memory"]["command"]] + [h["command"] for v in hooks.values() for g in v for h in g["hooks"]]
-        for command in commands:
-            self.assertIn("${CLAUDE_PLUGIN_ROOT}/scripts/plugin.sh", command)
-        self.assertTrue(os.access(here / "scripts" / "plugin.sh", os.X_OK))
-
-    @unittest.skipUnless(mem.cognee_up(), "a live test: the launcher's own process keeps its board in Cognee")
-    def test_launcher_makes_the_memory_board(self):
-        here = Path(__file__).resolve().parent
-        with tempfile.TemporaryDirectory() as root:
-            done = subprocess.run([str(here / "scripts" / "plugin.sh"), "hook", "session"], capture_output=True, text=True, timeout=120,
-                                  env={**os.environ, "GRAPHBOARD_ROOT": root})
-            self.assertEqual(done.returncode, 0, done.stderr)
-            self.assertIn("Long-term memory: 0 items", done.stdout)
-            self.assertTrue((Path(root) / "memory" / "client.yaml").is_file())
-
 
 class BeliefTest(unittest.TestCase):
     """The memory pack's hypothesis type: a status, a confidence, a date, and 'supported' needs a source or a test."""
@@ -2312,7 +2113,7 @@ class WithoutCascodeTest(unittest.TestCase):
         import subprocess
         here = Path(__file__).resolve().parent
         code = ("import sys; sys.modules['cascode'] = None\n"
-                "import calibrate, same, approval, graphboard, agent, mcp_server\n"
+                "import calibrate, same, approval, graphboard, mcp_server\n"
                 "try:\n    calibrate.needed()\nexcept ImportError as e:\n    print(e)\n"
                 "else:\n    raise SystemExit('calibration ran without Cascode')\n")
         done = subprocess.run([sys.executable, "-c", code], cwd=here, env={"PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(here)},
