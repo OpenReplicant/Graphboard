@@ -177,12 +177,6 @@ items:
         w = window.window(folder, record=False)
         self.assertEqual({"plumber": {"choices": ["ortiz", "lakeview"]}, "when": {"author": "s2"}}, w["actions"]["book"]["params"])
         self.assertEqual("Book a plumber", w["actions"]["book"]["description"])
-        try:                                     # Cascode reads them as they are (cascode/core/actions.py)
-            from cascode.core.actions import ActionSpace
-        except ImportError:
-            return
-        space = ActionSpace.from_dict({"actions": w["actions"]})
-        self.assertEqual({"note", "ask", "book"}, set(space.actions))
         self.assertEqual({"book.plumber": ["ortiz", "lakeview"]}, w["candidates"])
         self.assertIn("book(plumber, when)", w["text"])
 

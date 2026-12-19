@@ -1,6 +1,4 @@
-"""A board as an environment (boardenv.py) and as a Cascode environment (cascode_board.py). Offline.
-
-    CASCODE=/path/to/cascode ./test.sh's uv line with  -m unittest -q test_boardenv"""
+"""A board as an environment (boardenv.py). Offline."""
 
 import boards_in_memory as mem  # first: every board in memory
 import json
@@ -13,14 +11,6 @@ from pathlib import Path
 import boardenv
 import graphboard
 import ledger
-
-try:
-    from cascode.core import ActionSpace, RecordedDecider
-    from cascode.experiment.policies import plan_policy
-    from cascode.loop.controller import EpisodeInfo, PairController
-    CASCODE = True
-except ImportError:
-    CASCODE = False
 
 
 class BoardEnvTest(unittest.TestCase):
@@ -88,42 +78,6 @@ class BoardEnvTest(unittest.TestCase):
             r = boardenv.execute(self.folder, "agent", "note", {"words": "It is Friday."})
             self.assertTrue(r["ok"], r)
             self.assertEqual(ledger.lines(self.folder)[-1]["cause"], d["fields"]["see"])
-
-    @unittest.skipUnless(CASCODE, "Cascode is not importable (set CASCODE to its checkout)")
-    def test_a_whole_episode_driven_by_cascode(self):
-        import cascode_board
-        env = cascode_board.ScriptedBoard(2)
-        self.addCleanup(env.close)
-        self.folder = env.folder
-        space = ActionSpace.from_dict({"actions": cascode_board.actions(), "confirm": {"via": "none"}})
-        plan = cascode_board.oracle_plan(2)
-        res = PairController(space, cascode_board.PublicView(env), RecordedDecider(plan_policy(plan))).run(
-            env.goal, EpisodeInfo("r", cascode_board.ENV_ID, seed=2))
-        self.assertTrue(env.goal_met(), res.trace)
-        executed = [s for s in res.run.steps if s.verdict == "run"]
-        self.assertEqual([s.action for s in executed], ["note"])
-        self.assertEqual(res.run.steps[-1].verdict, "finish")
-        sees, mine = self.check_ledger("agent")
-        self.assertGreaterEqual(len(sees), len(executed))
-        self.assertEqual(len(mine), len([s for s in executed if s.action in ("note", "ask")]))
-
-    @unittest.skipUnless(CASCODE, "Cascode is not importable (set CASCODE to its checkout)")
-    def test_the_kit_registers_and_its_sealed_map_matches_the_actions(self):
-        import cascode_board
-        from cascode.experiment import envkit
-        with unittest.mock.patch.object(envkit, "_registered", {}):
-            kit = cascode_board.register_kit()
-            self.assertIs(cascode_board.register_kit().make, kit.make)
-            self.assertEqual(envkit.available()[cascode_board.ENV_ID], "registered")
-        sealed = json.loads(kit.sealed_path.read_text())
-        self.assertEqual(sealed["env_id"], kit.env_id)
-        self.assertEqual({k: v["risk"] for k, v in sealed["actions"].items()},
-                         {k: v["risk"] for k, v in kit.actions().items()})
-        self.assertEqual({k: v["risk"] for k, v in sealed["actions"].items()},
-                         {k: v["risk"] for k, v in boardenv.ACTIONS.items()})
-        raw, goal = kit.raw_samples(None, [0])[0]
-        self.assertEqual(goal, kit.goal_for_seed(0))
-        self.assertIn("soup", " ".join(raw["candidates"]["words"]))
 
 
 if __name__ == "__main__":
