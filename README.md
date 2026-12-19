@@ -1,5 +1,7 @@
 # graphboard
 
+> **Being reshaped in place (2026-12-19).** The OpenReplicant re-plan (Substrate's [docs/replan-2026-12-18.md](https://github.com/OpenReplicant/Substrate/blob/main/docs/replan-2026-12-18.md), recorded as S-312 in its DECISIONS.md; where the build stands: [docs/replan-handoff.md](https://github.com/OpenReplicant/Substrate/blob/main/docs/replan-handoff.md)) shrinks graphboard to Cognee plugins, pipelines and packs, with Cognee's UI as the view; its mapping skills move to Morphogen. graphboard as the full app this README describes is kept at the tag `archive/app-1`.
+
 A distro of [Cognee](https://github.com/topoteretes/cognee), the memory engine: plugins in Cognee's own slots, and a
 map on top. A **board** is a typed graph of anything (a system, an organisation, an idea) kept as a Cognee dataset,
 every item citing the lines it came from, its words terms from published ontologies. Cognee stores, extracts and
