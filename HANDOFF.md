@@ -12,6 +12,22 @@ extractor, Cascode's fact check, the board routes) and as tools: checks, approva
 answers to the harness (`answers.py`). In Substrate a manager agent is to load graphboard's skills and tools (S-239;
 not built, so Substrate still starts `graphboard.py agent`). Apache-2.0 (LICENSE still has the owner-name placeholder).
 
+*Current direction, 2026-12-17 (Substrate S-308):* graphboard becomes a pack on Cognee plus **three agents** that write
+Morphogen's files: the **system mapper**, the **blueprint designer** and the **catalog researcher**. They work in Cognee
+and export the map, blueprints and catalogs into git in Morphogen's `morphogen-spec`, with Backstage as a second export.
+**Cognee is graphboard's** in Substrate's stack: its datasets, users (the agent's and the learners' included) and the
+provenance setting; Morphogen neither reads nor administers it. Moving out: the window, `boardenv.py`, `cascode_board.py`
+and `packs/agent` to Cascode (its Cognee observer and environment); the per-turn "what each agent saw" record to
+Morphogen. Whether to keep `ledger.py` (who changed which field, which Cognee's provenance does not record) is the
+owner's open question. The old UIs below retire once Cognee's UI, Viewspace and Substrate's agent replace them.
+*Built, 2026-12-17:* the three agents are skills (`skills/system-mapper`, `skills/blueprint-designer`,
+`skills/catalog-researcher`) around one decoder in the software pack, `morphogen` (`packs/software/scripts/morphogen.py`):
+`graphboard.py run FOLDER morphogen` writes a Map and a Catalog, or a Blueprint on a board whose `client.yaml` says
+`morphogen_kind: blueprint`, to `morphogen_out` (else `graph/morphogen/`). By default the files live beside the code
+they describe, and a system of several repositories keeps them in the one that pins the others (Substrate): the
+owner's open question 6, answered "whatever you think is best", so it can be revisited. The `remove` mark, the
+Backstage export and per-catalog boards are not written yet.
+
 ## Where things are
 - **A board** is its Cognee dataset (S-253; `storage.py`, `graphboard_cognee/board.py`). Its folder keeps sources and
   exports: files come in by `ingest`, go out by `export` (`graph/`). Each save sends the board's words to the dataset
@@ -50,7 +66,8 @@ yet. The Tolman-Eichenbaum idea is recalled, not read.
 
 ## The other parts
 - **Cascode** (`../Dual-Process Harness`): decisions and calibration; `cascode serve` for a skill.
-- **Morphogen** (`../Morphogen`): the judge. A person marks cells.
+- **Morphogen** (`../Morphogen`): the judge. A person marks cells. *Current direction, 2026-12-17 (S-308):* also the
+  keeper, which deploys what its CI judge passed; it reads the files graphboard's agents export, never Cognee.
 - **Substrate** (`../Substrate`): composes them, pins versions in `repos.yaml`, runs the gateway and the stack; home
   of the manager (S-239).
 

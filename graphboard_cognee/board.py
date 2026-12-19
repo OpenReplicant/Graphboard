@@ -166,7 +166,20 @@ async def _dataset(name, user, create):
     found = await get_authorized_dataset_by_name(name, user, "write" if create else "read")
     if found is None and create:
         found = await create_authorized_dataset(name, user)
+        await _share_with_agents(found, user)
     return found
+
+
+async def _share_with_agents(dataset, user):
+    """A board a person makes reaches the agents they made in Cognee (Substrate's agent has its own user, S-310): they
+    read and write it, and never delete or share it. Without this an agent asking for the board by name would find
+    none and make a second dataset of that name. Cognee shares a dataset an agent makes with its person itself, and an
+    agent has no agents of its own."""
+    from cognee.modules.users.methods import get_user_agents
+    from cognee.modules.users.permissions.methods import give_permission_on_dataset
+    for agent in await get_user_agents(user.id):
+        for permission in ("read", "write"):
+            await give_permission_on_dataset(agent, dataset.id, permission)
 
 
 async def read(name, user):

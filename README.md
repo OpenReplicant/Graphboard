@@ -8,6 +8,13 @@ every item citing the lines it came from, its words terms from published ontolog
 searches; graphboard adds what it lacks. In Substrate, `scripts/memory.sh` runs it all and the manager agent loads
 graphboard's skills and tools (Substrate S-239, S-246..S-259).
 
+*Current direction, 2026-12-17 (Substrate S-308):* graphboard ships three agents, the system mapper, the blueprint
+designer and the catalog researcher, that work in Cognee and export the map, blueprints and catalogs to git in
+Morphogen's `morphogen-spec` (Backstage as a second export). Cognee in Substrate's stack is graphboard's. The window and
+board environment move to Cascode; the parts below under "Kept until Substrate replaces them" retire.
+The export is built: `graphboard.py run FOLDER morphogen` (the software pack's decoder) writes the board as
+Morphogen's files, and three skills drive it (`system-mapper`, `blueprint-designer`, `catalog-researcher`).
+
 ## Plugins (`graphboard_cognee/`)
 
 They run inside Cognee's process; graphboard itself reaches Cognee only over HTTP (`cognee: URL` in `graphboard.yaml`,
