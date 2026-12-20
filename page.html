@@ -164,24 +164,5 @@ header();
 for (const v of PACK.views) { const b = el('button', v.label, v === view ? 'on' : null); b.onclick = () => { view = v; for (const x of $('views').children) x.classList.toggle('on', x === b); overview(); draw(); }; $('views').append(b); }
 $('fit').onclick = fit;
 overview(); draw().then(() => tell({graphboard: 'ready'}));
-
-/* In the dashboard the board follows its file: on each change, fetch it, redraw in place, and light up what changed. */
-if (D.live) {
-  let stamp = D.live.stamp, timer;
-  new EventSource(D.live.events).addEventListener('map', async ev => {
-    if (ev.data === stamp) return;
-    stamp = ev.data;
-    const live = D.live, next = await (await fetch(live.json)).json();
-    const was = Object.fromEntries(FULL.items.map(i => [i.id, JSON.stringify(i)]));
-    fresh = next.items.filter(i => was[i.id] !== JSON.stringify(i)).map(i => i.id);
-    load({...next, live});
-    header();
-    await draw(true);
-    if (selected && I[selected]) show(selected); else overview();
-    mark(selected);
-    clearTimeout(timer);
-    timer = setTimeout(() => { fresh = []; mark(selected); if (!selected) overview(); }, 10000);
-  });
-}
 </script>
 </html>

@@ -7,7 +7,6 @@
 
 What a board may contain comes from a pack under packs/ (client.yaml names it) and from the board's own ontology.
 
-    graphboard.py serve [CLIENTS]            the dashboard (default ~/Clients), on this computer only
     graphboard.py new NAME [--clients DIR]   start a client folder
     graphboard.py check FOLDER               are the quotes where they say, and do the references resolve?
     graphboard.py note FOLDER [TEXT]         save what was said or pasted (or --file, or stdin) in notes/, to cite it
@@ -235,7 +234,7 @@ def code_of(folder):
 
 def hooks(names, hook):
     """HOOK as each of the modules NAMES provides it, if it does. This is all the core knows of what a module does:
-    item and items (checking a board), screen and ACTIONS (the content screen), commands, mcp_tools and EDIT."""
+    item and items (checking a board), commands, mcp_tools and EDIT."""
     found = (code_of((PACKS / n).resolve()) for n in names)
     return [getattr(code, hook) for code in found if hasattr(code, hook)]
 
@@ -897,9 +896,6 @@ def ledger_command(folder, since=None, see=False, verify=False):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
-    s = sub.add_parser("serve")
-    s.add_argument("clients", type=Path, nargs="?", default=CLIENTS)
-    s.add_argument("--port", type=int, default=8750)
     s = sub.add_parser("new")
     s.add_argument("name")
     s.add_argument("--clients", type=Path, default=CLIENTS)
@@ -1006,9 +1002,6 @@ def main(argv=None):
         p.error(f"unrecognized arguments: {' '.join(rest)}")
     if hasattr(args, "handle"):
         return args.handle(args)
-    if args.command == "serve":
-        import dashboard
-        return dashboard.serve(args.clients, args.port)
     if args.command == "new":
         print(new_client(args.clients, args.name, args.pack, args.website))
         return 0

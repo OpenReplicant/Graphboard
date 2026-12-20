@@ -1,8 +1,6 @@
 """A board as an environment an agent acts in: observe what its window holds, then execute one action.
 
-The shape is Cascode's (cascode/core/env.py: reset, observe, execute, close; an observation is text, fields, candidates
-and terminal), but Cascode is never imported at the top: graphboard runs without it. When Cascode is importable,
-`BoardEnv` returns its Observation and Result; otherwise plain objects with the same fields.
+The shape: reset, observe, execute, close; an observation is text, fields, candidates and terminal.
 
     observe     the agent's window (window.window), which records a see line in the board's ledger
     note        keep the agent's words on the board as an item (a write), caused by the latest see line
@@ -135,14 +133,6 @@ def execute(folder, actor, action, params=None, see=None, based_on=None):
             "fields": {"item": item, "see": see, "seq": last["seq"] if last else None}, "terminal": False}
 
 
-def _cascode():
-    try:
-        from cascode.core import Observation, Result
-        return Observation, Result
-    except ImportError:
-        return None, None
-
-
 class _Plain:
     def __init__(self, **kw):
         self.__dict__.update(kw)
@@ -152,7 +142,7 @@ class _Plain:
 
 
 class BoardEnv:
-    """Cascode's Environment over one board, acting as ACTOR (from the connection). OFFER: candidates added to every
+    """An environment over one board, acting as ACTOR (from the connection). OFFER: candidates added to every
     observation (a scripted episode offers the words System 1 may choose; the real window offers its own)."""
 
     def __init__(self, folder, actor, offer=None):
@@ -177,14 +167,12 @@ class BoardEnv:
         d = self.raw()
         self.see, self.based_on = d["fields"]["see"], d["fields"]["based_on"]
         d["terminal"] = self.done
-        Observation, _ = _cascode()
-        return (Observation or _Plain)(**d)
+        return _Plain(**d)
 
     def execute(self, action, params):
         d = execute(self.folder, self.actor, action, params, see=self.see, based_on=self.based_on)
         self.done = self.done or d["terminal"]
-        _, Result = _cascode()
-        return (Result or _Plain)(**d)
+        return _Plain(**d)
 
     def close(self):
         pass

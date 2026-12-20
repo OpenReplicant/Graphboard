@@ -532,28 +532,3 @@ def word_now(doc, kind, said):
         if isinstance(spec, dict) and any(str(a).casefold() == str(said).casefold() for a in many(spec.get("aliases"))):
             return str(name)
     return None
-
-
-# ---- the person at the screen, whose changes save directly
-
-SCREEN = ("rename", "retype", "merge")
-
-
-def from_screen(folder, body, agent=None):
-    """What the item page's controls do. Returns the name of the item afterwards. AGENT: the person at the screen."""
-    import approval
-    import graphboard
-    do, name, to = body["do"], str(body.get("item")), str(body.get("to") or "").strip()
-    if do == "rename":
-        slug = graphboard.slugify(to)
-        if not slug:
-            raise ValueError("the name needs a letter or a number")
-        change, after = {"rename": name, "title": to, **({"to": slug} if slug != name else {})}, slug
-    elif do == "retype":
-        change, after = {"retype": name, "type": to}, name
-    else:
-        change, after = {"merge": name, "into": to}, to
-    _, problems = approval.save(folder, [change], agent, activity=do)        # its ledger line holds the change
-    if problems:
-        raise ValueError("; ".join(problems))
-    return after

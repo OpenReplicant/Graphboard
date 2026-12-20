@@ -34,7 +34,7 @@ def figure(value, unit=""):
 
 
 def numbers(items):
-    """The headline figures, for the top of the board and the dashboard."""
+    """The headline figures, for the top of the board."""
     return [{"id": i["id"], "title": i["title"], "value": figure(i["fields"].get("value"), i["fields"].get("unit")),
              "target": figure(i["fields"].get("target"), i["fields"].get("unit"))}
             for i in items if i["type"] == "measure"]

@@ -3,8 +3,6 @@
 import sys
 from pathlib import Path
 
-import yaml
-
 import compat
 
 
@@ -57,57 +55,6 @@ def items(seen):
             if found["verdict"] == "fails":
                 unfit.append([one["id"], compat.summary(found)])
     return [f"{name}: {text}" for name, text in bad], missing + unfit
-
-
-def screen(folder, built):
-    """What the content screen needs beyond the items: each slot's options, judged."""
-    by_id = {i["id"]: i for i in built["items"]}
-    slots = {}
-    for slot in built["items"]:
-        if slot["type"] != "slot":
-            continue
-        found = []
-        for option in built["items"]:
-            if slot["id"] in option["rel"].get("fills", []):
-                f, u, unsourced = compat.judge(option, slot, by_id) if slot["requires"] else ([], [], [])
-                found.append({"id": option["id"], "verdict": compat.verdict(f, u) if slot["requires"] else "unjudged",
-                              "failures": f, "unknowns": u, "unsourced": unsourced})
-        slots[slot["id"]] = found
-    return {"slots": slots}
-
-
-def tune(folder, body):
-    """Set a parameter's value, or clear it back to its default when the value is empty. The choice is noted so the board
-    can cite it. It records the value; nothing outside the board is reconfigured."""
-    import approval
-    import graphboard
-    folder, name, text = Path(folder).resolve(), str(body.get("item")), body.get("value", "")
-    found = {i["id"]: i for i in graphboard.build(folder)["items"]}.get(name)
-    if not found or found["type"] != "parameter":
-        raise ValueError(f"{name} is not a parameter")
-    doc = approval.document(folder)
-    raw = (doc.get("items") or {}).get("parameter", {}).get(name) or {}
-    proof = dict(raw.get("proof") or {})
-    if not str(text).strip():
-        proof.pop("value", None)
-        changes = [{"set": name, "value": None, "proof": None}, *([{"set": name, "proof": proof}] if proof else [])]
-    else:
-        text = " ".join(str(text).split())
-        value = yaml.safe_load(text) if text.lower() not in ("on", "off", "yes", "no") else text
-        if not isinstance(value, (str, int, float)):
-            raise ValueError("a value is one word or number")
-        judged = compat.knob({**found, "values": {**found["values"], "value": value}})
-        if judged["verdict"] == "fails":
-            raise ValueError("; ".join(judged["failures"]))
-        said = f"The user set {name} to {text} in the dashboard."
-        note = graphboard.save_note(folder, said, "the user, in the dashboard").relative_to(folder).as_posix()
-        changes = [{"set": name, "value": value, "proof": {"value": f'stated | {note}:L3 | "{said}"'}}]
-    done, problems = approval.save(folder, changes, activity="tune", done=[f"{name} = {text or 'default'}"])
-    if problems:
-        raise ValueError("; ".join(problems))
-
-
-ACTIONS = {"tune": tune}      # what the content screen's controls may ask for
 
 
 def commands(sub):
