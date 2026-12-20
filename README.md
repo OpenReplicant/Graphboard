@@ -1,12 +1,12 @@
 # graphboard
 
-> **Being reshaped in place (2026-12-19).** The OpenReplicant re-plan (Substrate's [docs/replan-2026-12-18.md](https://github.com/OpenReplicant/Substrate/blob/main/docs/replan-2026-12-18.md), recorded as S-312 in its DECISIONS.md; where the build stands: [docs/replan-handoff.md](https://github.com/OpenReplicant/Substrate/blob/main/docs/replan-handoff.md)) shrinks graphboard to Cognee plugins, pipelines and packs, with Cognee's UI as the view; its mapping skills move to Morphogen. graphboard as the full app this README describes is kept at the tag `archive/app-1`.
+> **Being reshaped in place (2026-12-19).** The OpenReplicant re-plan (Substrate's [docs/replan-2026-12-18.md](https://github.com/OpenReplicant/Substrate/blob/main/docs/replan-2026-12-18.md), recorded as S-312 in its DECISIONS.md; where the build stands: [docs/replan-handoff.md](https://github.com/OpenReplicant/Substrate/blob/main/docs/replan-handoff.md)) shrinks graphboard to what plugs into Cognee: plugins, pipelines and packs, with Cognee's UI as the view; its mapping skills move to Morphogen. The dashboard, chat, local-model runner, Claude Code plugin, `agent` command and Cascode environment are removed and kept at the tag `archive/app-2`; the full app before that is at `archive/app-1`.
 
 A distro of [Cognee](https://github.com/topoteretes/cognee), the memory engine: plugins in Cognee's own slots, and a
 map on top. A **board** is a typed graph of anything (a system, an organisation, an idea) kept as a Cognee dataset,
 every item citing the lines it came from, its words terms from published ontologies. Cognee stores, extracts and
-searches; graphboard adds what it lacks. In Substrate, `scripts/memory.sh` runs it all and the manager agent loads
-graphboard's skills and tools (Substrate S-239, S-246..S-259).
+searches; graphboard adds what it lacks. In Substrate, compose builds Cognee with the plugins in `graphboard_cognee/`
+at the commit `repos.yaml` pins (Substrate S-246..S-259, S-322); Python is right here, because Cognee is Python.
 
 ## Plugins (`graphboard_cognee/`)
 
@@ -49,13 +49,17 @@ default `http://127.0.0.1:8096`). Each is off until named:
     ./test.sh                               # offline, from the local package cache; needs uv
 
 A board's folder keeps what it cites (`client.yaml`, `material/`, `notes/`) and its exports; the board itself is in
-Cognee. Some tests import Cascode from `../Dual-Process Harness` (or `CASCODE=<folder>`).
+Cognee.
 
-## Kept until Substrate replaces them
+## Also here
 
-The dashboard and chat (`graphboard.py serve`), the `agent` command, the local-model mind (`local.py`), the Claude
-Code plugin (`--plugin-dir`), recall by words and links (`recall.py`), same-or-new (`same.py`, `calibrate`), and the
-business prospecting skills. Their usage is in each file's docstring.
+The MCP server (`mcp_server.py`), the window and the board as an environment (`window.py`, `boardenv.py`), recall by
+words and links (`recall.py`), same-or-new (`same.py`, `calibrate.py`), and the mapping and prospecting skills. Their
+usage is in each file's docstring. Changes that wait are approved with `graphboard.py review`, through the board routes,
+or by whatever screen calls them; the old dashboard, chat and content screen are at the tag `archive/app-2`.
+
+The learner and the fact check ask a decision service over HTTP, the one Cascode's Python served (`cascode serve`,
+Cascode's tag `archive/python-2`). Cascode in Elixir has none yet, so both stay off.
 
 ## Docs
 

@@ -11,8 +11,7 @@
     bench/recall_score.py --half tune --misses
 
 recall@k: the share of a case's wanted items among the first k, averaged. whole: cases with all of them in the first
-20. crowded: cases where a padding item named in `crowd` ranks above a wanted one. quiet: items sent for small talk.
-block: characters in the memory block; ms: median time per call, vectors already kept."""
+20. crowded: cases where a padding item named in `crowd` ranks above a wanted one. quiet: items sent for small talk. ms: median time per call, vectors already kept."""
 
 import argparse
 import contextlib
@@ -30,7 +29,6 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-import local    # noqa: E402
 import graphboard   # noqa: E402
 import recall   # noqa: E402
 
@@ -101,7 +99,7 @@ def measure(case, order):
             "has_crowd": bool(case.get("crowd"))}
 
 
-def run(folders, bench, how, half, blocks=True):
+def run(folders, bench, how, half):
     rows = []
     for case in bench["cases"]:
         if case["half"] != half:
@@ -110,12 +108,7 @@ def run(folders, bench, how, half, blocks=True):
         start = time.perf_counter()
         order, found = ranked(folder, case, data, how)
         spent = (time.perf_counter() - start) * 1000
-        said = [{"who": w, "text": t} for w, t in case.get("said", [])]
-        block = 0
-        if blocks:                           # the memory as the core would send it; building it takes longer than recall
-            with unittest.mock.patch.object(local, "SMALL", 10 ** 9) if how == "first60" else contextlib.nullcontext():
-                block = len(local.memory(folder, said, case["say"]))
-        rows.append({**measure(case, order), "ms": spent, "block": block, "note": (found or {}).get("note"),
+        rows.append({**measure(case, order), "ms": spent, "note": (found or {}).get("note"),
                      "order": order, "say": case["say"]})
     return rows
 
@@ -128,7 +121,7 @@ def summary(rows, k60=False):
             + f"  whole {sum(r['at'][60 if k60 else 20] == 1 for r in asked)}/{len(asked)}"
             + f"  crowded {sum(r['crowded'] for r in asked)}/{sum(r['has_crowd'] for r in asked)}"
             + f"  quiet {statistics.mean(quiet) if quiet else 0:.1f}"
-            + f"  block {statistics.median(r['block'] for r in rows):.0f}  ms {statistics.median(r['ms'] for r in rows):.0f}")
+            + f"  ms {statistics.median(r['ms'] for r in rows):.0f}")
 
 
 def kinds(rows):
@@ -231,7 +224,7 @@ def main(argv=None):
                 (root / "graphboard.yaml").write_text("recall: true\n")
                 for part in PARTS:
                     with without(part):
-                        rows = run(folders, bench, "recall", half, blocks=False)
+                        rows = run(folders, bench, "recall", half)
                     lost = broke(kept["recall"], rows)
                     print(f"without {part:32} {len(lost)} worse: {' '.join(lost)}")
 

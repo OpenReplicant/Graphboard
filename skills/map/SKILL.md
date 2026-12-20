@@ -53,8 +53,8 @@ Before the first change, read `<graphboard>/packs/<pack>/guide.md`: what the boa
 
 Change the board only through `edit`. Write the changes, a YAML list, to `.graphboard/changes.yaml`, then run
 `<graphboard>/graphboard.py edit . --dry-run .graphboard/changes.yaml` to check them, and the same without `--dry-run` to
-save them. Keep commands this plain (no pipes, no `&&`, no `<<`): in the dashboard's chat, anything fancier is
-refused, as no one is there to approve it.
+save them. Keep commands this plain (no pipes, no `&&`, no `<<`): anything fancier may be
+refused where no one is there to approve it.
 
     - {set: quote, type: activity, title: Make the quote, performedBy: designer, evidence: ['stated | ...']}
     - {set: owen, description: Designs only, since November., add_evidence: ['stated | notes/....md:L3 | "..."']}
@@ -113,8 +113,8 @@ material itself and prints `analysis/what-if-<name>.md`:
 - **What it assumes**, **What would change it**, **What it does not say**.
 
 Prefer a change the client could make (a setting, a price, a rule) over an ideal they cannot know in advance.
-A guess about how customers would behave goes under "What it assumes", never into the figure. The dashboard
-lists each page with its answer. `<graphboard>/examples/fernhill/analysis/what_if_labour.py` is a worked example.
+A guess about how customers would behave goes under "What it assumes", never into the figure.
+`<graphboard>/examples/fernhill/analysis/what_if_labour.py` is a worked example.
 
 ## Personal details
 

@@ -9,7 +9,7 @@ The record, shared in shape with anything else that asks a decision model (read(
 value null: the user acted on it without saying what the answer was. On disk it is append-only JSON lines: the
 decision, then {format, record: "label", of: id, ...}, and {format, record: "retract", save} when an answer is undone.
 
-Lines belong to one kind, wording and model. The method is Cascode's (cascode/calibration/fit.py, imported): an isotonic
+Lines belong to one kind, wording and model. The method: an isotonic
 curve, then the widest region whose Wilson 95% upper bound on the error is within the target, never reaching where the
 curve says the other answer is as likely. With no errors at all that takes 73 answers for a target of 5%."""
 
@@ -23,23 +23,41 @@ import yaml
 
 
 
-def _fit():
-    """Cascode's fitting module, imported when a line is first fitted, so graphboard runs without Cascode."""
-    try:
-        from cascode.calibration import fit
-    except ImportError as e:
-        raise ImportError("calibration needs Cascode (cascode.calibration.fit): put the Cascode folder on PYTHONPATH "
-                          "(for example ../Dual-Process Harness, or CASCODE=<folder> with ./test.sh); "
-                          f"nothing else in graphboard needs it ({e})") from e
-    return fit
+def wilson_upper(errors, n, z=1.959964):
+    """The Wilson score interval's upper bound (95%) on an error rate, ERRORS seen in N."""
+    if n == 0:
+        return 1.0
+    p = errors / n
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return min(1.0, (p + z * z / (2 * n) + half) / (1 + z * z / n))
 
 
-def wilson_upper(*args, **kwargs):
-    return _fit().wilson_upper(*args, **kwargs)
+def isotonic(points):
+    """The non-decreasing least-squares fit (pool adjacent violators) of POINTS, [(x, y)]: {x: fitted y}."""
+    blocks = []                                                         # [sum of y, how many, the x's]
+    for x, y in sorted(points):
+        if blocks and blocks[-1][2][-1] == x:                           # equal x share one value
+            blocks[-1] = [blocks[-1][0] + y, blocks[-1][1] + 1, blocks[-1][2]]
+        else:
+            blocks.append([y, 1, [x]])
+        while len(blocks) > 1 and blocks[-2][0] / blocks[-2][1] > blocks[-1][0] / blocks[-1][1]:
+            s, n, xs = blocks.pop()
+            blocks[-1] = [blocks[-1][0] + s, blocks[-1][1] + n, blocks[-1][2] + xs]
+    return {x: s / n for s, n, xs in blocks for x in xs}
 
 
-def widest(*args, **kwargs):
-    return _fit().widest(*args, **kwargs)
+def widest(points, target):
+    """The lowest score from which every one of POINTS, [(score, right)], can be accepted with the Wilson bound on the
+    error within TARGET, never below where the curve says wrong is as likely: {at, accepted, errors, upper}, or None."""
+    curve = isotonic([(score, float(right)) for score, right in points])
+    likely = [score for score in curve if curve[score] > 0.5]
+    for at in sorted(score for score in curve if likely and score >= min(likely)):
+        taken = [right for score, right in points if score >= at]
+        errors = sum(not right for right in taken)
+        if wilson_upper(errors, len(taken)) <= target:
+            return {"at": at, "accepted": len(taken), "errors": errors, "upper": wilson_upper(errors, len(taken))}
+    return None
+
 
 FORMAT = "decision/1"
 TARGET = 0.05

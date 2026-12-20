@@ -7,7 +7,6 @@
 
 What a board may contain comes from a pack under packs/ (client.yaml names it) and from the board's own ontology.
 
-    graphboard.py serve [CLIENTS]            the dashboard (default ~/Clients), on this computer only
     graphboard.py new NAME [--clients DIR]   start a client folder
     graphboard.py check FOLDER               are the quotes where they say, and do the references resolve?
     graphboard.py note FOLDER [TEXT]         save what was said or pasted (or --file, or stdin) in notes/, to cite it
@@ -22,14 +21,9 @@ What a board may contain comes from a pack under packs/ (client.yaml names it) a
     graphboard.py review FOLDER              changes waiting for approval; --approve ID|all, --reject ID|all, --same ID
     graphboard.py calibrate ROOT             what your answers support for the same-or-new lines; --apply (you, at a
                                          terminal), --target 0.05, --records
-    graphboard.py memory ROOT                make (if need be) and print ROOT/memory, the agent's memory board (the plugin uses it)
     graphboard.py undo FOLDER                put the board back as it was before the last approved or automatic save
     graphboard.py ledger FOLDER              what was done to the board, line by line (--since N, --see); --verify
                                          checks the hash chain and that replaying the ledger gives the board back
-    graphboard.py agent [CLIENTS]            turn it on: Claude Code with a long-term memory board
-    graphboard.py instance ROOT --model NAME a blank mind on a local model (--gateway, --upstream, --token-env)
-    graphboard.py instance ROOT --check      one request through the gateway: does the model answer and call tools?
-    graphboard.py gateway ROOT [--down]      start or stop Bifrost for an instance (docker, this machine only)
     graphboard.py rollup FOLDER ITEM         a branch along partOf: what is in it, what crosses its edge (--depth N)
     graphboard.py tools FOLDER               the encoders, processors and decoders the board's pack lists
     graphboard.py run FOLDER TOOL            run one (--dry-run); changes go through checks and approval
@@ -240,7 +234,7 @@ def code_of(folder):
 
 def hooks(names, hook):
     """HOOK as each of the modules NAMES provides it, if it does. This is all the core knows of what a module does:
-    item and items (checking a board), screen and ACTIONS (the content screen), commands, mcp_tools and EDIT."""
+    item and items (checking a board), commands, mcp_tools and EDIT."""
     found = (code_of((PACKS / n).resolve()) for n in names)
     return [getattr(code, hook) for code in found if hasattr(code, hook)]
 
@@ -902,9 +896,6 @@ def ledger_command(folder, since=None, see=False, verify=False):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
-    s = sub.add_parser("serve")
-    s.add_argument("clients", type=Path, nargs="?", default=CLIENTS)
-    s.add_argument("--port", type=int, default=8750)
     s = sub.add_parser("new")
     s.add_argument("name")
     s.add_argument("--clients", type=Path, default=CLIENTS)
@@ -998,14 +989,6 @@ def main(argv=None):
     s.add_argument("--since", type=int, help="only the lines after this seq")
     s.add_argument("--see", action="store_true", help="the see lines (what agents' windows held) instead")
     s.add_argument("--verify", action="store_true", help="check the chain and replay the ledger against the board")
-    s = sub.add_parser("agent")
-    s.add_argument("clients", type=Path, nargs="?", default=CLIENTS)
-    s.add_argument("--model")
-    s = sub.add_parser("memory")
-    s.add_argument("root", type=Path)
-    s = sub.add_parser("hook")
-    s.add_argument("what", choices=["session", "prompt"])
-    s.add_argument("folder", type=Path)
     for add in hooks(modules_in(PACKS), "commands"):
         add(sub)
     # argparse cannot take a positional after an option (note . --from X TEXT, edit . --dry-run FILE): pick it up
@@ -1019,9 +1002,6 @@ def main(argv=None):
         p.error(f"unrecognized arguments: {' '.join(rest)}")
     if hasattr(args, "handle"):
         return args.handle(args)
-    if args.command == "serve":
-        import dashboard
-        return dashboard.serve(args.clients, args.port)
     if args.command == "new":
         print(new_client(args.clients, args.name, args.pack, args.website))
         return 0
@@ -1127,12 +1107,7 @@ def main(argv=None):
             print(e, file=sys.stderr)
             return 1
         return 0
-    if args.command == "memory":
-        import agent
-        print(agent.memory(args.root.expanduser()))
-        return 0
-    if args.command in ("review", "undo", "agent", "hook"):
-        import agent
+    if args.command in ("review", "undo"):
         import approval
         from board import Board
         try:
@@ -1148,15 +1123,9 @@ def main(argv=None):
                 print(f"approve: {here.mode()}; {len(waiting)} waiting")
                 for e in waiting:
                     print(f"  {e['id']}  {approval.describe(e['change'])}   [{e.get('why') or approval.WHY[e['kind']]}]")
-            elif args.command == "undo":
-                print("undone: " + "; ".join(Board(args.folder, args.actor).decide("undo")))
-            elif args.command == "agent":
-                agent.start(args.clients, args.model)
-            elif args.what == "session":
-                print(agent.at_start(args.folder))
             else:
-                print(agent.at_prompt(args.folder, json.load(sys.stdin)))
-        except (ValueError, OSError, json.JSONDecodeError) as e:
+                print("undone: " + "; ".join(Board(args.folder, args.actor).decide("undo")))
+        except (ValueError, OSError) as e:
             print(e, file=sys.stderr)
             return 1
         return 0
