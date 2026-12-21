@@ -19,8 +19,7 @@ touches it; an item no longer on the board goes, with its links. Items are compa
     await schema_of(dataset_id)            # that schema, or None (the graph step reads it)
 
 The rest of the board's state is in the same dataset, in the graph only (nothing of it is embedded): named JSON values
-(BoardKept: what waits for approval, undo, an agent's window, an archived item) and numbered lines (BoardLine: the
-ledger, an agent's see lines, the chat), each stream numbered 1, 2, ... with no gap.
+(BoardKept: what waits for approval, undo) and numbered lines (BoardLine: the ledger, see lines), each stream numbered 1, 2, ... with no gap.
 
     await kept(name, key, user) / keep(name, key, value, user) / unkeep(name, key, user) / keys(name, prefix, user)
     await lines(name, stream, since, user) / add_line(name, stream, n, line, user) / set_line(name, stream, n, line, user)

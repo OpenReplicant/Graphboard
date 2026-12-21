@@ -3,8 +3,8 @@
     cognee: http://127.0.0.1:8096       # in ROOT/graphboard.yaml, which only the user writes; this is the default
 
 The dataset (dataset() names it, one per board folder) holds the board, each item a node and each link an edge
-(graphboard_cognee/board.py), and the rest of its state beside it: named JSON values (what waits for approval, undo, an
-agent's window, an archived item) and numbered lines (the ledger, see lines, the chat). Nothing of this is a file. A
+(graphboard_cognee/board.py), and the rest of its state beside it: named JSON values (what waits for approval, undo) and
+numbered lines (the ledger, see lines). Nothing of this is a file. A
 board written as a file comes in through `graphboard.py ingest` and goes out through `graphboard.py export`; the folder
 keeps what the board cites (material/, notes/) and client.yaml until those move into the dataset too.
 

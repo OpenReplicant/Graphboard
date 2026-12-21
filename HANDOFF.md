@@ -27,9 +27,9 @@ and `neutral.py`, `scripts/serve-inkling.sh`, `cascode_board.py`. Apache-2.0 (LI
 - **The learner** (S-258): `learner.py` asks the Cascode skills `skills/learner/adopt-term` and `match-terms`
   (`cascode serve`, `learner:` in graphboard.yaml) which term a board's own word means; the pick waits in Review and a
   person's verdict goes back to Cascode as the outcome. Same-or-new stays `same.py`. Measured by `bench/terms.py`.
-- Graphboard no longer imports Cascode; the fit in `calibrate.py` is its own. Still to retire or judge against Cognee's
-  own: the views (`page.html`, `views.js`, `render`), `mcp_server.py`, `window.py` and `boardenv.py` (together), and the
-  word scorer in `recall.py`.
+- Graphboard no longer imports Cascode; the fit in `calibrate.py` is its own. Removed on 2026-12-21
+  (S-312 retires them; in git before that): the views (`page.html`, `views/`, `vendor/`, `render`), `window.py` and `boardenv.py`
+  with the agent pack's scripts. `mcp_server.py` stays: Cognee's has no checked edits. Still to judge against Cognee's own: the word scorer in `recall.py`.
 - Still to move to Morphogen: the mapping skills (`skills/map`, `skills/graph`, `skills/concepts`).
 - Old names still in code (`map`, `client.yaml`, `~/Clients`) wait for the owner's names.
 

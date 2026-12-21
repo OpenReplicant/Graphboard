@@ -3,7 +3,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["pyyaml", "networkx==3.7", "rdflib==7.6.0"]
 # ///
-"""graphboard: one folder per board; what we learn about something, as a typed graph checked against its sources, drawn.
+"""graphboard: one folder per board; what we learn about something, as a typed graph checked against its sources.
 
 What a board may contain comes from a pack under packs/ (client.yaml names it) and from the board's own ontology.
 
@@ -13,7 +13,6 @@ What a board may contain comes from a pack under packs/ (client.yaml names it) a
     graphboard.py fetch FOLDER URL           save a public web page as text in material/public/, so it can be cited
     graphboard.py edit FOLDER [FILE]         apply changes (YAML, in FILE or on stdin) to the board: all of them, or
                                          none if any would add a problem; --dry-run checks without writing
-    graphboard.py render FOLDER [-o OUT]     the board as one HTML file (default FOLDER/map.html)
     graphboard.py find FOLDER [WORDS]        items matching all the words; --linked ITEM: only those linked to ITEM
     graphboard.py context FOLDER ITEM        an item, what is around it (--hops N) and the open questions about it
     graphboard.py impact FOLDER ITEM         what is affected if ITEM changes
@@ -246,8 +245,8 @@ def guides(names):
 
 @functools.cache
 def load_pack(name, also=()):
-    """A pack is a card, pack.yaml, naming at least its types. It may add relations, checks (pack.py: gaps, numbers),
-    views (views.js) and guidance (guide.md). Its modules: names modules it takes on, and ALSO more of them; the pack's
+    """A pack is a card, pack.yaml, naming at least its types. It may add relations, checks (pack.py: gaps, numbers)
+    and guidance (guide.md). Its modules: names modules it takes on, and ALSO more of them; the pack's
     own words come over theirs."""
     folder = (PACKS / str(name)).resolve()
     if not folder.is_relative_to(PACKS) or not (folder / "pack.yaml").is_file():
@@ -442,19 +441,6 @@ def stamp(folder):
     return f"{max((p.stat().st_mtime_ns for p in files), default=0)}-{len(files)}{storage.of(folder).mark()}{sources.stamp(folder)}"
 
 
-def what_ifs(folder):
-    """The what-if pages in FOLDER/analysis (what-if-*.md): [{path, question, answer}]. The question is the page's
-    first line, the answer the paragraph that starts with its first bold line."""
-    out = []
-    for path in sorted((Path(folder) / "analysis").glob("what-if-*.md")):
-        lines = path.read_text(errors="replace").splitlines()
-        start = next((n for n, l in enumerate(lines) if l.startswith("**")), len(lines))
-        answer = " ".join(lines[start:start + next((n for n, l in enumerate(lines[start:]) if not l.strip()), len(lines))])
-        out.append({"path": f"analysis/{path.name}", "question": (lines[0] if lines else "").lstrip("# ").strip(),
-                    "answer": squash(answer.replace("**", ""))})
-    return out
-
-
 def apply_changes(doc, changes, folder):
     """Apply CHANGES to a board.yaml's contents (DOC, changed in place). Returns what was done, as lines.
 
@@ -594,18 +580,6 @@ def edit_map(folder, changes, dry_run=False, record=None, words=True):
         if words:
             share_words(folder, after)
     return done, new, after
-
-
-def render(data):
-    data = {"questions": [], "gaps": [], "numbers": [], "style": {"types": {}, "relations": {}}, **data}
-    views = load_pack(data.get("pack") or DEFAULT_PACK)["folder"] / "views.js"
-    views = (views if views.is_file() else HERE / "views.js").read_text()
-    blob = json.dumps(data).replace("<", "\\u003c")
-    page = (HERE / "page.html").read_text()
-    library = (HERE / "vendor" / "g6.min.js").read_text()
-    title = re.sub(r"[^\w .-]", "", data["title"])
-    return (page.replace("__TITLE__", title).replace("/*__LIBRARY__*/", library, 1).replace("/*__VIEWS__*/", views, 1)
-            .replace("__DATA__", blob))
 
 
 def slugify(name):
@@ -914,10 +888,8 @@ def main(argv=None):
     s.add_argument("text", nargs="?", help="the words; read from stdin if left out")
     s.add_argument("--from", dest="source", default="the operator", help="who said it, or where it was pasted from")
     s.add_argument("--file", type=Path, help="take the words from this file (then delete it)")
-    for name in ("check", "render"):
-        s = sub.add_parser(name)
-        s.add_argument("folder", type=Path)
-        s.add_argument("-o", "--out", type=Path)
+    s = sub.add_parser("check")
+    s.add_argument("folder", type=Path)
     s = sub.add_parser("find")
     s.add_argument("folder", type=Path)
     s.add_argument("words", nargs="*")
@@ -980,10 +952,6 @@ def main(argv=None):
     s = sub.add_parser("undo")
     s.add_argument("folder", type=Path)
     s.add_argument("--actor")
-    s = sub.add_parser("window")
-    s.add_argument("folder", type=Path)
-    s.add_argument("agent", nargs="?", default="agent")
-    s.add_argument("--message", default="")
     s = sub.add_parser("ledger")
     s.add_argument("folder", type=Path)
     s.add_argument("--since", type=int, help="only the lines after this seq")
@@ -1004,10 +972,6 @@ def main(argv=None):
         return args.handle(args)
     if args.command == "new":
         print(new_client(args.clients, args.name, args.pack, args.website))
-        return 0
-    if args.command == "window":
-        import window
-        print(window.window(args.folder, args.agent, args.message)["text"])
         return 0
     if args.command == "ledger":
         return ledger_command(args.folder, args.since, args.see, args.verify)
@@ -1186,11 +1150,6 @@ def main(argv=None):
     if data.get("inferred"):
         print(f"{data['inferred']} items rest partly on inference: confirm them with the client when you can")
     if args.command == "edit":
-        return 0
-    if args.command == "render":
-        out = args.out or args.folder / "map.html"
-        out.write_text(render(data))
-        print(out)
         return 0
     return 1 if data["problems"] or not data["items"] else 0
 

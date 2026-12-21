@@ -6,7 +6,7 @@ module:
   fields: [pinned, expires, risk, when, effects, params, takenBy]
 ontologies: [sosa]
 types:
-  goal:        {term: "gist:Intention", note: "something wanted; in every window while open", color: "#22c55e"}
+  goal:        {term: "gist:Intention", note: "something wanted", color: "#22c55e"}
   task:        {term: "gist:Task", note: "a plan of work toward a goal: status, takenBy; doing it is a process that realizes it", color: "#3b82f6"}
   message:     {term: "gist:Message", note: "something said: who, to whom, when", color: "#64748b"}
   observation: {term: "sosa:Observation", note: "something seen in the world, with when", color: "#0ea5e9"}
@@ -17,7 +17,3 @@ types:
 relations:
   takenBy:     {term: "gist:hasParticipant", match: broad, labels: [Taken by, Has taken]}
   addressedTo: {term: "gist:hasRecipient", labels: [Addressed to, Received]}
-processors:
-  window:      {run: scripts/window.py, does: "what one agent sees now, under its budget (the agent named 'agent'; not recorded)"}
-  salience:    {run: scripts/salience.py, does: "salience in the agent's window state from the ledger: used items up, items shown and never used down (no board change)"}
-  retention:   {run: scripts/retention.py, does: "the board's keeps.retention rules (evict, archive), if it declares any; archived items come back with restore"}

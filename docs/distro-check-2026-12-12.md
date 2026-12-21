@@ -27,9 +27,9 @@ Each row was checked against Cognee's code at that commit.
 | `reshape.py` (rename, merge, retype) | Nothing for a person to do this | **Keep**, rewritten over nodes. |
 | `mcp_server.py` (checked edits, find, context, query) | cognee-mcp: remember, recall, forget, improve, status; no graph edits | **Keep the edit tools**; serve them and Cognee's from one MCP server (cognee-mcp has a tool registry). |
 | `selfmap.py` (a board of graphboard's code) | A code graph (`remember` with `content_type: code`) | **Dropped** (2026-12-12, owner). |
-| `window.py`, `boardenv.py`, `cascode_board.py` | Nothing like them | **Keep**: an agent's view under a budget, and the board as Cascode's environment. |
+| `window.py`, `boardenv.py`, `cascode_board.py` | Nothing like them | Was keep; **removed** 2026-12-21 (S-312): nothing used them. |
 | `compat.py`, `expr.py`, `modules.py`, `sealing.py` | Nothing like them | **Keep**. |
-| `views.js`, `page.html` (the drawn map) | A graph visualizer and a frontend | **Keep** as the desktop's view (S-236); compare with Cognee's visualizer later. |
+| `views.js`, `page.html` (the drawn map) | A graph visualizer and a frontend | Was keep; **removed** 2026-12-21 (S-312): Cognee's page is the view. |
 | `dashboard.py`, `chat.py`, `agent.py` | (Substrate's desktop and manager) | **Drop** when those land (S-236, S-239); unchanged by the distro. |
 | `local.py` (an instance on a local model) | (Substrate's `memory.sh` configures Cognee) | **Drop**. |
 | `graphboard_cognee/` (extractor, fact check, server) | | **Becomes the distro's core**: how graphboard starts Cognee with its parts in place. |

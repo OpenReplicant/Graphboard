@@ -2,7 +2,8 @@
 (storage.py). The board is what it holds now; the ledger is what happened.
 
     main    observe and decide lines (later act, archive, restore, forget, settings): seq 1, 2, ...
-    see     see lines: what an agent's window held when it acted: seq "s1", "s2", ...
+    see     see lines: what an agent was shown when it acted: seq "s1", "s2", ... Nothing here writes them since the
+            window went (2026-12-21); boards that have them keep them, and their chain is still checked
 
 A line: seq, at (local time with its offset), op, agent (who, taken from the connection, never from a request), activity
 (what kind of doing), cause (the seq that set it off, or None), board (the folder's name), changes (when it carried

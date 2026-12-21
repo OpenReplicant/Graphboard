@@ -25,7 +25,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
-from mcp.server.apps import Apps, ResourceCsp
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
@@ -58,44 +57,13 @@ def told(run):
     return functools.wraps(run)(wrapped)
 
 
-VIEW = "ui://graphboard/board"
-
-
 def server(folder, actor="agent"):
     folder = Path(folder).resolve()
     if not (folder / "client.yaml").is_file():
         raise SystemExit(f"{folder} is not a board folder (no client.yaml)")
-    apps = Apps()
     here = Board(folder, actor)
 
-    @apps.tool(resource_uri=VIEW, annotations={"readOnlyHint": True})
-    @told
-    def graph_view(limit: int = 300) -> str:
-        """The board as a graph, for the board view: JSON {title, nodes: [{id, type, title, color}], edges: [{source,
-        relation, target}], total, truncated}. At most `limit` items (the most linked first), up to 1000."""
-        data, nodes, edges = graph.load(folder)
-        limit = max(1, min(int(limit), 1000))
-        degree = {}
-        for e in edges:
-            for end in (e["source"], e["target"]):
-                degree[end] = degree.get(end, 0) + 1
-        kept = sorted(nodes, key=lambda n: (-degree.get(n["id"], 0), n["id"]))[:limit]
-        ids = {n["id"] for n in kept}
-        colors = {k: v.get("color") for k, v in data.get("style", {}).get("types", {}).items()}
-        out = []
-        for n in kept:
-            one = {"id": n["id"], "type": n["type"], "title": n["title"], "color": colors.get(n["type"])}
-            if n["type"] == "hypothesis":
-                one["hypothesis"] = {k: n["fields"].get(k) for k in ("status", "confidence", "date")}
-            out.append(one)
-        return json.dumps({"title": data["title"], "nodes": out, "total": len(nodes), "truncated": len(nodes) > len(kept),
-                           "edges": [{k: e[k] for k in ("source", "relation", "target")} for e in edges
-                                     if e["source"] in ids and e["target"] in ids][:5 * limit]}, ensure_ascii=False, default=str)
-
-    apps.add_html_resource(VIEW, (Path(__file__).resolve().parent / "views" / "board.html").read_text(), name="board",
-                           title="Graph", description="The board as a graph: items coloured by type, search, and each item's links and context.",
-                           csp=ResourceCsp(connect_domains=[]))
-    mcp = MCPServer("graphboard", extensions=[apps])
+    mcp = MCPServer("graphboard")
     catalog = lambda: graphboard.shared_catalog(folder.parent)
 
     def inside(path):
@@ -265,28 +233,6 @@ def server(folder, actor="agent"):
         Use the last seq as based_on when you change what you read."""
         found = ledgers.lines(folder, since)[-max(1, min(int(limit), 500)):]
         return "\n".join(json.dumps(ledgers.shown(r), ensure_ascii=False) for r in found) or "nothing yet"
-
-    @mcp.tool()
-    @told
-    def window(message: str = "") -> str:
-        """What you see on this board now, under your budget: goals, your tasks, pinned claims, then what bears on
-        MESSAGE. Claims from untrusted sources come quoted. Records what you saw in the ledger (a see line)."""
-        import window as windows
-        return json.dumps(windows.window(folder, actor, message), ensure_ascii=False)
-
-    @mcp.tool()
-    @told
-    def observe(message: str = "") -> str:
-        """The board as an environment (Cascode's contract): text, fields, candidates, terminal. Records what you saw."""
-        import boardenv
-        return json.dumps(boardenv.observe(folder, actor, message), ensure_ascii=False)
-
-    @mcp.tool()
-    @told
-    def execute(action: str, params: dict | None = None) -> str:
-        """One action on the board as an environment: note {words} (write), ask {question} (read), or finish."""
-        import boardenv
-        return json.dumps(boardenv.execute(folder, actor, action, params or {}), ensure_ascii=False)
 
     @mcp.tool()
     @told

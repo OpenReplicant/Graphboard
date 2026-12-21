@@ -9,8 +9,7 @@ local-model runner, Claude Code plugin, `agent` command and Cascode environment,
 
 Plugins in the slots of [Cognee](https://github.com/topoteretes/cognee), the memory engine, and a map on top. A **board** is a typed graph of anything (a system,
 an organisation, an idea) kept as a Cognee dataset, every item citing the lines it came from, its words terms from published ontologies. Cognee stores, extracts and
-searches; graphboard adds what it lacks. To look at a board, use Cognee's page (Substrate's `cognee-ui` service);
-`graphboard.py render` still writes one as a single HTML file. In Substrate, compose builds Cognee with the plugins in
+searches; graphboard adds what it lacks. To look at a board, use Cognee's page (Substrate's `cognee-ui` service). In Substrate, compose builds Cognee with the plugins in
 `graphboard_cognee/` at the commit `repos.yaml` pins (Substrate S-246..S-259, S-322); Python is right here, because Cognee is Python.
 
 ## Plugins (`graphboard_cognee/`)
@@ -24,7 +23,7 @@ default `http://127.0.0.1:8096`). Each is off until named:
 |---|---|---|
 | `extractor.py` | graph extraction | NuExtract 2.0 under the quote rule: an entity, or both ends of a relation, must appear in the text |
 | `factcheck.py` | after extraction | each relation to Cascode (`skills/factcheck`); a confident `drop_fact` removes it |
-| `board.py`, `server.py` | API routes | a board's state beside its graph (review queue, undo, ledger, window); indexing a board without model calls |
+| `board.py`, `server.py` | API routes | a board's state beside its graph (review queue, undo, ledger); indexing a board without model calls |
 | `ontologies.py` | ontology | the catalog of ontologies and their bridges, in the Turtle Cognee reads |
 
 ## What the map adds
@@ -39,15 +38,14 @@ default `http://127.0.0.1:8096`). Each is off until named:
   with the nearest catalog terms; the pick waits in Review, and the person's verdict is the decision's outcome.
   `learner: {adopt-term: URL, match-terms: URL}` in `graphboard.yaml`; measured by `bench/terms.py`.
 - **Over the graph:** `find`, `context`, `impact`, `rollup`, SPARQL `query`, registered `answer`s; the design module
-  (slots, options, parameters, ports: `candidates`, `connections`); the agent module's `window` (what one agent sees
-  under a budget).
+  (slots, options, parameters, ports: `candidates`, `connections`); the agent module's words (goals, tasks, messages).
 - **MCP:** `mcp_server.py FOLDER` serves a board (stdio, or `--http HOST:PORT`); its tools are listed in the file.
 
 ## Commands
 
     ./graphboard.py new "Name" --pack general|software|business
     ./graphboard.py check|note|fetch|edit|review|undo|ledger FOLDER ...
-    ./graphboard.py find|context|impact|query|export|render FOLDER ...
+    ./graphboard.py find|context|impact|query|export FOLDER ...
     ./graphboard.py ontologies load|search|mappings ...
     ./graphboard.py learn FOLDER            # or: learn match A B
     ./graphboard.py --help                  # everything else
@@ -58,10 +56,10 @@ Cognee.
 
 ## Also here
 
-The MCP server (`mcp_server.py`), the window and the board as an environment (`window.py`, `boardenv.py`), recall by
-words and links (`recall.py`), same-or-new (`same.py`, `calibrate.py`), and the skills in `skills/`. Usage is in each
-file's docstring. The re-plan retires the views, the window and what of the MCP server Cognee's covers; they are still
-here and tested. Changes that wait are approved with `graphboard.py review`, through the board routes, or by whatever
+The MCP server (`mcp_server.py`: checked edits, find, context, query, which Cognee's own does not have), recall by words
+and links (`recall.py`), same-or-new (`same.py`, `calibrate.py`), and the skills in `skills/`. Usage is in each file's
+docstring. The drawn page, the MCP board view, the agent's window and the board as an environment were removed on
+2026-12-21; they are in git before that. Changes that wait are approved with `graphboard.py review`, through the board routes, or by whatever
 screen calls them.
 
 The learner and the fact check ask a decision service over HTTP, the one Cascode's Python served (`cascode serve`,

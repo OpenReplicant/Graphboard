@@ -48,11 +48,6 @@ A possible new tool is a resource with `status: candidate` and `fills:` a resour
 - **Rework:** what remakes or return visits cost, and what stopping the main cause would save.
 - **Retyping:** hours a year spent typing the same facts twice, at what an hour costs them.
 
-## The board's views
-
-"Process" draws activities in order, one lane for the role in a step's first `performedBy`. "Tools and data"
-draws what each step `uses` and `produces`, and what `measures` it.
-
 ## Prospecting (public sources)
 
 **United States, California.** Private firms publish no accounts: size and money come from signals and stated

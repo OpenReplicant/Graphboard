@@ -70,11 +70,6 @@ class MapTest(unittest.TestCase):
             data = graphboard.build(folder)
             self.assertEqual((data["questions"], [i["id"] for i in data["items"]], data["problems"]), ([], ["fit"], []))
 
-    def test_what_if_pages_are_listed(self):
-        ifs = graphboard.what_ifs(EXAMPLE)
-        self.assertEqual(ifs[0]["path"], "analysis/what-if-labour.md")
-        self.assertTrue(ifs[0]["question"].startswith("What if") and ifs[0]["answer"].startswith("£"))
-
     def test_fetch_saves_a_page_and_refuses_this_network(self):
         with self.assertRaises(ValueError):
             graphboard.fetch(tempfile.gettempdir(), "http://127.0.0.1:9/")
@@ -116,9 +111,8 @@ class MapTest(unittest.TestCase):
         pack = graphboard.load_pack("business")
         core = yaml.safe_load((HERE / "core.yaml").read_text())   # what every board has is the core's to name
         words = (set(pack["types"]) | set(pack["relations"])) - set(core["types"]) - set(core["relations"])
-        for name in ("graphboard.py", "page.html"):
-            text = (HERE / name).read_text()
-            self.assertEqual([w for w in sorted(words) if re.search(rf"['\"]{w}['\"]", text)], [], name)
+        text = (HERE / "graphboard.py").read_text()
+        self.assertEqual([w for w in sorted(words) if re.search(rf"['\"]{w}['\"]", text)], [])
 
     def test_unknown_pack_is_a_problem(self):
         with tempfile.TemporaryDirectory() as d:
@@ -135,10 +129,6 @@ class MapTest(unittest.TestCase):
 
     def test_cannot_cite_outside_the_folder(self):
         self.assertEqual(graphboard.verify(EXAMPLE.resolve(), "../../graphboard.py:L1", '"#!"'), "missing")
-
-    def test_client_text_cannot_close_the_script(self):
-        page = graphboard.render({"title": "<x>", "problems": [], "items": [{"title": "</script><script>alert(1)</script>"}]})
-        self.assertNotIn("<script>alert(1)", page)
 
     def test_a_saved_note_can_be_cited_and_questions_are_listed(self):
         with tempfile.TemporaryDirectory() as d:
@@ -654,37 +644,6 @@ class McpHttpTest(unittest.TestCase):
             r = c.post("/mcp", json=body, headers=hdr)
         self.assertEqual(r.status_code, 200)
         self.assertIn("graphboard", r.text)
-
-    def test_the_board_view_is_declared_and_served(self):
-        import mcp_server
-        from starlette.testclient import TestClient
-        app = mcp_server.server(HERE / "examples/gears").streamable_http_app()
-        hdr = {"accept": "application/json, text/event-stream", "content-type": "application/json"}
-        with TestClient(app, base_url="http://127.0.0.1:8801") as c:
-            r = c.post("/mcp", headers=hdr, json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-                "protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}})
-            hdr = {**hdr, "mcp-session-id": r.headers["mcp-session-id"], "mcp-protocol-version": "2025-03-26"}
-            c.post("/mcp", headers=hdr, json={"jsonrpc": "2.0", "method": "notifications/initialized"})
-            def ask(i, method, params=None):
-                got = c.post("/mcp", headers=hdr, json={"jsonrpc": "2.0", "id": i, "method": method, "params": params or {}})
-                return json.loads(next(l[5:] for l in got.text.splitlines() if l.startswith("data:")))["result"]
-            listed = ask(2, "resources/list")["resources"]
-            view = next(x for x in listed if x["uri"] == "ui://graphboard/board")
-            self.assertEqual(view["mimeType"], "text/html;profile=mcp-app")
-            html = ask(3, "resources/read", {"uri": "ui://graphboard/board"})["contents"][0]
-            self.assertEqual(html["mimeType"], "text/html;profile=mcp-app")
-            self.assertIn("ui/initialize", html["text"])
-            self.assertNotIn("http://", html["text"].replace("http://www.w3.org/2000/svg", ""))
-            tools = {t["name"]: t for t in ask(4, "tools/list")["tools"]}
-            self.assertEqual(tools["graph_view"]["_meta"]["ui"]["resourceUri"], "ui://graphboard/board")
-            self.assertNotIn("ui", tools["context"].get("_meta") or {})
-            shown = json.loads(ask(5, "tools/call", {"name": "graph_view", "arguments": {"limit": 3}})["content"][0]["text"])
-            self.assertEqual(len(shown["nodes"]), 3)
-            self.assertTrue(shown["truncated"])
-            self.assertTrue(all(e["source"] in {n["id"] for n in shown["nodes"]} for e in shown["edges"]))
-            full = json.loads(ask(6, "tools/call", {"name": "graph_view", "arguments": {}})["content"][0]["text"])
-            self.assertTrue(full["edges"] and not full["truncated"] and full["nodes"][0]["color"])
-
 
 class ToolsOverMcpTest(unittest.TestCase):
     """What a model would call, called without one."""
