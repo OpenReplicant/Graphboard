@@ -5,12 +5,13 @@ The ontology direction and its steps: `docs/ontology-catalogs-2026-12-12.md`. Ho
 Substrate's `DECISIONS.md` (history only; the old plans, proposals and diary are in git); none of it is a reason to keep an old part.
 
 ## What this is
-**graphboard** (formerly mapkit) is Substrate's map and memory. A **board** is a typed graph of anything, every item
+**graphboard** (formerly mapkit) is what plugs into Cognee for Substrate: plugins, pipelines and packs, with Cognee's page
+as the view (S-312). The mapping skills are to move to Morphogen. A **board** is a typed graph of anything, every item
 citing the lines it came from, kept in its own Cognee dataset (Cognee is the memory engine, Substrate S-246; no
 Postgres, S-247). graphboard adds what Cognee lacks, as plugins in `graphboard_cognee/` (the quote-keeping NuExtract
 extractor, Cascode's fact check, the board routes) and as tools: checks, approval and undo, recall, export, SPARQL,
-answers to the harness (`answers.py`). Substrate (S-322) no longer starts `graphboard.py agent`; it builds Cognee with the
-plugins at a pinned commit. The re-plan (S-312) makes graphboard what plugs into Cognee. Removed 2026-12-19, kept at the tag
+answers to the harness (`answers.py`). Substrate (S-322) builds Cognee with the plugins at the commit its `repos.yaml`
+pins and uses nothing else of graphboard. The full app is at the tag `archive/app-1`. Removed 2026-12-19, kept at the tag
 `archive/app-2`: `agent.py` and the Claude Code plugin (`hooks/`, `.claude-plugin/`, `scripts/plugin.sh`), `bench/run.py`
 and `neutral.py`, `scripts/serve-inkling.sh`, `cascode_board.py`. Apache-2.0 (LICENSE still has the owner-name placeholder).
 
@@ -26,16 +27,19 @@ and `neutral.py`, `scripts/serve-inkling.sh`, `cascode_board.py`. Apache-2.0 (LI
 - **The learner** (S-258): `learner.py` asks the Cascode skills `skills/learner/adopt-term` and `match-terms`
   (`cascode serve`, `learner:` in graphboard.yaml) which term a board's own word means; the pick waits in Review and a
   person's verdict goes back to Cascode as the outcome. Same-or-new stays `same.py`. Measured by `bench/terms.py`.
-- **Removed 2026-12-19** (tag `archive/app-2`): the dashboard, chat, content screen and local runner. Graphboard no longer
-  imports Cascode; the fit in `calibrate.py` is its own. Still to judge against Cognee's own: `mcp_server.py`, `window.py`
-  and `boardenv.py` (together), and the word scorer in `recall.py`.
-- Old names still in code (`map`, `client.yaml`, `~/Clients`) wait for the owner's names or the UI's next rework.
+- Graphboard no longer imports Cascode; the fit in `calibrate.py` is its own. Still to retire or judge against Cognee's
+  own: the views (`page.html`, `views.js`, `render`), `mcp_server.py`, `window.py` and `boardenv.py` (together), and the
+  word scorer in `recall.py`.
+- Still to move to Morphogen: the mapping skills (`skills/map`, `skills/graph`, `skills/concepts`).
+- Old names still in code (`map`, `client.yaml`, `~/Clients`) wait for the owner's names.
 
 ## Open
 - The learner and the fact check ask `cascode serve`, which went with Cascode's Python (its tag `archive/python-2`).
   Nothing answers that contract now; a decision tier in Cascode's Elixir loop is the likely replacement.
 - The learner's calibration: 200 labels per risk level (people's verdicts; System 2's as `s2_audit`), and a sample of
-  System 1's confident picks put to System 2. Morphogen judging the learner: the held-out words and scorer are built (`bench/terms_score.py`); the cell is the owner's to mark, and its run needs Cognee and the learner reachable from the sandbox.
+  System 1's confident picks put to System 2. Morphogen judging the learner: the held-out words and scorer are built (`bench/terms_score.py`); the
+  cell is the owner's to mark, and is commented out in `catalog-info.yaml`: its run used Substrate's
+  `scripts/kaggle/learner.py` (Substrate's tag `archive/scripts-1`) and `cascode serve`, both gone.
 - Search for relations (most of the learner's misses); bridges such as gist:Person to foaf:Person.
 - A cognify into a board dataset with NuExtract running; a run of the fact check against a live decider.
 - Recall's word and link walk measured against search over the nodes; no recall benchmark run.
@@ -50,14 +54,12 @@ and `neutral.py`, `scripts/serve-inkling.sh`, `cascode_board.py`. Apache-2.0 (LI
   (`pet`, `pet-spacy`, `redocred/`) can be deleted.
 
 ## Not proven
-The agent has never run end to end with a model, nor with Cascode and Morphogen. No Morphogen verdict on graphboard
-yet. The Tolman-Eichenbaum idea is recalled, not read.
+No Morphogen verdict on graphboard yet. The Tolman-Eichenbaum idea is recalled, not read.
 
 ## The other parts
 - **Cascode**: the agent loop, in Elixir.
-- **Morphogen** (`../Morphogen`): the judge. A person marks cells.
-- **Substrate** (`../Substrate`): composes them, pins versions in `repos.yaml`, runs the gateway and the stack; home
-  of the manager (S-239).
+- **Morphogen**: supervises and watches the loops, and judges changes (a person marks cells); takes the mapping skills.
+- **Substrate**: a compose file and configuration; pins versions in `repos.yaml` and builds Cognee with these plugins.
 
 ## How to work with the owner
 Ask before downloading. Commit only when asked. Published benchmarks, not our own tests. Small core, modular. Backends
