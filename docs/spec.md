@@ -20,6 +20,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | document, passage | what somebody wrote, and a piece of it | data, chunk |
 | term | a kind of thing or link; for a link, how much attention it passes on | ontology |
 | principal | a person, an agent or a role | user, agent, role |
+| session | one browser that somebody signed in with, for 30 days | login |
 | view | a question to the graph and the form its answer is written in, for a model's context | search type |
 | change | one thing, link or document added, changed or removed | none |
 
@@ -35,9 +36,27 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | `changes` | every change, in order, none missed, from any place in the stream | tests, with transactions that overlap |
 | `gql` | graph queries (pgGraph), as the one who asks | tests |
 | `access` | nobody reads or writes past their access, whatever the interface | tests on every interface |
-| `page` | a person sees the graph, finds things in it and watches it change | a look at it |
+| `sign-in` | a name with its key or password opens a session, and nothing else does; a session that ends closes its pages at once | tests |
+| `page` | a person sees the graph, finds things in it and watches it change | tests; a look at it |
+| `people` | a person sets their password, ends their sessions and shares their boards; an admin adds and removes others | tests; a look at it |
 
 Access is kept in Postgres (row security), so no interface can forget it.
+
+## Who gets in
+
+- **The server** signs in to Postgres as `graphboard_server`. By itself it can read the change log (which has names and properties,
+  but no passages), make pgGraph's index and call the sign-in functions. For all else it becomes `graphboard_app` for one principal and one
+  transaction. The superuser in `GRAPHBOARD_DATABASE_URL` is used only at the start. This guards against a mistake in a query. It does not
+  guard against somebody who has taken over the server, who can name any principal.
+- **A program** gives its key to `/api` as a bearer token.
+- **A person** signs in on the page. The functions in `priv/sql/004_sign_in.sql` do it, for any program with that login: `sign_in`,
+  `signed_in`, `sign_out`, `set_password`. Passwords are kept as bcrypt, and of a session's token only the hash.
+- After five wrong passwords for a name in fifteen minutes its password waits; its key still works, so nobody can shut somebody else out.
+  A name that nobody has is treated the same and takes as long.
+- A new password ends that person's other sessions. A new key ends all of them, and the password with them. A session lasts 30 days, also
+  over a restart of the server.
+- The cookie is sent only by pages of the same site (`SameSite=Strict`), and what writes must come from this very page: another port of the
+  same machine is the same site to a browser. Such a port may show the page in a frame if it is on 127.0.0.1.
 
 ## Building the graph, cheapest first
 

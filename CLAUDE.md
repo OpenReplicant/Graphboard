@@ -4,7 +4,8 @@ A graph on Postgres with an Elixir server and a live page. Read `README.md`, the
 what is not planned.
 
 - **Rules live in Postgres** (`priv/sql/`): access, that a link's ends exist, the change log. Reach it only through `Graphboard.DB.as/2`,
-  as the one who asks; `DB.system/2` is for signing in, the change stream and pgGraph's index.
+  as the one who asks. `DB.system/2` is for signing in, the change stream and pgGraph's index, as the login `graphboard_server`: what else
+  it needs is granted to it in `priv/sql`, and `test/sign_in_test.exs` says what it must not reach.
 - A file of `priv/sql` that has been released is never edited: add the next number.
 - A new way to read is added to `seen/3` in `test/access_test.exs`, which tries them all as somebody who may not.
 - Things and links are of kinds in `graphboard.term`; a kind has the published term it means as its `iri`.

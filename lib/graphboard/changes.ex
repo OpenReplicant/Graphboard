@@ -54,7 +54,7 @@ defmodule Graphboard.Changes do
 
   @impl true
   def init(nil) do
-    {:ok, _} = Postgrex.Notifications.listen(DB.Notify, "graphboard")
+    {_, _} = Postgrex.Notifications.listen(DB.Notify, "graphboard")
 
     [%{"tx" => tx, "seq" => seq}] =
       DB.system(
