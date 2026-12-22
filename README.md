@@ -8,9 +8,11 @@ and a live page.
 
 - **Things and links**, each of a kind that the ontology names, and each `confirmed` or `provisional`; **documents**, in passages
   tied to the things they name. They are kept in **boards**, which are shared or kept apart.
-- **Recall** by words and by the things a question names; **neighbours** a few links out; **views**, which are text for a model's
+- **Recall** by words, by the things a question names and, with an embedder, by likeness; **neighbours** a few links out; **views**, which are text for a model's
   context with where each line is from; **graph queries** in GQL.
 - **Every change, in order**, to whoever follows: a page, an agent, another program. None is missed, also after a time away.
+- **Steps**: programs in any language that are sent the changes they want and answer with what to add, which may be what the next step
+  wants. [docs/steps.md](docs/steps.md) has one in 25 lines.
 - **People, agents, roles and keys.** What each may see and change is kept by Postgres itself (row security), so no interface can forget it.
 - **No model is needed.** Git, decisions and an agent's ledger state their own links; known names are looked up.
 
@@ -28,12 +30,16 @@ It is new (2026-12-22). [docs/spec.md](docs/spec.md) says what each interface pr
 the key of `owner` (`GRAPHBOARD_OWNER`), who sees everything. Open http://127.0.0.1:8120 with any name and the key as the password.
 Then read something in; `bin/graphboard-load` says how (`lib/graphboard/load.ex`), and needs Elixir here.
 
+With `GRAPHBOARD_EMBEDDER_URL` (a server with OpenAI's `/v1/embeddings` and vectors of 1,024 numbers, such as llama.cpp with
+Qwen3-Embedding-0.6B) there is a step `embed`; give it `write` on the boards that recall should search by likeness.
+
 Programs use the API in `lib/graphboard/web/api.ex`, with the key as a bearer token:
 
     POST /api/add         {"board": "work", "nodes": [{"type": "Project", "key": "x", "name": "X"}], "edges": [], "documents": []}
     POST /api/recall      {"query": "what did we decide about X?"}
     POST /api/view        {"text": "what is X?"}
     GET  /api/changes     ?after=CURSOR&wait=25
+    POST /api/steps       {"name": "mine", "runs": "http://127.0.0.1:9000", "wants": {"what": ["document"]}}
 
 `./test.sh` runs the tests against a database of their own.
 

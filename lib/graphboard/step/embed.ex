@@ -6,9 +6,6 @@ defmodule Graphboard.Step.Embed do
   @behaviour Graphboard.Step
   alias Graphboard.{DB, Embedder}
 
-  # few at a time, so that a question does not wait long for its turn
-  @at_once 4
-
   @impl true
   def wants, do: %{"what" => ["document"], "op" => ["added", "changed"]}
 
@@ -21,12 +18,8 @@ defmodule Graphboard.Step.Embed do
         changes
         |> Enum.flat_map(& &1["passages"])
         |> Enum.uniq_by(& &1["id"])
-        |> Enum.chunk_every(@at_once)
-        |> Enum.reduce_while(:ok, fn passages, :ok ->
-          case embed(passages, step) do
-            {:ok, _} -> {:cont, :ok}
-            error -> {:halt, error}
-          end
+        |> Enum.reduce_while(:ok, fn passage, :ok ->
+          with {:ok, _} <- embed(passage, step), do: {:cont, :ok}, else: (error -> {:halt, error})
         end)
 
       {:ok, _} ->
@@ -37,15 +30,12 @@ defmodule Graphboard.Step.Embed do
     end
   end
 
-  # one that was replaced in the meantime is not there to be changed, and its document is in the stream again
-  defp embed(passages, step) do
-    with {:ok, vectors} <- Embedder.passages(passages) do
-      DB.as(step["principal"], fn ->
-        DB.all(
-          "update graphboard.passage p set embedding = x.v::public.vector from unnest($1::text[], $2::text[]) x(id, v) where p.id = x.id::uuid",
-          [Enum.map(passages, & &1["id"]), vectors]
-        )
-      end)
+  # One at a time, so that a question waits for one at most: a small server takes what it is sent in turn. A passage that was
+  # replaced in the meantime is not there to be changed, and its document is in the stream again.
+  defp embed(passage, step) do
+    with {:ok, vector} <- Embedder.passage(passage) do
+      sql = "update graphboard.passage set embedding = $2::text::public.vector where id = $1::text::uuid"
+      DB.as(step["principal"], fn -> DB.all(sql, [passage["id"], vector]) end)
     end
   end
 end

@@ -10,6 +10,7 @@ defmodule Graphboard.Step do
   **A step may be given the same change twice**, after a crash or a restart, so it must be safe to repeat. `add` is.
   """
   alias Graphboard.{DB, Embedder}
+  alias Graphboard.Step.Runner
 
   @doc "The changes it wants unless its row says otherwise: `%{\"what\" => [...], \"op\" => [...], \"type\" => [...]}`. What is left out may be anything."
   @callback wants() :: map
@@ -70,7 +71,7 @@ defmodule Graphboard.Step do
           )
         end
       end)
-      |> woken()
+      |> told(given["name"])
     end
   end
 
@@ -92,7 +93,7 @@ defmodule Graphboard.Step do
           ) || {:error, :not_found}
         end
       end)
-      |> woken()
+      |> told(name)
     end
   end
 
@@ -105,7 +106,7 @@ defmodule Graphboard.Step do
         do: DB.all("delete from graphboard.step_at where step = $1", [name]) && :ok,
         else: {:error, :not_found}
     end)
-    |> woken()
+    |> told(name)
   end
 
   @doc "Removes it and its principal. What it wrote stays."
@@ -117,10 +118,8 @@ defmodule Graphboard.Step do
     end)
   end
 
-  defp woken(result) do
-    Graphboard.Step.Runner.look()
-    result
-  end
+  defp told({:ok, _} = result, name), do: Runner.changed(name) && result
+  defp told(error, _), do: error
 
   defp board(nil), do: {:ok, nil}
 

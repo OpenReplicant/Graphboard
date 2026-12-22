@@ -232,25 +232,38 @@ defmodule Graphboard.StepTest do
     assert keys("anns") == ["anns"]
   end
 
-  test "started again while it works, it does begin again", c do
+  test "changed while it works, it is broken off, and does what is still to be done", c do
     test = self()
 
     name =
       step(c, fn _ ->
         send(test, {:busy, self()})
-        receive(do: (:go -> {200, nil}), after: (5_000 -> {200, nil}))
+        receive(do: (:go -> {200, nil}), after: (3_000 -> {200, nil}))
       end)
 
     grant(c, name, "read")
     put(c, ["a"])
-    assert_receive {:busy, server}, 10_000
+    assert_receive {:busy, _}, 10_000
     assert keys("a") == ["a"]
+    # long before the first would have been answered
     assert {:ok, :ok} = Step.again(c.owner, name)
-    send(server, :go)
-    assert_receive {:busy, server}, 10_000
-    send(server, :go)
+    assert_receive {:busy, _}, 1_500
     assert keys("a") == ["a"]
+    assert {:ok, _} = Step.change(c.owner, name, %{"active" => false})
+    refute_receive {:busy, _}, 500
+    assert %{"handled" => 0, "failed" => 0} = row(c.owner, name)
+    assert {:ok, _} = Step.change(c.owner, name, %{"active" => true})
+    assert_receive {:busy, server}, 1_500
+    send(server, :go)
     assert %{"handled" => 1} = idle(c.owner, name, "anns#{c.n}")
+    # one that was done just before it was started again does not move its new place
+    assert {:ok, _} = Step.change(c.owner, name, %{"active" => false})
+    assert {:ok, :ok} = Step.again(c.owner, name)
+    done = "select graphboard.step_done($1, $2, $3::text::uuid, '9999999', 9999999, 1, 0)"
+    DB.system(done, [name, 1, c.board])
+    assert %{"handled" => 1, "read" => [%{"unread" => 1}]} = row(c.owner, name)
+    DB.system(done, [name, 3, c.board])
+    assert %{"handled" => 2, "read" => [%{"unread" => 0}]} = row(c.owner, name)
   end
 
   test "the key comes from the environment, and a redirect is not followed with it", c do

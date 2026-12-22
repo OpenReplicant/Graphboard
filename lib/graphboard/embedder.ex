@@ -8,7 +8,7 @@ defmodule Graphboard.Embedder do
   @ask "Instruct: Given a question, retrieve the passage that answers it\nQuery: "
   # a recall does without likeness rather than wait longer; a passage can wait for a server that has to wake
   @question 1_000
-  @passages 120_000
+  @passage 120_000
   @size 1024
 
   def url, do: Application.get_env(:graphboard, :embedder_url)
@@ -16,35 +16,25 @@ defmodule Graphboard.Embedder do
   @doc "The vector of a question as Postgres reads it, or `nil` when there is no embedder, or none that answers in time."
   def question(text) do
     with url when url != nil <- url(),
-         {:ok, [vector]} <- vectors(url, [@ask <> String.slice(text, 0, 4_000)], @question) do
+         {:ok, vector} <- vector(url, @ask <> String.slice(text, 0, 4_000), @question) do
       vector
     else
       _ -> nil
     end
   end
 
-  @doc "`{:ok, vectors}`, one for each passage (`%{\"head\", \"text\"}`), in order, or `{:error, why}`."
-  def passages(passages) do
-    vectors(url(), Enum.map(passages, &String.slice("#{&1["head"]}\n#{&1["text"]}", 0, 4_000)), @passages)
-  end
+  @doc "`{:ok, vector}` of a passage (`%{\"head\", \"text\"}`), or `{:error, why}`."
+  def passage(passage), do: vector(url(), String.slice("#{passage["head"]}\n#{passage["text"]}", 0, 4_000), @passage)
 
-  defp vectors(url, texts, timeout) do
-    body = %{"model" => Application.get_env(:graphboard, :embedder_model), "input" => texts}
+  defp vector(url, text, timeout) do
+    body = %{"model" => Application.get_env(:graphboard, :embedder_model), "input" => [text]}
 
     with {:ok, answer} <- Graphboard.HTTP.post(url <> "/v1/embeddings", body, timeout: timeout) do
-      found =
-        with %{"data" => data} when is_list(data) <- answer,
-             do: for(%{"index" => i, "embedding" => v} <- Enum.sort_by(data, & &1["index"]), is_list(v), do: {i, v})
-
-      cond do
-        not is_list(found) or Enum.map(found, &elem(&1, 0)) != Enum.to_list(0..(length(texts) - 1)) ->
-          {:error, "the embedder did not give a vector for each text"}
-
-        Enum.any?(found, fn {_, v} -> length(v) != @size or not Enum.all?(v, &is_number/1) end) ->
-          {:error, "the embedder does not give vectors of #{@size} numbers"}
-
-        true ->
-          {:ok, for({_, v} <- found, do: JSON.encode!(v))}
+      with %{"data" => [%{"embedding" => vector}]} when length(vector) == @size <- answer,
+           true <- Enum.all?(vector, &is_number/1) do
+        {:ok, JSON.encode!(vector)}
+      else
+        _ -> {:error, "the embedder does not give a vector of #{@size} numbers"}
       end
     end
   end

@@ -30,6 +30,9 @@ defmodule Graphboard.Step.Runner do
   @doc "Something may be due: look now."
   def look, do: GenServer.cast(__MODULE__, :look)
 
+  @doc "This step was changed: what it was doing is broken off, and done again if it is still to be done."
+  def changed(name), do: GenServer.cast(__MODULE__, {:changed, name})
+
   @impl true
   def init(nil) do
     Phoenix.PubSub.subscribe(Graphboard.PubSub, "changed")
@@ -42,6 +45,17 @@ defmodule Graphboard.Step.Runner do
 
   @impl true
   def handle_cast(:look, running), do: {:noreply, start(running)}
+
+  def handle_cast({:changed, name}, running) do
+    {gone, running} = Map.split_with(running, fn {_, {step, _}} -> step["name"] == name end)
+
+    for {ref, {_, pid}} <- gone do
+      Process.demonitor(ref, [:flush])
+      Task.Supervisor.terminate_child(@tasks, pid)
+    end
+
+    {:noreply, start(running)}
+  end
 
   @impl true
   def handle_info(:changed, running), do: {:noreply, start(running)}
@@ -59,7 +73,7 @@ defmodule Graphboard.Step.Runner do
   end
 
   def handle_info({:DOWN, ref, :process, _, _}, running) when is_map_key(running, ref) do
-    {step, running} = Map.pop(running, ref)
+    {{step, _}, running} = Map.pop(running, ref)
     # the reason is not shown: it may hold what the step was given
     safely(fn -> failed(step, "it was stopped") end)
     {:noreply, running}
@@ -67,13 +81,14 @@ defmodule Graphboard.Step.Runner do
 
   def handle_info(_, running), do: {:noreply, running}
 
-  # `running` is each task's reference and its step
+  # `running` is each task's reference, and its step and process
   defp start(running) do
-    busy = Enum.map(running, fn {_, step} -> step["name"] end)
+    busy = Enum.map(running, fn {_, {step, _}} -> step["name"] end)
     due = safely(fn -> DB.system("select * from graphboard.steps_due()") end) || []
 
     for step <- due, step["name"] not in busy, into: running do
-      {Task.Supervisor.async_nolink(@tasks, fn -> batch(step) end).ref, step}
+      task = Task.Supervisor.async_nolink(@tasks, fn -> batch(step) end)
+      {task.ref, {step, task.pid}}
     end
   end
 

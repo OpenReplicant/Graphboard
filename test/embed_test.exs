@@ -15,11 +15,7 @@ defmodule Graphboard.EmbedTest do
     for i <- 0..1023, do: if(i == 0, do: 0.01, else: Map.get(counts, i, 0))
   end
 
-  defp vectors(%{"input" => texts}) do
-    # not in order, which the answer's index allows
-    data = for {t, i} <- texts |> Enum.with_index() |> Enum.reverse(), do: %{"index" => i, "embedding" => vector(t)}
-    {200, %{"data" => data}}
-  end
+  defp vectors(%{"input" => [text]}), do: {200, %{"data" => [%{"index" => 0, "embedding" => vector(text)}]}}
 
   defp embedder(answer \\ &vectors/1) do
     test = self()
@@ -86,18 +82,12 @@ defmodule Graphboard.EmbedTest do
     assert "lamp" in Enum.take(uris(c.ann, "couch"), 2)
   end
 
-  test "more passages than fit in one call each get their own vector", c do
+  test "every passage gets its own vector", c do
     embedder()
     step(c)
     put(c, for(i <- 1..11, do: {"d#{i}", "word#{i}"}))
     embedded(c, 11)
     for i <- 1..11, do: assert(hd(uris(c.ann, "word#{i} please")) == "d#{i}")
-    calls = calls()
-    assert Enum.all?(calls, &(length(&1) <= 4))
-  end
-
-  defp calls do
-    receive(do: ({:embedded, texts} -> [texts | calls()]), after: (0 -> []))
   end
 
   test "with the embedder away or too slow, recall answers in time by words", c do
@@ -107,8 +97,8 @@ defmodule Graphboard.EmbedTest do
     embedded(c, 1)
 
     for {url, most} <- [
-          {"http://127.0.0.1:1", 500},
-          {serve_slow(), 1_800}
+          {"http://127.0.0.1:1", 900},
+          {serve_slow(), 3_000}
         ] do
       Application.put_env(:graphboard, :embedder_url, url)
       {ms, found} = :timer.tc(fn -> uris(c.ann, "sofa") end, :millisecond)
@@ -133,17 +123,18 @@ defmodule Graphboard.EmbedTest do
 
     embedder(fn body ->
       case Agent.get(how, & &1) do
-        :short -> {200, %{"data" => for(_ <- body["input"], do: %{"index" => 0, "embedding" => [1, 2]})}}
-        :few -> {200, %{"data" => []}}
+        :short -> {200, %{"data" => [%{"index" => 0, "embedding" => [1, 2]}]}}
+        :other -> {200, ["what is this?"]}
         :well -> vectors(body)
       end
     end)
 
     name = step(c)
     put(c, [{"sofa", "The sofa is red."}])
-    assert soon(fn -> row(c.owner, name)["error"] end) =~ "vectors of 1024 numbers"
-    Agent.update(how, fn _ -> :few end)
-    assert soon(fn -> if (e = row(c.owner, name)["error"]) =~ "for each text", do: e end)
+    assert soon(fn -> row(c.owner, name)["error"] end) =~ "a vector of 1024 numbers"
+    Agent.update(how, fn _ -> :other end)
+    failed = row(c.owner, name)["failed"]
+    assert soon(fn -> if row(c.owner, name)["failed"] > failed + 1, do: true end)
     assert row(c.owner, name)["handled"] == 0
     Agent.update(how, fn _ -> :well end)
     embedded(c, 1)

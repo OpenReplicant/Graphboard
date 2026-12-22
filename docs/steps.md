@@ -67,7 +67,7 @@ It begins with what is there already.
 | --- | --- |
 | `GET /api/steps` | each step: what it runs and wants, how many changes it has `handled` and how much it has `added`, how often it has `failed` in a row, its last `error`, and for each board that it may `read`, how many changes are `unread` |
 | `POST /api/steps` | adds one: `name`, `runs`, and if need be `wants` (lists of `what`, `op`, and `type`: the kind of a thing or link), `board` (the only one it is for), `key_from`, `active` |
-| `POST /api/steps/NAME` | changes any of these but the name; `{"active": false}` turns it off, and it goes on from there when it is turned on |
+| `POST /api/steps/NAME` | changes any of these but the name; `{"active": false}` turns it off, also in the middle of its work, and it goes on from there when it is turned on |
 | `POST /api/steps/NAME/again` | starts it from the beginning of the stream |
 | `DELETE /api/steps/NAME` | removes it and its principal; what it wrote stays |
 

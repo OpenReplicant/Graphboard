@@ -22,6 +22,8 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | principal | a person, an agent or a role | user, agent, role |
 | view | a question to the graph and the form its answer is written in, for a model's context | search type |
 | change | one thing, link or document added, changed or removed | none |
+| step | a program that is given the changes it wants, and answers with what to add | task; there is no pipeline, since a step's additions are changes that the next may want |
+| source | a reader of something outside that states its own things and links | loader |
 
 ## What each interface promises
 
@@ -33,6 +35,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | `neighbours` | what is linked to these things, a few links out | tests |
 | `view` | text for a model, with where each line is from | tests |
 | `changes` | every change, in order, none missed, from any place in the stream | tests, with transactions that overlap |
+| `steps` | each is given every change it wants, in order within a board, again until it has handled it, and never its own; it sees and writes what its own principal may; what it adds is `provisional` | tests, with a server that fails and a runner that is killed |
 | `gql` | graph queries (pgGraph), as the one who asks | tests |
 | `access` | nobody reads or writes past their access, whatever the interface | tests on every interface |
 | `page` | a person sees the graph, finds things in it and watches it change | a look at it |
@@ -47,7 +50,14 @@ Access is kept in Postgres (row security), so no interface can forget it.
 4. The decision model, for what is doubtful; the ontology gives the answers it may choose from.
 5. A language model, for what is left.
 
-Each step is an operator (Cascode's), so it is logged, checked in use and replaced by something cheaper when that has proved right.
+1 is a source (`lib/graphboard/source/`), 2 is part of `add`, and what follows are steps ([steps.md](steps.md)). Each is an operator (Cascode's), so it is logged, checked in use and replaced by something cheaper when that has proved right.
+
+## Likeness
+
+The step `embed` gives each passage a vector, one at a time, on the boards where it may write. A recall asks the embedder for the question's vector and
+waits 1 s at most; without it, words and names answer alone. The 60 nearest passages are a third ranking beside those two, joined by reciprocal rank.
+Whoever may read fewer than 5,000 passages has each of them compared. Above that the index (HNSW) is used, which holds everyone's passages
+and drops afterwards what may not be read; it goes on looking until it has 60, but one that lies far from all others may be missed.
 
 ## Milestones
 

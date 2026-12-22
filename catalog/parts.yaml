@@ -11,7 +11,7 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh graph_test.exs
+    tests: ./test.sh test/graph_test.exs
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -25,7 +25,7 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh graph_test.exs
+    tests: ./test.sh test/graph_test.exs
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -39,7 +39,7 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh graph_test.exs
+    tests: ./test.sh test/graph_test.exs
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -53,7 +53,7 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh graph_test.exs
+    tests: ./test.sh test/graph_test.exs
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -67,7 +67,51 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh changes_test.exs
+    tests: ./test.sh test/changes_test.exs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: steps
+  description: 'every change a step wants is handled, in order within a board, with the rights of the step alone'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/steps.md
+  morphogen:
+    tests: ./test.sh test/step_test.exs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: step
+  description: 'given changes, answers with what to add; safe to repeat. By HTTP, or as a module'
+spec:
+  type: openapi
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/steps.md
+  morphogen:
+    tests: ./test.sh test/embed_test.exs
+    external: provides
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: embeddings
+  description: "texts as vectors of 1,024 numbers, by OpenAI's /v1/embeddings"
+spec:
+  type: openapi
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: https://platform.openai.com/docs/api-reference/embeddings
+  morphogen:
+    tests: ./test.sh test/embed_test.exs
+    external: provides
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -81,7 +125,7 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh access_test.exs
+    tests: ./test.sh test/access_test.exs
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -95,7 +139,7 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh web_test.exs
+    tests: ./test.sh test/web_test.exs
     external: consumes
 ---
 apiVersion: backstage.io/v1alpha1
@@ -110,7 +154,7 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh web_test.exs
+    tests: ./test.sh test/web_test.exs
     external: consumes
 ---
 apiVersion: backstage.io/v1alpha1
@@ -153,7 +197,7 @@ spec:
   owner: group:default/openreplicant
   system: graphboard
   providesApis: [graph-write, recall, traverse, view]
-  consumesApis: [access]
+  consumesApis: [access, embeddings]
 ---
 apiVersion: backstage.io/v1alpha1
 kind: Component
@@ -168,6 +212,34 @@ spec:
   system: graphboard
   providesApis: [changes]
   consumesApis: [access]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: step-runner
+  description: 'Gives each step the changes it wants, adds what it answers, and keeps its place.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/step.ex, lib/graphboard/step/runner.ex, lib/graphboard/step/remote.ex, lib/graphboard/http.ex'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  providesApis: [steps]
+  consumesApis: [access, graph-write, step]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: step-embed
+  description: 'Gives passages their vectors.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/step/embed.ex, lib/graphboard/embedder.ex'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  providesApis: [step]
+  consumesApis: [access, embeddings]
 ---
 apiVersion: backstage.io/v1alpha1
 kind: Component
@@ -233,7 +305,7 @@ spec:
   owner: group:default/openreplicant
   system: graphboard
   providesApis: [http-api]
-  consumesApis: [graph-write, recall, traverse, view, changes]
+  consumesApis: [graph-write, recall, traverse, view, changes, steps]
 ---
 apiVersion: backstage.io/v1alpha1
 kind: Component
