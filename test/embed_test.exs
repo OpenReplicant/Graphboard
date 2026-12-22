@@ -195,6 +195,24 @@ defmodule Graphboard.EmbedTest do
     {:ok, %{"passages" => [%{"uri" => "his"}]}} = Graph.recall(c.bob["id"], "a couch", boards: ["bobs#{c.n}"])
   end
 
+  test "with an embedder it is there from the start, once, and as it was left", c do
+    assert row(c.owner, "embed") == nil
+    embedder()
+    on_exit(fn -> Step.remove(c.owner, "embed") end)
+
+    start = fn ->
+      before = Process.whereis(Step.Runner)
+      Process.exit(before, :kill)
+      soon(fn -> with pid when pid not in [nil, before] <- Process.whereis(Step.Runner), do: :sys.get_state(pid) end)
+    end
+
+    start.()
+    assert %{"active" => true, "runs" => "embed", "read" => []} = row(c.owner, "embed")
+    {:ok, _} = Step.change(c.owner, "embed", %{"active" => false})
+    start.()
+    assert %{"active" => false} = row(c.owner, "embed")
+  end
+
   test "without an embedder there is no such step" do
     assert Step.built_in() == %{}
 
