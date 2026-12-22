@@ -177,9 +177,9 @@ defmodule Graphboard.Step.Runner do
   defp next(step) do
     DB.as(step["principal"], fn ->
       """
-      select tx::text as tx, seq, at, board, op, what, id, by, data from graphboard.change
-       where board = $1::text::uuid and (tx, seq) > ($2::text::xid8, $3) and tx < pg_snapshot_xmin(pg_current_snapshot())
-       order by tx, seq limit $4
+      select c.tx::text as tx, seq, at, board, op, what, id, by, data from graphboard.change c
+       where board = $1::text::uuid and (c.tx, seq) > ($2::text::xid8, $3) and c.tx < pg_snapshot_xmin(pg_current_snapshot())
+       order by c.tx, seq limit $4 -- c.tx: tx alone is the text, by which 1000 comes before 999
       """
       |> DB.all([step["board"], step["tx"], step["seq"], @read])
       |> Enum.reduce_while({nil, [], 0}, fn change, {_, taken, text} ->

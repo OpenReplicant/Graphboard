@@ -58,6 +58,19 @@ defmodule Graphboard.StepTest do
     refute_received {:sent, _, _}
   end
 
+  test "the order holds where the numbers of transactions get a digit more", c do
+    number = fn -> DB.system("select pg_current_xact_id()::text as n") |> hd() |> Map.get("n") end
+    put(c, ["before"])
+    digits = String.length(number.())
+    # each asking takes a number; the database of the tests is new, so there are some thousands to go at most
+    1..10_000 |> Enum.find(fn _ -> String.length(number.()) > digits end) |> is_integer() |> assert()
+    put(c, ["after"])
+    name = step(c, &nothing/1)
+    grant(c, name, "read")
+    assert keys("after") == ["before", "after"]
+    assert %{"handled" => 2} = idle(c.owner, name, "anns#{c.n}")
+  end
+
   test "it gets only what it wants, and a document with its passages", c do
     name = step(c, &nothing/1, %{"wants" => %{"what" => ["document"], "op" => ["added"]}})
     other = put_in(c.n, "#{c.n}t")
