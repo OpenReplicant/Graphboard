@@ -203,7 +203,9 @@ defmodule Graphboard.EmbedTest do
     start = fn ->
       before = Process.whereis(Step.Runner)
       Process.exit(before, :kill)
-      soon(fn -> with pid when pid not in [nil, before] <- Process.whereis(Step.Runner), do: :sys.get_state(pid) end)
+      soon(fn -> Process.whereis(Step.Runner) not in [nil, before] end)
+      # it answers when it has begun
+      :sys.get_state(Step.Runner)
     end
 
     start.()
