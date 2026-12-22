@@ -1,7 +1,0 @@
-# A map of anything. It starts with what every map has (core.yaml); other types and relations are added to the map's
-# own ontology as the conversation finds them.
-title: General
-types: {}
-relations:
-  partOf:    {term: "gist:isPartOf", labels: [Part of, Contains], affects: target}
-  relatedTo: {term: "skos:related", match: close, labels: [Related to, Related to]}
