@@ -23,6 +23,15 @@ defmodule Graphboard.SourceTest do
     assert hd(d["documents"])["uri"] == "https://x/D.md#S-1"
   end
 
+  test "a source is read as the command line names it", %{n: n} do
+    file = Path.join(System.tmp_dir!(), "graphboard-decisions-#{n}.md")
+    File.write!(file, "| S-1 | 2026-01-01 | **Use foo.** Because. |\n")
+    on_exit(fn -> File.rm!(file) end)
+
+    assert %{"origin" => "decisions", "nodes" => [%{"key" => "S-1"}]} =
+             Source.Decisions.read([file, "p", "https://x/D.md"])
+  end
+
   test "git: a pull request, what it says and what it changed", %{n: n} do
     dir = Path.join(System.tmp_dir!(), "graphboard-git-#{n}")
     File.mkdir_p!(dir)

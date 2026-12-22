@@ -1,5 +1,12 @@
 defmodule Graphboard.Source.Decisions do
   @moduledoc "Decisions kept as rows of a Markdown table, `| S-340 | 2026-12-22 | **What was decided.** Why ... |`. Everything taken is stated by the text's form."
+  @behaviour Graphboard.Source
+
+  @impl true
+  def board, do: "projects"
+
+  @impl true
+  def read([file, project, uri]), do: file |> File.read!() |> read(project, uri)
 
   @doc "What `Graphboard.Graph.add/3` takes, from the file's text. `project` is the key of the project that keeps the file."
   def read(text, project, uri) do

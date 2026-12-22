@@ -11,9 +11,12 @@ defmodule Graphboard.Load do
   """
   alias Graphboard.Source
 
-  def main([url | what]) do
-    {board, data} = read(what)
-    data = Map.put(data, "board", System.get_env("GRAPHBOARD_BOARD", board))
+  # a source is a module with the behaviour `Graphboard.Source`, and a line here
+  @sources %{"git" => Source.Git, "decisions" => Source.Decisions, "ledger" => Source.Ledger}
+
+  def main([url, name | args]) do
+    source = Map.fetch!(@sources, name)
+    data = args |> source.read() |> Map.put("board", System.get_env("GRAPHBOARD_BOARD", source.board()))
     key = System.fetch_env!("GRAPHBOARD_KEY")
     {:ok, _} = Application.ensure_all_started(:inets)
 
@@ -23,17 +26,10 @@ defmodule Graphboard.Load do
     end
     |> then(
       &IO.puts(
-        "#{hd(what)}: #{&1["nodes"]} things, #{&1["edges"]} links, #{&1["documents"]} documents new or changed; #{length(&1["missing"])} ends of links missing"
+        "#{name}: #{&1["nodes"]} things, #{&1["edges"]} links, #{&1["documents"]} documents new or changed; #{length(&1["missing"])} ends of links missing"
       )
     )
   end
-
-  defp read(["git", dir, name, repo]), do: {"projects", Source.Git.read(dir, name, repo)}
-
-  defp read(["decisions", file, project, uri]),
-    do: {"projects", file |> File.read!() |> Source.Decisions.read(project, uri)}
-
-  defp read(["ledger", file, name]), do: {"conversations", file |> File.read!() |> Source.Ledger.read(name)}
 
   defp parts(data) do
     rest = Map.drop(data, ["nodes", "edges", "documents"])

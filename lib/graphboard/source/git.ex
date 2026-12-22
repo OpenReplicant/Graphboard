@@ -1,5 +1,12 @@
 defmodule Graphboard.Source.Git do
   @moduledoc "Pull requests of a repository and the files they changed, from the merge commits that GitHub writes. No network and no model."
+  @behaviour Graphboard.Source
+
+  @impl true
+  def board, do: "projects"
+
+  @impl true
+  def read([dir, name, repo]), do: read(dir, name, repo)
 
   @doc "What `Graphboard.Graph.add/3` takes, from the clone at `dir`. `name` is the project's name; its key is that in lower case."
   def read(dir, name, repo) do
