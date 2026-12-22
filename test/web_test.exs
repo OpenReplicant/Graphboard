@@ -48,7 +48,7 @@ defmodule Graphboard.WebTest do
     assert {200, %{"nodes" => [_, _]}} = call(ann, :post, "/api/neighbours", %{"ids" => [id]})
     assert {200, %{"text" => "**gear" <> _}} = call(ann, :post, "/api/view", %{"ids" => [id]})
     assert {200, %{"nodes" => [_, _], "edges" => [_]}} = call(ann, :get, "/api/graph?boards=new#{n}")
-    assert {200, %{"changes" => [_ | _], "cursor" => at}} = call(ann, :get, "/api/changes?limit=5000")
+    assert {200, %{"changes" => [_ | _], "cursor" => at}} = call(ann, :get, "/api/changes?limit=5000&wait=5")
     # waiting for something new
     waiting = Task.async(fn -> call(ann, :get, "/api/changes?after=#{at}&wait=5") end)
     Process.sleep(150)

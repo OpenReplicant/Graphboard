@@ -56,8 +56,9 @@ create table passage (
   board uuid not null references board on delete cascade,
   document uuid not null references document on delete cascade,
   n int not null,
+  head text not null default '', -- where in the document: its title and the headings above
   text text not null,
-  words tsvector generated always as (to_tsvector('english', text)) stored,
+  words tsvector generated always as (to_tsvector('english', head || ' ' || text)) stored,
   embedding vector(1024),
   unique (document, n)
 );
@@ -91,6 +92,8 @@ create index on node using gin (name gin_trgm_ops);
 create index on node (lower(name));
 create index on node (lower(key));
 
+alter table document add about uuid references node on delete set null; -- what it is about, if one thing
+create index on document (about);
 create table edge (
   id uuid primary key default gen_random_uuid(),
   board uuid not null references board on delete cascade,

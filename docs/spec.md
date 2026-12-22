@@ -28,6 +28,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | Interface | Promises | Checked by |
 | --- | --- | --- |
 | `add` | things, links and documents in one call, all or nothing; the same call again changes nothing | tests |
+| `forget` | things and documents are gone, with their links and words | tests |
 | `recall` | the passages that fit a question best: by words, by likeness when there is an embedder, by the things it names | tests; the look-up questions, against Cognee |
 | `neighbours` | what is linked to these things, a few links out | tests |
 | `view` | text for a model, with where each line is from | tests |
@@ -58,3 +59,10 @@ Each step is an operator (Cascode's), so it is logged, checked in use and replac
 | 4 | Instead of Cognee | at least as many look-up questions right, in the same conditions |
 
 **Not planned until somebody needs it:** connectors (Google Drive, Slack, Linear), tenants, a cloud, other databases.
+
+## Measured so far (2026-12-22)
+
+- 1,201 things and 3,730 links from the five repositories, Substrate's decisions and the assistant's ledger, with no model, in 17 s.
+- Recall on 28 look-up questions over the projects' files (752 files): a passage that answers is among the first ten for 21, and is
+  the first for 11, by words and names alone. These are the practice questions; Cognee has not been asked them in the same conditions.
+- The server's image is 45 MB, and it takes about 100 MB of memory with an empty graph.

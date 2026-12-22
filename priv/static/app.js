@@ -116,7 +116,7 @@
       c.fillStyle = colour(n.type); c.beginPath(); c.arc(n.x, n.y, r, 0, 7); c.fill();
       if (n.id === f) { c.strokeStyle = "#fff"; c.lineWidth = 1.5 / k; c.beginPath(); c.arc(n.x, n.y, r + 2.5 / k, 0, 7); c.stroke(); }
       // names come in as they fit: the large and the lit first
-      if (!dim && (r * k > 13 || n.heat > 0.3 || n.id === f || (beside && k > 1.4) || n.id === this.over)) {
+      if (!dim && (n.type === "Project" || r * k > 13 || n.heat > 0.3 || n.id === f || (beside && k > 1.4) || n.id === this.over)) {
         const px = Math.max(11, Math.min(15, r * k * 0.7)) / k, text = n.name.length > 34 ? n.name.slice(0, 33) + "…" : n.name;
         c.font = `${n.type === "Project" ? 650 : 500} ${px}px system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "top";
         c.lineWidth = 3 / k; c.strokeStyle = "rgba(11,18,32,.85)"; c.lineJoin = "round";

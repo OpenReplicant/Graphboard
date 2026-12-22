@@ -45,11 +45,28 @@ defmodule Graphboard.Graph do
          status = case when n.status = 'confirmed' and excluded.status = 'provisional' then n.status else excluded.status end
        where (n.name, n.props || excluded.props) is distinct from (excluded.name, n.props)
           or (n.status <> excluded.status and not (n.status = 'confirmed' and excluded.status = 'provisional'))
-      returning id
+      returning id, name, xmax = 0 as new
       """,
       [board, nodes, origin]
     )
+    |> tap(fn rows -> rows |> Enum.filter(& &1["new"]) |> Enum.map(& &1["id"]) |> named_before() end)
     |> length()
+  end
+
+  # what was written before a thing was known may name it already
+  defp named_before([]), do: :ok
+
+  defp named_before(ids) do
+    DB.all(
+      """
+      insert into graphboard.mention (passage, node, board)
+      select p.id, n.id, p.board from graphboard.node n join graphboard.passage p on p.words @@ phraseto_tsquery('english', n.name)
+       where n.id = any($1::text[]::uuid[]) and length(n.name) >= 3 and strpos(lower(p.text), lower(n.name)) > 0
+         and p.board in (select graphboard.may(2))
+      on conflict do nothing
+      """,
+      [ids]
+    )
   end
 
   defp edges(_board, [], _origin), do: {0, []}
@@ -108,25 +125,26 @@ defmodule Graphboard.Graph do
   defp document(board, %{"uri" => uri, "text" => text} = d, origin) do
     hash = :sha256 |> :crypto.hash([d["title"] || "", 0, text]) |> Base.encode16(case: :lower)
 
+    about = d["about"] && ids(board, [d["about"]])[d["about"]]
+
     changed =
       DB.one(
         """
-        insert into graphboard.document as d (board, uri, title, hash, said_at) values ($1::text::uuid, $2, $3, $4, $5::text::timestamptz)
-        on conflict (board, uri) do update set title = excluded.title, hash = excluded.hash, said_at = excluded.said_at where d.hash <> excluded.hash
+        insert into graphboard.document as d (board, uri, title, hash, said_at, about) values ($1::text::uuid, $2, $3, $4, $5::text::timestamptz, $6::text::uuid)
+        on conflict (board, uri) do update set title = excluded.title, hash = excluded.hash, said_at = excluded.said_at, about = excluded.about where d.hash <> excluded.hash
         returning id
         """,
-        [board, uri, d["title"] || "", hash, d["said_at"]]
+        [board, uri, d["title"] || "", hash, d["said_at"], about]
       )
 
     with %{"id" => id} <- changed do
       DB.all("delete from graphboard.passage where document = $1::text::uuid", [id])
-      about = d["about"] && ids(board, [d["about"]])[d["about"]]
 
-      for {piece, n} <- text |> passages() |> Enum.with_index() do
+      for {{above, piece}, n} <- text |> passages() |> Enum.with_index() do
         %{"id" => passage} =
           DB.one(
-            "insert into graphboard.passage (board, document, n, text) values ($1::text::uuid, $2::text::uuid, $3, $4) returning id",
-            [board, id, n, piece]
+            "insert into graphboard.passage (board, document, n, head, text) values ($1::text::uuid, $2::text::uuid, $3, $4, $5) returning id",
+            [board, id, n, Enum.join([d["title"] || "", above], " "), piece]
           )
 
         named = piece |> Names.in_text() |> Enum.map(& &1["id"]) |> Enum.reject(&(&1 == about))
@@ -157,35 +175,100 @@ defmodule Graphboard.Graph do
   end
 
   @doc false
-  # a text in pieces of about 1,200 characters, cut where a paragraph, else a sentence, ends
+  # A text in pieces of about 1,200 characters, each `{the headings above it, the piece}`. A heading begins a new piece; else a
+  # piece ends where a paragraph does, or, in a long one, a line, or in a long line a sentence.
   def passages(text) do
     text
-    |> String.split(~r/\n\s*\n/)
-    |> Enum.flat_map(fn p -> if String.length(p) > @passage, do: String.split(p, ~r/(?<=[.!?;|])\s+/), else: [p] end)
+    |> String.split(~r/\n(?=\#{1,6} )/)
+    |> Enum.flat_map_reduce([], fn section, above ->
+      above =
+        case Regex.run(~r/\A(\#{1,6}) +(.+)/, section) do
+          [_, marks, title] ->
+            Enum.take_while(above, fn {depth, _} -> depth < String.length(marks) end) ++ [{String.length(marks), title}]
+
+          nil ->
+            above
+        end
+
+      {for(piece <- pieces(section), do: {Enum.map_join(above, " > ", &elem(&1, 1)), piece}), above}
+    end)
+    |> elem(0)
+  end
+
+  defp pieces(section) do
+    [~r/\n\s*\n/, ~r/\n/, ~r/(?<=[.!?;|])\s+/]
+    |> Enum.reduce([section], fn cut, parts ->
+      Enum.flat_map(parts, &if(String.length(&1) > @passage, do: String.split(&1, cut), else: [&1]))
+    end)
     |> Enum.flat_map(fn p ->
       if String.length(p) > 2 * @passage,
         do: p |> String.graphemes() |> Enum.chunk_every(@passage) |> Enum.map(&Enum.join/1),
         else: [p]
     end)
-    |> Enum.map(&String.trim/1)
-    |> Enum.reject(&(&1 == ""))
+    |> Enum.reject(&(String.trim(&1) == ""))
     |> Enum.chunk_while(
-      "",
-      fn p, acc ->
-        if acc != "" and String.length(acc) + String.length(p) > @passage,
-          do: {:cont, acc, p},
-          else: {:cont, String.trim(acc <> "\n" <> p)}
+      nil,
+      fn
+        p, nil -> {:cont, p}
+        p, acc when byte_size(acc) + byte_size(p) > @passage -> {:cont, String.trim(acc), p}
+        p, acc -> {:cont, acc <> "\n" <> p}
       end,
       fn
-        "" -> {:cont, nil}
-        acc -> {:cont, acc, nil}
+        nil -> {:cont, nil}
+        acc -> {:cont, String.trim(acc), nil}
       end
     )
   end
 
   @doc """
+  Forgets things (`"nodes"`: `[type, key]`), with their links, and documents (`"documents"`: their `uri`s) of a board; `"all" => true`
+  forgets the board itself, which takes `manage`. What it was stays in the change log, without its text, unless the board goes.
+  """
+  def forget(principal, board, %{"all" => true}) do
+    DB.as(principal, fn ->
+      if DB.all("delete from graphboard.board where name = $1 and id in (select graphboard.may(3)) returning id", [
+           board
+         ]) == [],
+         do: {:error, :forbidden},
+         else: :ok
+    end)
+  end
+
+  def forget(principal, board, what) do
+    DB.as(principal, fn ->
+      case DB.one("select id, id in (select graphboard.may(2)) as write from graphboard.board where name = $1", [board]) do
+        nil ->
+          {:error, :not_found}
+
+        %{"write" => false} ->
+          {:error, :forbidden}
+
+        %{"id" => id} ->
+          nodes = id |> ids(List.wrap(what["nodes"])) |> Map.values()
+
+          %{
+            "nodes" =>
+              length(
+                DB.all(
+                  "delete from graphboard.node where board = $1::text::uuid and id = any($2::text[]::uuid[]) returning id",
+                  [id, nodes]
+                )
+              ),
+            "documents" =>
+              length(
+                DB.all("delete from graphboard.document where board = $1::text::uuid and uri = any($2) returning id", [
+                  id,
+                  List.wrap(what["documents"])
+                ])
+              )
+          }
+      end
+    end)
+  end
+
+  @doc """
   The passages that fit `query` best, and the things it names. Two rankings are joined (reciprocal rank): the words in common, and the
-  passages on what the query names. Options: `:boards` (names; all that the caller may read), `:limit` (8).
+  passages on what the query names, above all those whose document is about it. Options: `:boards` (names; all that the caller may read), `:limit` (8).
   """
   def recall(principal, query, opts \\ []) do
     DB.as(principal, fn ->
@@ -196,11 +279,22 @@ defmodule Graphboard.Graph do
           """
           with q as (select nullif(replace(plainto_tsquery('english', $1)::text, '&', '|'), '')::tsquery as q),
           p as (select p.* from graphboard.passage p join graphboard.board b on b.id = p.board where $3::text[] is null or b.name = any($3)),
-          words as (select p.id, row_number() over (order by ts_rank_cd(p.words, q.q, 1) desc, p.id) as r from p, q where p.words @@ q.q limit 60),
-          things as (select p.id, row_number() over (order by count(*) desc, max(d.said_at) desc nulls last, p.id) as r
+          -- BM25: a rare word counts for more, a repeated one for little more, and a long passage has to earn it
+          hits as (select p.id, length(p.words) as len, w.lexeme, cardinality(w.positions) as tf
+                     from p, q, unnest(p.words) w where p.words @@ q.q and w.lexeme = any(tsvector_to_array(to_tsvector('english', $1)))),
+          rare as (select lexeme, ln(1 + (n - count(*) + 0.5) / (count(*) + 0.5)) as idf from hits, (select count(*) as n from p) c group by lexeme, n),
+          words as (select id, row_number() over (order by sum(idf * tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * len / avg))) desc, id) as r
+                      from hits join rare using (lexeme), (select greatest(avg(length(words)), 1) as avg from p) l group by id limit 60),
+          -- a name that is in very many passages tells nothing about which is meant
+          telling as (select t.id from unnest($2::text[]::uuid[]) t(id)
+                       where (select count(*) from (select from graphboard.mention m where m.node = t.id limit 61) x) <= 60),
+          things as (select p.id, row_number() over (order by coalesce(bool_or(d.about = m.node), false) desc, count(*) desc, max(d.said_at) desc nulls last, p.id) as r
                        from p join graphboard.mention m on m.passage = p.id join graphboard.document d on d.id = p.document
-                      where m.node = any($2::text[]::uuid[]) group by p.id limit 60),
-          best as (select id, sum(1.0 / (20 + r)) as score from (select * from words union all select * from things) x group by id order by 2 desc, 1 limit $4)
+                      where m.node in (select id from telling) group by p.id limit 60),
+          -- what is about a thing that was named counts twice
+          ours as (select p.id, row_number() over (order by p.n, p.id) as r from p join graphboard.document d on d.id = p.document
+                    where d.about = any($2::text[]::uuid[]) and p.n < 3 limit 60),
+          best as (select id, sum(1.0 / (20 + r)) as score from (select * from words union all select * from things union all select * from ours) x group by id order by 2 desc, 1 limit $4)
           select p.id, p.text, d.title, d.uri, d.said_at, b.name as board, best.score::float8 as score
             from best join graphboard.passage p on p.id = best.id join graphboard.document d on d.id = p.document join graphboard.board b on b.id = p.board
            order by best.score desc, p.id

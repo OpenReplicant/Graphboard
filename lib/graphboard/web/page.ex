@@ -200,7 +200,8 @@ defmodule Graphboard.Web.Page do
     """
   end
 
-  defp short(text, most), do: if(String.length(text) > most, do: String.slice(text, 0, most) <> "…", else: text)
+  defp short(text, most), do: text |> String.replace(["**", "`"], "") |> cut(most)
+  defp cut(text, most), do: if(String.length(text) > most, do: String.slice(text, 0, most) <> "…", else: text)
 
   defp words(name),
     do: name |> String.replace("_", " ") |> String.replace(~r/(?<=[a-z])(?=[A-Z])/, " ") |> String.downcase()

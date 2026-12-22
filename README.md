@@ -1,25 +1,46 @@
 # Graphboard
 
-The one thing [Cognee](https://github.com/topoteretes/cognee) lacks for [Substrate](https://github.com/OpenReplicant/Substrate):
-building its graph with a small local model that only extracts, under the rule that nothing is kept which the text does
-not say.
+One graph that programs and people write to and read from at once, and that says what changed. It is Postgres, with
+[pgvector](https://github.com/pgvector/pgvector) and [pgGraph](https://github.com/evokoa/pggraph), behind a small Elixir server
+and a live page.
 
-- `graphboard_cognee/extractor.py`: NuExtract 2.0 (llama.cpp) in Cognee's graph step. An entity, and both ends of a
-  relation, must appear word for word in the passage; the rest is dropped and counted.
-- `graphboard_cognee/server.py`: Cognee's API server with it in place, since Cognee has no plugin loader.
+![The page: what is open, what it is linked to, and what was said about it](docs/page.jpg)
 
-      PYTHONPATH=/path/to/graphboard python -m graphboard_cognee.server --port 8096 --extractor nuextract
+- **Things and links**, each of a kind that the ontology names, and each `confirmed` or `provisional`; **documents**, in passages
+  tied to the things they name. They are kept in **boards**, which are shared or kept apart.
+- **Recall** by words and by the things a question names; **neighbours** a few links out; **views**, which are text for a model's
+  context with where each line is from; **graph queries** in GQL.
+- **Every change, in order**, to whoever follows: a page, an agent, another program. None is missed, also after a time away.
+- **People, agents, roles and keys.** What each may see and change is kept by Postgres itself (row security), so no interface can forget it.
+- **No model is needed.** Git, decisions and an agent's ledger state their own links; known names are looked up.
 
-`NUEXTRACT_URL` names the model's server. `./test.sh` runs the tests (needs uv, not Cognee). Substrate builds Cognee with
-this at the commit its `repos.yaml` pins; everything else about the memory is Cognee's own, set in Substrate's
-`deploy/compose.yaml`.
+It is new (2026-12-22). [docs/spec.md](docs/spec.md) says what each interface promises and what comes next, and
+[catalog-info.yaml](catalog-info.yaml) is the map of its parts.
 
-## Before 2026-12-21
+## Run it
 
-Graphboard was a map and memory of its own: boards with cited sources, checks, approvals and undo, packs, a catalog of
-ontologies, a learner, an MCP server, and four more plug-ins (a fact check by Cascode, board routes, the ontology catalog,
-commands run after graph writes). Nothing running used them. All of it is at the tag `archive/boards-1`, which also reads
-the board folders made with it; its useful mapping ideas went to Morphogen's `map` skill. Earlier still: `archive/app-1`
-(the full app) and `archive/app-2`.
+    podman build -t graphboard-db db && podman build -t graphboard .
+    podman network create graphboard
+    podman run -d --name graphboard-db --network graphboard -e POSTGRES_PASSWORD -v graphboard:/var/lib/postgresql/data graphboard-db
+    podman run -d --name graphboard --network graphboard -p 127.0.0.1:8120:8120 -e GRAPHBOARD_DATABASE_URL -e GRAPHBOARD_OWNER_KEY graphboard
 
-Apache-2.0 (`LICENSE`).
+`GRAPHBOARD_DATABASE_URL` is `postgres://postgres:PASSWORD@graphboard-db/postgres`, and `GRAPHBOARD_OWNER_KEY` a long random text: it is
+the key of `owner` (`GRAPHBOARD_OWNER`), who sees everything. Open http://127.0.0.1:8120 with any name and the key as the password.
+Then read something in; `bin/graphboard-load` says how (`lib/graphboard/load.ex`), and needs Elixir here.
+
+Programs use the API in `lib/graphboard/web/api.ex`, with the key as a bearer token:
+
+    POST /api/add         {"board": "work", "nodes": [{"type": "Project", "key": "x", "name": "X"}], "edges": [], "documents": []}
+    POST /api/recall      {"query": "what did we decide about X?"}
+    POST /api/view        {"text": "what is X?"}
+    GET  /api/changes     ?after=CURSOR&wait=25
+
+`./test.sh` runs the tests against a database of their own.
+
+## For Cognee
+
+`graphboard_cognee/` is the extractor that [Substrate](https://github.com/OpenReplicant/Substrate) runs in
+[Cognee](https://github.com/topoteretes/cognee), with NuExtract 2.0: an entity, and both ends of a relation, must appear word for
+word in the passage. It stays until this graph recalls at least as well as Cognee does on the same questions. `./test.sh cognee` tests it.
+
+What Graphboard was before is at the tags `archive/boards-1`, `archive/app-1` and `archive/app-2`. Apache-2.0 (`LICENSE`).

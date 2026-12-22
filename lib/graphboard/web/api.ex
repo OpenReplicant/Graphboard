@@ -11,6 +11,7 @@ defmodule Graphboard.Web.API do
   | | Takes | Gives |
   | --- | --- | --- |
   | `POST /add` | `board` (a name, made if new), `origin`, `nodes`, `edges`, `documents` | how many of each are new or changed, and the ends of links that were `missing` |
+  | `POST /forget` | `board` (a name), `nodes` (`[type, key]`), `documents` (uris), or `all`: true for the whole board | how many were forgotten |
   | `POST /recall` | `query`, `boards`, `limit` | `passages`, and what the query `named` |
   | `POST /named` | `text` | the known things it names |
   | `POST /neighbours` | `ids`, `hops`, `limit` | `nodes`, `edges` |
@@ -40,6 +41,8 @@ defmodule Graphboard.Web.API do
       error -> answer(conn, error)
     end
   end
+
+  post("/forget", do: answer(conn, Graph.forget(me(conn), to_string(conn.body_params["board"]), conn.body_params)))
 
   post "/recall" do
     p = conn.body_params

@@ -12,7 +12,14 @@ defmodule Graphboard.GraphTest do
     assert {:ok, %{"nodes" => 2, "edges" => 1, "documents" => 1, "missing" => [["Thing", "nowhere"]]}} =
              Graph.add(ann["id"], b, what)
 
-    {:ok, %{"cursor" => at}} = Changes.since(ann["id"], nil, 5000)
+    # told once no older transaction, such as another test's, is still running
+    at =
+      Enum.find_value(1..100, fn _ ->
+        {:ok, r} = Changes.since(ann["id"], nil, 5000)
+        if(length(r["changes"]) == 4, do: r["cursor"], else: Process.sleep(20) && nil)
+      end)
+
+    assert at
     assert {:ok, %{"nodes" => 0, "edges" => 0, "documents" => 0}} = Graph.add(ann["id"], b, what)
     assert {:ok, %{"changes" => []}} = Changes.since(ann["id"], at)
     assert {:error, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("c"), %{"type" => "NoSuchKind", "key" => "d"}]})
@@ -54,6 +61,49 @@ defmodule Graphboard.GraphTest do
     assert {:ok, %{"passages" => []}} = Graph.recall(ann["id"], "quince")
   end
 
+  test "what is about a named thing comes before what only has the words", %{ann: ann, board: b, n: n} do
+    noise =
+      for i <- 1..5,
+          do: %{"uri" => "n#{i}", "text" => "What did the change change? The change changed vat#{n} changes."}
+
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "nodes" => [thing("vat#{n}")],
+        "documents" => noise ++ [%{"uri" => "about", "text" => "New lining.", "about" => ["Thing", "vat#{n}"]}]
+      })
+
+    assert {:ok, %{"passages" => [%{"uri" => "about"} | _]}} = Graph.recall(ann["id"], "what did vat#{n} change?")
+  end
+
+  test "a thing that becomes known later is tied to what named it before", %{ann: ann, board: b, n: n} do
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "documents" => [%{"uri" => "old", "text" => "They spoke of the glass bell#{n} at length."}]
+      })
+
+    {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("glass bell#{n}")]})
+    assert {:ok, [%{"uri" => "old"}]} = Graph.said(ann["id"], id(ann, b, "glass bell#{n}"))
+  end
+
+  test "a rare word counts for more than a common one", %{ann: ann, board: b} do
+    common = for i <- 1..6, do: %{"uri" => "c#{i}", "text" => "The engine is an engine, engine number #{i}."}
+
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "documents" =>
+          common ++
+            [
+              %{
+                "uri" => "rare",
+                "text" =>
+                  "One engine has a thermostat and quite a few other things that are also described in this passage."
+              }
+            ]
+      })
+
+    assert {:ok, %{"passages" => [%{"uri" => "rare"} | _]}} = Graph.recall(ann["id"], "engine thermostat")
+  end
+
   test "a document ties what it is about to what it names, provisionally, unless a source has said how", %{
     ann: ann,
     board: b,
@@ -74,6 +124,39 @@ defmodule Graphboard.GraphTest do
 
     assert [{"depends_on", "confirmed"}, {"mentions", "provisional"}] =
              edges |> Enum.map(&{&1["relation"], &1["status"]}) |> Enum.sort()
+  end
+
+  test "what is forgotten is gone with its links and words, for who may", %{ann: ann, bob: bob, board: b, n: n} do
+    board = "anns#{n}"
+
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "nodes" => [thing("urn#{n}"), thing("lid#{n}")],
+        "edges" => [link("lid#{n}", "part_of", "urn#{n}")],
+        "documents" => [%{"uri" => "d", "text" => "the urn#{n}"}]
+      })
+
+    lid = id(ann, b, "lid#{n}")
+    assert {:error, :not_found} = Graph.forget(bob["id"], board, %{"nodes" => [["Thing", "urn#{n}"]]})
+    Access.grant(ann["id"], board, bob["name"], "read")
+    assert {:error, :forbidden} = Graph.forget(bob["id"], board, %{"nodes" => [["Thing", "urn#{n}"]]})
+    Access.grant(ann["id"], board, bob["name"], "write")
+    assert {:error, :forbidden} = Graph.forget(bob["id"], board, %{"all" => true})
+    Changes.subscribe(b)
+
+    assert {:ok, %{"nodes" => 1, "documents" => 1}} =
+             Graph.forget(bob["id"], board, %{"nodes" => [["Thing", "urn#{n}"]], "documents" => ["d"]})
+
+    # what was added may come first, by itself
+    assert Enum.any?(1..3, fn _ ->
+             assert_receive {Changes, ^b, changes}, 2000
+             Enum.any?(changes, &(&1["op"] == "removed" and &1["what"] == "edge"))
+           end)
+
+    assert {:ok, %{"nodes" => [_], "edges" => []}} = Graph.neighbours(ann["id"], [lid])
+    assert {:ok, %{"passages" => []}} = Graph.recall(ann["id"], "urn#{n}")
+    assert {:ok, :ok} = Graph.forget(ann["id"], board, %{"all" => true})
+    assert Access.boards(ann["id"]) == []
   end
 
   test "neighbours go as far as asked, nearest first, and no more than asked", %{ann: ann, board: b} do
@@ -126,8 +209,11 @@ defmodule Graphboard.GraphTest do
 
     pieces = Graph.passages(text)
     squash = &String.replace(&1, ~r/\s/, "")
-    assert pieces |> Enum.join() |> squash.() == squash.(text)
-    assert Enum.all?(pieces, &(String.length(&1) <= 2400))
+    assert pieces |> Enum.map_join(&elem(&1, 1)) |> squash.() == squash.(text)
+    assert Enum.all?(pieces, &(String.length(elem(&1, 1)) <= 2400))
     assert Graph.passages("  \n\n ") == []
+
+    assert [{"", "First."}, {"A", "# A\nx"}, {"A > B", "## B\ny"}, {"C", "# C\nz"}] =
+             Graph.passages("First.\n\n# A\nx\n## B\ny\n\n# C\nz")
   end
 end

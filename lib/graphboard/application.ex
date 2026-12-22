@@ -1,6 +1,7 @@
 defmodule Graphboard.Application do
   @moduledoc false
   use Application
+  require Logger
 
   @impl true
   def start(_type, _args) do
@@ -10,6 +11,7 @@ defmodule Graphboard.Application do
     children =
       case Application.get_env(:graphboard, :database) do
         nil ->
+          Logger.warning("GRAPHBOARD_DATABASE_URL is not set, so nothing is started")
           []
 
         url ->
