@@ -2,54 +2,45 @@ defmodule Graphboard.Web.Router do
   use Phoenix.Router
   import Phoenix.LiveView.Router
   import Plug.Conn
+  import Graphboard.Web.SignIn, only: [own_writes: 2, by_key_or_session: 2, by_session: 2]
+  alias Graphboard.Web.SignIn
 
-  pipeline :page do
-    plug :fetch_session
-    plug :sign_in
-    plug :protect_from_forgery
+  pipeline :site do
+    plug :own_writes
 
     plug :put_secure_browser_headers, %{
       "content-security-policy" =>
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self' http://127.0.0.1:*"
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'self' http://127.0.0.1:*"
     }
+  end
+
+  pipeline :page do
+    plug :by_session
+    plug :fetch_session
+    # for the token that a live page connects with
+    plug :protect_from_forgery
   end
 
   get "/health", Graphboard.Web.Health, []
 
   scope "/api" do
-    pipe_through :sign_in
+    pipe_through [:own_writes, :by_key_or_session]
     forward "/", Graphboard.Web.API
   end
 
   scope "/" do
-    pipe_through :page
-
-    live_session :page, root_layout: {Graphboard.Web.Page, :root}, session: {__MODULE__, :who, []} do
-      live "/", Graphboard.Web.Page
-    end
+    pipe_through :site
+    get "/sign-in", SignIn, :show
+    post "/sign-in", SignIn, :sign_in
+    post "/sign-out", SignIn, :sign_out
   end
 
-  @doc false
-  def who(conn), do: %{"principal" => conn.assigns.principal}
+  scope "/" do
+    pipe_through [:site, :page]
 
-  defp sign_in(conn, _) do
-    key =
-      case get_req_header(conn, "authorization") do
-        ["Bearer " <> key] -> key
-        ["Basic " <> _] -> with {_, key} <- Plug.BasicAuth.parse_basic_auth(conn), do: key
-        _ -> nil
-      end
-
-    # a page of another site may not write here with a browser's saved password
-    foreign? = conn.method != "GET" and get_req_header(conn, "sec-fetch-site") not in [[], ["same-origin"], ["none"]]
-    id = is_binary(key) and not foreign? and Graphboard.Access.whose(key)
-
-    if id,
-      do: assign(conn, :principal, id),
-      else:
-        conn
-        |> put_resp_header("www-authenticate", ~s(Basic realm="Graphboard"))
-        |> send_resp(401, "a key is needed")
-        |> halt()
+    live_session :page, root_layout: {Graphboard.Web.Page, :root}, session: {SignIn, :held, []}, on_mount: SignIn do
+      live "/", Graphboard.Web.Page
+      live "/people", Graphboard.Web.People
+    end
   end
 end

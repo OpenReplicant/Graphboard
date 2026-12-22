@@ -25,6 +25,17 @@ defmodule Graphboard.Case do
   def thing(key, more \\ %{}), do: Map.merge(%{"type" => "Thing", "key" => key, "name" => key}, more)
   def link(a, relation, b), do: %{"source" => ["Thing", a], "relation" => relation, "target" => ["Thing", b]}
 
+  @doc "A browser that `who` signed in with, by their key."
+  def browser(who) do
+    import Phoenix.ConnTest
+
+    conn =
+      dispatch(build_conn(), Graphboard.Web.Endpoint, :post, "/sign-in", %{name: who["name"], password: who["key"]})
+
+    302 = conn.status
+    conn
+  end
+
   def id(who, board, key) do
     {:ok, row} =
       DB.as(who["id"], fn ->

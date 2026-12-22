@@ -6,7 +6,7 @@ end
 
 defmodule Graphboard.Web.API do
   @moduledoc """
-  The interfaces of `docs/spec.md` as JSON over HTTP, under `/api`, for whoever holds the key:
+  The interfaces of `docs/spec.md` as JSON over HTTP, under `/api`, for whoever holds the key, or is signed in to the page:
 
   | | Takes | Gives |
   | --- | --- | --- |

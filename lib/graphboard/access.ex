@@ -19,9 +19,76 @@ defmodule Graphboard.Access do
 
   @doc "A new person, agent or role, and its key, which is shown this once. A role has none."
   def principal(by, name, kind \\ "agent") do
-    key = if kind != "role", do: "gb_" <> Base.url_encode64(:crypto.strong_rand_bytes(24), padding: false)
+    key = if kind != "role", do: fresh_key()
     sql = "insert into graphboard.principal (name, kind, key_hash) values ($1, $2, $3) returning id, name, kind"
     with {:ok, p} <- DB.as(by, fn -> DB.one(sql, [name, kind, key && hash(key)]) end), do: {:ok, Map.put(p, "key", key)}
+  end
+
+  @doc "A new key for somebody, which is shown this once. Their old key, their password and their sessions stop."
+  def new_key(by, id) do
+    key = fresh_key()
+
+    sql =
+      "update graphboard.principal set key_hash = $2 where id = $1::text::uuid and kind <> 'role' returning id, name"
+
+    with {:ok, p} <- DB.as(by, fn -> DB.one(sql, [id, hash(key)]) || {:error, :forbidden} end),
+         do: {:ok, Map.put(p, "key", key)}
+  end
+
+  @doc "Removes somebody, or a role. The boards they own go to whoever removes them; what they wrote stays."
+  def remove(by, by), do: {:error, "nobody removes themselves"}
+
+  def remove(by, id) do
+    DB.as(by, fn ->
+      DB.all("update graphboard.board set owner = graphboard.me() where owner = $1::text::uuid", [id])
+      # row security leaves nothing to delete for whoever may not
+      (DB.one("delete from graphboard.principal where id = $1::text::uuid returning id", [id]) && :ok) ||
+        {:error, :forbidden}
+    end)
+  end
+
+  @doc "Everybody there is, and the ids of the roles they have, as far as `by` may see those."
+  def principals(by) do
+    ok(
+      DB.as(by, fn ->
+        DB.all("""
+        select p.id, p.name, p.kind, p.admin,
+               array(select m.role::text from graphboard.member m where m.principal = p.id) as roles
+          from graphboard.principal p order by p.kind = 'role', p.name
+        """)
+      end)
+    )
+  end
+
+  @doc "Who has been given which access to the boards that `by` manages, by the name of the board."
+  def grants(by) do
+    ok(
+      DB.as(by, fn ->
+        DB.all("""
+        select b.name as board, p.name, a.level from graphboard.access a join graphboard.board b on b.id = a.board
+          join graphboard.principal p on p.id = a.principal where a.board in (select graphboard.may(3)) order by p.name
+        """)
+      end)
+    )
+    |> Enum.group_by(& &1["board"])
+  end
+
+  @doc "Where `by` is signed in, the latest first."
+  def sessions(by) do
+    ok(
+      DB.as(by, fn ->
+        DB.all(
+          "select id, device, created_at, seen_at, ends_at from graphboard.session where ends_at > now() order by created_at desc"
+        )
+      end)
+    )
+  end
+
+  def end_session(by, id) do
+    DB.as(by, fn ->
+      (DB.one("delete from graphboard.session where id = $1::text::uuid returning id", [id]) && :ok) ||
+        {:error, :not_found}
+    end)
   end
 
   def join(by, principal, role),
@@ -32,6 +99,15 @@ defmodule Graphboard.Access do
           [principal, role]
         ) && :ok
       end)
+
+  def leave(by, principal, role) do
+    DB.as(by, fn ->
+      sql =
+        "delete from graphboard.member where principal = $1::text::uuid and role = $2::text::uuid returning principal"
+
+      (DB.one(sql, [principal, role]) && :ok) || {:error, :forbidden}
+    end)
+  end
 
   def boards(by) do
     ok(
@@ -90,6 +166,8 @@ defmodule Graphboard.Access do
       end
     end)
   end
+
+  defp fresh_key, do: "gb_" <> Base.url_encode64(:crypto.strong_rand_bytes(24), padding: false)
 
   defp ok({:ok, value}), do: value
 end

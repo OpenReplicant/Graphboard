@@ -4,24 +4,33 @@ defmodule Graphboard.DB do
   `graphboard.principal` set, so row security (`priv/sql/001_core.sql`) decides what it sees and may change. Nothing above
   this checks permissions a second time, and nothing above it can forget to.
 
-  At the start the files of `priv/sql` that this database has not had are run, in order, each in a transaction.
+  The login in `GRAPHBOARD_DATABASE_URL`, a superuser, is used only at the start: for the files of `priv/sql` that this database
+  has not had, run in order, all in a transaction, and to give `graphboard_server` its password. All else is over that login, which by
+  itself may do no more than `priv/sql/004_sign_in.sql` says.
   """
   use Supervisor
   require Logger
 
   @pool __MODULE__.Pool
+  @login "graphboard_server"
 
   def start_link(opts), do: Supervisor.start_link(__MODULE__, opts, name: __MODULE__)
 
   @impl true
   def init(opts) do
     conn = connection(opts[:url])
-    migrate(conn, opts[:owner], opts[:key])
+    # made from the superuser's, so that several servers agree on it and there is no other secret to keep
+    password = :crypto.mac(:hmac, :sha256, conn[:password], @login) |> Base.encode16(case: :lower)
+    migrate(conn, opts[:owner], opts[:key], password)
+    conn = Keyword.merge(conn, username: @login, password: password)
 
     Supervisor.init(
       [
         {Postgrex, conn ++ [name: @pool, pool_size: 8]},
-        %{id: :notify, start: {Postgrex.Notifications, :start_link, [conn ++ [name: Graphboard.DB.Notify]]}}
+        %{
+          id: :notify,
+          start: {Postgrex.Notifications, :start_link, [conn ++ [name: Graphboard.DB.Notify, auto_reconnect: true]]}
+        }
       ],
       strategy: :one_for_one
     )
@@ -59,7 +68,7 @@ defmodule Graphboard.DB do
 
   def one(sql, params \\ []), do: sql |> all(params) |> List.first()
 
-  @doc "For this program itself, not for a principal: signing in and reading the change stream."
+  @doc "For this program itself, not for a principal, as `graphboard_server`: signing in, the change stream and pgGraph's index."
   def system(sql, params \\ []), do: @pool |> Postgrex.query!(sql, params) |> rows()
 
   defp rows(%{rows: nil}), do: []
@@ -91,7 +100,7 @@ defmodule Graphboard.DB do
     ]
   end
 
-  defp migrate(conn, owner, key) do
+  defp migrate(conn, owner, key, password) do
     {:ok, pid} = Postgrex.start_link((conn ++ [pool_size: 1, name: nil]) |> Keyword.delete(:name))
 
     # one at a time, if two start together
@@ -127,11 +136,23 @@ defmodule Graphboard.DB do
               [owner, key]
             )
           end
+
+          # the password itself is not sent, since Postgres may log this
+          Postgrex.query!(c, "alter role #{@login} login password '#{verifier(password)}'", [])
         end,
         timeout: 60_000
       )
 
     GenServer.stop(pid)
+  end
+
+  # what Postgres keeps of a password (SCRAM-SHA-256, RFC 5803)
+  defp verifier(password) do
+    salt = :crypto.strong_rand_bytes(16)
+    salted = :crypto.pbkdf2_hmac(:sha256, password, salt, 4096, 32)
+    stored = :crypto.hash(:sha256, :crypto.mac(:hmac, :sha256, salted, "Client Key"))
+    server = :crypto.mac(:hmac, :sha256, salted, "Server Key")
+    "SCRAM-SHA-256$4096:#{Base.encode64(salt)}$#{Base.encode64(stored)}:#{Base.encode64(server)}"
   end
 
   @doc false

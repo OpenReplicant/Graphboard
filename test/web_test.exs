@@ -17,18 +17,9 @@ defmodule Graphboard.WebTest do
 
   test "without a key there is nothing but a sign of life" do
     assert build_conn() |> get("/health") |> response(200) == "ok"
-    for path <- ["/", "/api/graph", "/api/changes"], do: assert(build_conn() |> get(path) |> response(401))
+    for path <- ["/api/graph", "/api/changes"], do: assert(build_conn() |> get(path) |> response(401))
+    assert build_conn() |> get("/") |> redirected_to() == "/sign-in?to=%2F"
     assert build_conn() |> put_req_header("authorization", "Bearer gb_wrong") |> get("/api/me") |> response(401)
-  end
-
-  test "another site's page cannot write with a browser's saved key", %{ann: ann} do
-    conn =
-      build_conn()
-      |> put_req_header("authorization", Plug.BasicAuth.encode_basic_auth("x", ann["key"]))
-      |> put_req_header("content-type", "application/json")
-
-    assert conn |> put_req_header("sec-fetch-site", "cross-site") |> post("/api/add", "{}") |> response(401)
-    assert conn |> put_req_header("sec-fetch-site", "same-origin") |> post("/api/add", "{}") |> response(400)
   end
 
   test "add, recall, walk, view and follow, over HTTP", %{ann: ann, bob: bob, n: n} do
@@ -71,15 +62,10 @@ defmodule Graphboard.WebTest do
         "documents" => [%{"uri" => "https://x/1", "title" => "Trees", "text" => "The oak#{n} is old."}]
       })
 
-    open = fn who ->
-      build_conn()
-      |> put_req_header("authorization", Plug.BasicAuth.encode_basic_auth("x", who["key"]))
-      |> get("/")
-      |> live()
-    end
+    open = fn who -> who |> browser() |> get("/") |> live() end
 
     {:ok, page, _} = open.(ann)
-    html = page |> element("form") |> render_change(%{"query" => "oak#{n}"})
+    html = page |> element("#ask") |> render_change(%{"query" => "oak#{n}"})
     assert html =~ "The oak#{n} is old."
     oak = id(ann, b, "oak#{n}")
     assert_push_event page, "light", %{ids: [^oak]}
@@ -91,6 +77,6 @@ defmodule Graphboard.WebTest do
     # bob's page has none of it
     {:ok, page, _} = open.(bob)
     refute render_click(page, "open", %{"id" => oak}) =~ "oak#{n}"
-    refute page |> element("form") |> render_change(%{"query" => "oak#{n}"}) =~ "is old"
+    refute page |> element("#ask") |> render_change(%{"query" => "oak#{n}"}) =~ "is old"
   end
 end

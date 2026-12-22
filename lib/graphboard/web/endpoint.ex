@@ -1,5 +1,5 @@
 defmodule Graphboard.Web.Endpoint do
-  @moduledoc "The page and the API, on one port. Whoever calls gives a key: as a bearer token, or as the password of HTTP Basic, which a browser asks for."
+  @moduledoc "The page and the API, on one port. Who calls is found in `Graphboard.Web.SignIn`."
   use Phoenix.Endpoint, otp_app: :graphboard
 
   @session [store: :cookie, key: "_graphboard", signing_salt: "session", same_site: "Strict"]
@@ -11,7 +11,7 @@ defmodule Graphboard.Web.Endpoint do
 
     {
       __MODULE__,
-      # new at each start: a browser that was signed in signs in again by itself
+      # new at each start: an open page then loads itself again. Who is signed in is not kept with it, but in Postgres
       adapter: Bandit.PhoenixAdapter,
       pubsub_server: Graphboard.PubSub,
       render_errors: [formats: [html: Graphboard.Web.Error, json: Graphboard.Web.Error], layout: false],
@@ -29,6 +29,8 @@ defmodule Graphboard.Web.Endpoint do
   plug Plug.Static, at: "/assets/phoenix", from: {:phoenix, "priv/static"}, only: ~w(phoenix.min.js)
   plug Plug.Static, at: "/assets/live", from: {:phoenix_live_view, "priv/static"}, only: ~w(phoenix_live_view.min.js)
   plug Plug.Parsers, parsers: [:urlencoded, :json], json_decoder: JSON, length: 20_000_000
+  # a program in front may have taken it over https
+  plug Plug.RewriteOn, [:x_forwarded_proto]
   plug Plug.Session, @session
   plug Graphboard.Web.Router
 end
