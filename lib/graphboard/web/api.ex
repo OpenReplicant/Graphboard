@@ -13,11 +13,11 @@ defmodule Graphboard.Web.API do
   | `POST /add` | `board` (a name, made if new), `origin`, `nodes`, `edges`, `documents` | how many of each are new or changed, and the ends of links that were `missing` |
   | `POST /forget` | `board` (a name), `nodes` (`[type, key]`), `documents` (uris), or `all`: true for the whole board | how many were forgotten |
   | `POST /recall` | `query`, `boards`, `limit` | `passages`, and what the query `named` |
-  | `POST /named` | `text` | the known things it names |
-  | `POST /neighbours` | `ids`, `hops`, `limit` | `nodes`, `edges` |
-  | `POST /view` | `view` (`about`), `ids` or `text`, `max` | `text` |
+  | `POST /named` | `text` | the known things it names, each with its `title` and the name of its board, `on` |
+  | `POST /neighbours` | `ids`, `hops` (0 for the things alone), `limit` | `nodes`, each with how many `links` it has, and `edges` |
+  | `POST /view` | `view` (`about`), `ids` or `text`, `boards`, `max` | `text` |
   | `POST /gql` | `query`, `params` | `rows` |
-  | `GET /changes` | `after` (a cursor), `limit`, `wait` (seconds, at most 25, when there is nothing new) | `changes`, `cursor` |
+  | `GET /changes` | `after` (a cursor, or `now`), `limit`, `wait` (seconds, at most 25, when there is nothing new) | `changes`, `cursor` |
   | `GET /graph` | `boards` (names, with commas), `limit` | `nodes`, `edges` |
   | `GET /terms`, `GET /boards`, `GET /me` | | |
   | `POST /access` | `board`, `principal` (names), `level` (`read`, `write`, `manage` or null) | |

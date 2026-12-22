@@ -307,8 +307,8 @@ defmodule Graphboard.Graph do
   end
 
   @doc """
-  What is linked to the things `ids`, up to `:hops` (1, at most 4) links away and `:limit` (200) things, nearest first:
-  `%{"nodes" => [%{..., "distance"}], "edges" => [...]}`. `spread` on a link is how much of a thing's activation it passes on.
+  What is linked to the things `ids`, up to `:hops` (1, at most 4) links away and `:limit` (200) things, nearest first, and of those equally near the ones that a link of more `spread` leads to, then the newest:
+  `%{"nodes" => [%{..., "distance", "links"}], "edges" => [...]}`; `"links"` is how many a thing has in all. With `hops: 0`, the things alone. `spread` on a link is how much of a thing's activation it passes on.
   """
   def neighbours(principal, ids, opts \\ []) do
     DB.as(principal, fn -> around(ids, min(opts[:hops] || 1, 4), min(opts[:limit] || 200, 5_000)) end)
@@ -320,7 +320,12 @@ defmodule Graphboard.Graph do
     distance =
       Enum.reduce_while(1..hops//1, {start, Map.keys(start)}, fn hop, {seen, edge} ->
         next =
-          "select distinct x.id from (select target as id from graphboard.edge where source = any($1::text[]::uuid[]) and status <> 'retired' union all select source from graphboard.edge where target = any($1::text[]::uuid[]) and status <> 'retired') x join graphboard.node n on n.id = x.id limit $2"
+          """
+          select x.id from (select target as id, relation from graphboard.edge where source = any($1::text[]::uuid[]) and status <> 'retired'
+                            union all select source, relation from graphboard.edge where target = any($1::text[]::uuid[]) and status <> 'retired') x
+            join graphboard.node n on n.id = x.id join graphboard.term t on t.name = x.relation
+           group by x.id order by max(t.spread) desc, max(n.updated_at) desc, x.id limit $2
+          """
           |> DB.all([edge, limit + map_size(seen)])
           |> Enum.map(& &1["id"])
           |> Enum.reject(&is_map_key(seen, &1))
@@ -335,7 +340,12 @@ defmodule Graphboard.Graph do
 
     nodes =
       DB.all(
-        "select id, type, key, name, props, status, origin, board, updated_at from graphboard.node where id = any($1::text[]::uuid[])",
+        """
+        select id, type, key, name, props, status, origin, board, updated_at,
+               (select count(*) from graphboard.edge e where e.source = n.id and e.status <> 'retired')
+               + (select count(*) from graphboard.edge e where e.target = n.id and e.status <> 'retired') as links
+          from graphboard.node n where id = any($1::text[]::uuid[])
+        """,
         [all]
       )
 
@@ -353,64 +363,107 @@ defmodule Graphboard.Graph do
   end
 
   @doc """
-  A question to the graph, answered as text for a model's context. `"about"` takes `"ids"` (or `"text"`, whose names it looks up)
-  and tells of each what it is, what it is linked to, and the newest words on it, each with where it is from. `"max"` (4,000) caps
-  the characters; what no longer fits is left out whole, from the end.
+  A question to the graph, answered as text for a model's context. `"about"` takes `"ids"` (or `"text"`, whose names it looks up, the
+  first five) and tells of each what it is, what it is linked to, the newest first, and what was said of it, each with where that is from:
+  first what a source wrote about the thing itself, then the newest that names it. `"boards"` (names) keeps to what is on those. `"max"`
+  (4,000) caps the characters: each thing gets an equal part, and what one leaves goes to the next; whole lines are left out, from the end.
   """
-  def view(principal, name, params, _opts \\ [])
+  def view(principal, name, params)
 
-  def view(principal, "about", params, _opts) do
-    max = params["max"] || 4_000
-
+  def view(principal, "about", params) do
     DB.as(principal, fn ->
-      ids = params["ids"] || params["text"] |> to_string() |> Names.in_text() |> Enum.map(& &1["id"]) |> Enum.take(5)
+      boards =
+        params["boards"] &&
+          for(b <- DB.all("select id from graphboard.board where name = any($1)", [params["boards"]]), do: b["id"])
+
+      here? = &(boards == nil or &1["board"] in boards)
+
+      ids =
+        params["ids"] ||
+          params["text"] |> to_string() |> Names.in_text() |> Enum.filter(here?) |> Enum.map(& &1["id"]) |> Enum.take(5)
+
       %{"nodes" => nodes, "edges" => edges} = around(ids, 1, 200)
-      by_id = Map.new(nodes, &{&1["id"], &1})
+      by_id = for n <- nodes, here?.(n), into: %{}, do: {n["id"], n}
+      edges = Enum.filter(edges, &(here?.(&1) and by_id[&1["source"]] != nil and by_id[&1["target"]] != nil))
+      asked = ids |> Enum.map(&by_id[String.downcase(&1)]) |> Enum.reject(&is_nil/1)
 
-      blocks = for id <- ids, n = by_id[String.downcase(id)], do: about(n, edges, by_id)
-
-      {text, _} =
-        Enum.reduce(blocks, {"", max}, fn b, {text, left} ->
-          if String.length(b) + 2 <= left, do: {text <> b <> "\n\n", left - String.length(b) - 2}, else: {text, 0}
+      {blocks, _} =
+        asked
+        |> Enum.with_index()
+        |> Enum.map_reduce(params["max"] || 4_000, fn {n, i}, left ->
+          block = n |> about(edges, by_id, boards) |> fit(div(left, length(asked) - i) - 2)
+          {block, left - String.length(block) - 2}
         end)
 
-      %{"text" => String.trim(text), "ids" => ids}
+      %{"text" => blocks |> Enum.reject(&(&1 == "")) |> Enum.join("\n\n"), "ids" => Enum.map(asked, & &1["id"])}
     end)
   end
 
-  def view(_principal, name, _params, _opts), do: {:error, "there is no view #{name}"}
+  def view(_principal, name, _params), do: {:error, "there is no view #{name}"}
 
-  defp about(n, edges, by_id) do
+  # the first line says what it is, so without it there is nothing
+  defp fit([first | rest], room) do
+    if String.length(first) > room do
+      ""
+    else
+      {lines, _} =
+        Enum.reduce(rest, {[first], room - String.length(first)}, fn line, {lines, left} ->
+          size = String.length(line) + 1
+          if size <= left, do: {[line | lines], left - size}, else: {lines, left}
+        end)
+
+      lines |> Enum.reverse() |> Enum.join("\n")
+    end
+  end
+
+  defp about(n, edges, by_id, boards) do
     links =
       edges
-      |> Enum.filter(&(n["id"] in [&1["source"], &1["target"]]))
+      |> Enum.filter(&(n["id"] in [&1["source"], &1["target"]] and &1["source"] != &1["target"]))
       |> Enum.group_by(&{&1["relation"], &1["source"] == n["id"]})
+      # what is said in few words first
+      |> Enum.sort_by(fn {_, es} -> length(es) end)
       |> Enum.map(fn {{relation, out?}, es} ->
-        names =
+        near =
           es
           |> Enum.map(&by_id[if(out?, do: &1["target"], else: &1["source"])])
-          |> Enum.sort_by(& &1["updated_at"], {:desc, DateTime})
-          |> Enum.map(&label/1)
+          |> Enum.sort_by(&(&1["props"]["date"] || ""), :desc)
 
-        more = length(names) - 8
+        more = length(near) - 6
+        words = String.replace(relation, "_", " ")
 
-        "- #{if out?, do: "", else: "is what "}#{if out?, do: String.replace(relation, "_", " ") <> ": ", else: ""}#{names |> Enum.take(8) |> Enum.join("; ")}#{if more > 0, do: "; and #{more} more", else: ""}#{if out?, do: "", else: " " <> String.replace(relation, "_", " ")}"
+        "- #{words}#{if out?, do: "", else: " this"}: #{near |> Enum.take(6) |> Enum.map_join("; ", &label/1)}#{if more > 0, do: "; and #{more} more"}"
       end)
 
     said =
       DB.all(
-        "select p.text, d.uri, d.said_at from graphboard.mention m join graphboard.passage p on p.id = m.passage join graphboard.document d on d.id = p.document where m.node = $1::text::uuid order by d.said_at desc nulls last, p.n limit 2",
-        [n["id"]]
+        """
+        select p.text, d.uri, d.said_at from graphboard.passage p join graphboard.document d on d.id = p.document
+         where (d.about = $1::text::uuid or p.id in (select passage from graphboard.mention where node = $1::text::uuid))
+           and ($2::text[] is null or p.board = any($2::text[]::uuid[]))
+         order by d.about is not distinct from $1::text::uuid desc, case when d.about = $1::text::uuid then p.n end, d.said_at desc nulls last, p.n limit 3
+        """,
+        [n["id"], boards]
       )
       |> Enum.map(fn p ->
-        "> #{p["text"] |> String.replace("\n", " ") |> String.slice(0, 500)} (#{p["uri"]}#{if p["said_at"], do: ", " <> Calendar.strftime(p["said_at"], "%Y-%m-%d"), else: ""})"
+        text =
+          p["text"]
+          |> String.replace(["**", "\n"], fn
+            "\n" -> " "
+            _ -> ""
+          end)
+          |> shorten(600)
+
+        "> #{text} (#{p["uri"]}#{if p["said_at"], do: ", " <> Calendar.strftime(p["said_at"], "%Y-%m-%d")})"
       end)
 
     title = if n["props"]["title"], do: ": " <> n["props"]["title"], else: ""
-    Enum.join(["**#{n["name"]}** (#{n["type"]})#{title}" | links ++ said], "\n")
+    ["**#{n["name"]}** (#{n["type"]})#{title}" | Enum.take(said, 1) ++ links ++ Enum.drop(said, 1)]
   end
 
-  defp label(%{"name" => name, "props" => %{"title" => title}}), do: "#{name} (#{String.slice(title, 0, 90)})"
+  defp shorten(text, most), do: if(String.length(text) > most, do: String.slice(text, 0, most) <> "…", else: text)
+
+  defp label(%{"name" => name, "props" => %{"title" => title}}), do: "#{name} (#{shorten(title, 90)})"
   defp label(%{"name" => name}), do: name
 
   @doc "A graph query in pgGraph's part of GQL, over an index that follows the tables by some seconds (`Graphboard.Index`). Start from an `id`: a name is looked for in every thing."

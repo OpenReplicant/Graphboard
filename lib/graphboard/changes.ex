@@ -3,7 +3,7 @@ defmodule Graphboard.Changes do
   The change stream. Postgres rings (`NOTIFY`) when changes are committed; this process then reads the new ones in order and
   hands them to whoever subscribed, by board. `since/3` reads them again from any place, for a reader that was away.
 
-  A cursor is text, `"tx-seq"`. The last changes wait for older transactions that are still running, so none is passed over.
+  A cursor is text, `"tx-seq"`; `"now"` stands for the end of the stream. The last changes wait for older transactions that are still running, so none is passed over.
   """
   use GenServer
   alias Graphboard.DB
@@ -19,7 +19,7 @@ defmodule Graphboard.Changes do
   def since(principal, cursor \\ nil, most \\ 500) do
     with {:ok, {tx, seq}} <- parse(cursor),
          {:ok, rows} <- DB.as(principal, fn -> DB.all(sql(), [tx, seq, min(most, @most)]) end) do
-      {:ok, %{"changes" => Enum.map(rows, &Map.delete(&1, "tx")), "cursor" => cursor(rows, cursor || "0-0")}}
+      {:ok, %{"changes" => Enum.map(rows, &Map.delete(&1, "tx")), "cursor" => cursor(rows, "#{tx}-#{seq}")}}
     end
   end
 
@@ -101,6 +101,12 @@ defmodule Graphboard.Changes do
   defp cursor(rows, _), do: List.last(rows)["tx"] <> "-" <> to_string(List.last(rows)["seq"])
 
   defp parse(nil), do: {:ok, {"0", 0}}
+
+  # what is still being written has a later number, and comes after it
+  defp parse("now") do
+    [%{"tx" => tx}] = DB.system("select (pg_snapshot_xmin(pg_current_snapshot())::text::bigint - 1)::text as tx")
+    {:ok, {tx, 9_223_372_036_854_775_807}}
+  end
 
   defp parse(text) do
     with [tx, seq] <- String.split(to_string(text), "-"),
