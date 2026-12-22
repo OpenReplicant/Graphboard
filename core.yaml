@@ -1,6 +1,0 @@
-# Relations every board has, whatever its pack: parts, and what needs what. A pack may say more about either. Slots,
-# parameters, ports and connections are a module (packs/design), for the boards that use them.
-types: {}
-relations:
-  partOf:    {term: "gist:isPartOf", labels: [Part of, Contains], affects: target}
-  needs:     {term: "gist:requires", labels: [Needs, Needed by], affects: source}
