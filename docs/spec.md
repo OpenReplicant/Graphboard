@@ -1,0 +1,60 @@
+# Graphboard: what is being built
+
+Pete's words, 2026-12-22: "a proper clone/replacement in Elixir with a Postgres backing"; "make our UI snazzy"; "feature parity with
+the core very quickly as interfaces to Postgres (with user permissions)"; "everything being ingested into the same
+graph(blackboard) and an LLM agent's context could be serialized from a query result (or template filled by several) whilst at the
+same time algorithms could run over the same data, and we can build our own triggers on top of a change stream"; "building the
+graph WITHOUT an LLM"; "cognee's 'dataset' is graphboard's 'board'".
+
+**The goal: one graph that programs and people write to and read from at once, and that says what changed.** It takes over from
+Cognee in Substrate when it recalls at least as well on the same questions. Until then Cognee stays as it is.
+
+The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morphogen). This page says what each promises.
+
+## Words
+
+| Word | Is | Cognee's |
+| --- | --- | --- |
+| board | what is shared or kept apart: things, links, documents | dataset |
+| thing, link | a node and an edge, each of a kind that the ontology names, `confirmed` or `provisional` | node, edge |
+| document, passage | what somebody wrote, and a piece of it | data, chunk |
+| term | a kind of thing or link; for a link, how much attention it passes on | ontology |
+| principal | a person, an agent or a role | user, agent, role |
+| view | a question to the graph and the form its answer is written in, for a model's context | search type |
+| change | one thing, link or document added, changed or removed | none |
+
+## What each interface promises
+
+| Interface | Promises | Checked by |
+| --- | --- | --- |
+| `add` | things, links and documents in one call, all or nothing; the same call again changes nothing | tests |
+| `recall` | the passages that fit a question best: by words, by likeness when there is an embedder, by the things it names | tests; the look-up questions, against Cognee |
+| `neighbours` | what is linked to these things, a few links out | tests |
+| `view` | text for a model, with where each line is from | tests |
+| `changes` | every change, in order, none missed, from any place in the stream | tests, with transactions that overlap |
+| `gql` | graph queries (pgGraph), as the one who asks | tests |
+| `access` | nobody reads or writes past their access, whatever the interface | tests on every interface |
+| `page` | a person sees the graph, finds things in it and watches it change | a look at it |
+
+Access is kept in Postgres (row security), so no interface can forget it.
+
+## Building the graph, cheapest first
+
+1. What is stated by structure: git, decisions, pull requests, an agent's ledger. No model.
+2. Names that are known.
+3. New names: a parser proposes, a small model says what kind.
+4. The decision model, for what is doubtful; the ontology gives the answers it may choose from.
+5. A language model, for what is left.
+
+Each step is an operator (Cascode's), so it is logged, checked in use and replaced by something cheaper when that has proved right.
+
+## Milestones
+
+| | What | Done when |
+| --- | --- | --- |
+| 1 | The store, access, `add`, `recall` by words and names, `neighbours`, `view`, `changes`, `gql`; sources 1 and 2; the page | the tests pass; Pete's decisions and pull requests are in it and on the page |
+| 2 | The picture of now in Cascode, over `changes` and `neighbours` | a message lights up what it is about |
+| 3 | Embeddings; new names and links from text (3 and 4); links measured, not only things | measured on labelled text |
+| 4 | Instead of Cognee | at least as many look-up questions right, in the same conditions |
+
+**Not planned until somebody needs it:** connectors (Google Drive, Slack, Linear), tenants, a cloud, other databases.

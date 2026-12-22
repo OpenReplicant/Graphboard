@@ -1,0 +1,3 @@
+#!/bin/sh
+# see lib/graphboard/load.ex
+cd "$(dirname "$0")/.." && exec mix run --no-start -e 'Graphboard.Load.main(System.argv())' -- "$@"

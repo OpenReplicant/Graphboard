@@ -1,0 +1,131 @@
+defmodule Graphboard.Web.Health do
+  @moduledoc false
+  def init(opts), do: opts
+  def call(conn, _), do: Plug.Conn.send_resp(conn, 200, "ok")
+end
+
+defmodule Graphboard.Web.API do
+  @moduledoc """
+  The interfaces of `docs/spec.md` as JSON over HTTP, under `/api`, for whoever holds the key:
+
+  | | Takes | Gives |
+  | --- | --- | --- |
+  | `POST /add` | `board` (a name, made if new), `origin`, `nodes`, `edges`, `documents` | how many of each are new or changed, and the ends of links that were `missing` |
+  | `POST /recall` | `query`, `boards`, `limit` | `passages`, and what the query `named` |
+  | `POST /named` | `text` | the known things it names |
+  | `POST /neighbours` | `ids`, `hops`, `limit` | `nodes`, `edges` |
+  | `POST /view` | `view` (`about`), `ids` or `text`, `max` | `text` |
+  | `POST /gql` | `query`, `params` | `rows` |
+  | `GET /changes` | `after` (a cursor), `limit`, `wait` (seconds, at most 25, when there is nothing new) | `changes`, `cursor` |
+  | `GET /graph` | `boards` (names, with commas), `limit` | `nodes`, `edges` |
+  | `GET /terms`, `GET /boards`, `GET /me` | | |
+  | `POST /access` | `board`, `principal` (names), `level` (`read`, `write`, `manage` or null) | |
+  | `POST /principals` | `name`, `kind` (`person`, `agent`, `role`) | the new one and its `key`, this once |
+
+  400 says what was wrong, 403 that it is not allowed, 404 that it is not there or not yours to see.
+  """
+  use Plug.Router
+  alias Graphboard.{Access, Changes, Graph}
+
+  plug :match
+  plug :dispatch
+
+  post "/add" do
+    p = conn.body_params
+
+    with name when is_binary(name) and name != "" <- p["board"] || {:error, "a board is needed"},
+         {:ok, board} <- Access.board(me(conn), name) do
+      answer(conn, Graph.add(me(conn), board, p))
+    else
+      error -> answer(conn, error)
+    end
+  end
+
+  post "/recall" do
+    p = conn.body_params
+
+    if is_binary(p["query"]),
+      do: answer(conn, Graph.recall(me(conn), p["query"], boards: p["boards"], limit: p["limit"])),
+      else: answer(conn, {:error, "a query is needed"})
+  end
+
+  post("/named",
+    do:
+      answer(
+        conn,
+        Graphboard.DB.as(me(conn), fn -> %{"named" => Graphboard.Names.in_text(to_string(conn.body_params["text"]))} end)
+      )
+  )
+
+  post("/neighbours",
+    do:
+      answer(
+        conn,
+        Graph.neighbours(me(conn), List.wrap(conn.body_params["ids"]),
+          hops: conn.body_params["hops"],
+          limit: conn.body_params["limit"]
+        )
+      )
+  )
+
+  post("/view", do: answer(conn, Graph.view(me(conn), conn.body_params["view"] || "about", conn.body_params)))
+
+  post "/gql" do
+    with {:ok, rows} <- Graph.gql(me(conn), to_string(conn.body_params["query"]), conn.body_params["params"] || %{}),
+         do: answer(conn, {:ok, %{"rows" => rows}}),
+         else: (e -> answer(conn, e))
+  end
+
+  get "/changes" do
+    q = Plug.Conn.fetch_query_params(conn).query_params
+    answer(conn, Changes.wait(me(conn), q["after"], number(q["limit"], 500), min(number(q["wait"], 0), 25) * 1000))
+  end
+
+  get "/graph" do
+    q = Plug.Conn.fetch_query_params(conn).query_params
+
+    answer(
+      conn,
+      Graph.picture(me(conn),
+        boards: if(q["boards"] not in [nil, ""], do: String.split(q["boards"], ",")),
+        limit: number(q["limit"], 3_000)
+      )
+    )
+  end
+
+  get("/terms", do: answer(conn, Graph.terms(me(conn))))
+  get("/boards", do: answer(conn, {:ok, Access.boards(me(conn))}))
+  get("/me", do: answer(conn, {:ok, Access.me(me(conn))}))
+
+  post("/access",
+    do:
+      answer(
+        conn,
+        Access.grant(me(conn), conn.body_params["board"], conn.body_params["principal"], conn.body_params["level"])
+      )
+  )
+
+  post("/principals",
+    do: answer(conn, Access.principal(me(conn), conn.body_params["name"], conn.body_params["kind"] || "agent"))
+  )
+
+  match(_, do: answer(conn, {:error, :not_found}))
+
+  defp me(conn), do: conn.assigns.principal
+
+  defp answer(conn, {:ok, :ok}), do: json(conn, 200, %{"ok" => true})
+  defp answer(conn, {:ok, value}), do: json(conn, 200, value)
+  defp answer(conn, {:error, :forbidden}), do: json(conn, 403, %{"error" => "not allowed"})
+  defp answer(conn, {:error, :not_found}), do: json(conn, 404, %{"error" => "not there"})
+  defp answer(conn, {:error, why}), do: json(conn, 400, %{"error" => if(is_binary(why), do: why, else: inspect(why))})
+
+  defp json(conn, status, value),
+    do: conn |> put_resp_content_type("application/json") |> send_resp(status, JSON.encode_to_iodata!(value))
+
+  defp number(text, default) do
+    case Integer.parse(text || "") do
+      {n, ""} when n >= 0 -> n
+      _ -> default
+    end
+  end
+end

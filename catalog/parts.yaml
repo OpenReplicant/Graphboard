@@ -1,0 +1,260 @@
+# made with docs/spec.md, 2026-12-22. Nothing here is judged yet: no part has a `run`.
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: graph-write
+  description: 'add: things, links and documents in one call, all or nothing; again changes nothing'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh graph_test.exs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: recall
+  description: 'the passages that fit a question best, by words, likeness and the things it names'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh graph_test.exs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: traverse
+  description: 'neighbours a few links out, and graph queries (GQL), as the one who asks'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh graph_test.exs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: view
+  description: 'text for a model from what a question to the graph finds, with where each line is from'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh graph_test.exs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: changes
+  description: 'every change in order, none missed, from any place in the stream'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh changes_test.exs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: access
+  description: 'nobody reads or writes past their access, whatever the interface'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh access_test.exs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: http-api
+  description: 'the interfaces above as JSON over HTTP, with a key'
+spec:
+  type: openapi
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh web_test.exs
+    external: consumes
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: page
+  description: 'a person sees the graph, finds things in it and watches it change'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh web_test.exs
+    external: consumes
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: schema
+  description: 'The tables, row security, the change log and the first ontology.'
+  annotations: {backstage.io/source-location: 'dir:priv/sql/'}
+spec:
+  type: database
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  providesApis: [access]
+  dependsOn: [resource:default/postgres]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: store
+  description: 'Runs each request as the one who asks.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/db.ex, lib/graphboard/access.ex'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  consumesApis: [access]
+  dependsOn: [resource:default/postgres]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: graph
+  description: 'Adds, recalls, walks, and writes views.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/graph.ex'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  providesApis: [graph-write, recall, traverse, view]
+  consumesApis: [access]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: change-stream
+  description: 'Hands on what changed as it is committed.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/changes.ex'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  providesApis: [changes]
+  consumesApis: [access]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: names
+  description: 'Finds the names of known things in text.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/names.ex'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  consumesApis: [access]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: source-decisions
+  description: 'Decisions in a table of a Markdown file.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/source/decisions.ex'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  consumesApis: [graph-write]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: source-git
+  description: 'Pull requests and the files they changed, from merges.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/source/git.ex'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  consumesApis: [graph-write]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: source-ledger
+  description: "What was said to an agent and what came of it, from Cascode's ledger."
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/source/ledger.ex'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  consumesApis: [graph-write]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: api
+  description: 'JSON over HTTP.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/web/api.ex'}
+spec:
+  type: service
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  providesApis: [http-api]
+  consumesApis: [graph-write, recall, traverse, view, changes]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: web-page
+  description: 'The graph on a page, live.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/web/'}
+spec:
+  type: website
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  providesApis: [page]
+  consumesApis: [recall, traverse, changes]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: postgres
+  description: 'Postgres 17 with pgvector and pgGraph (db/Containerfile).'
+spec:
+  type: database
+  owner: group:default/openreplicant
+  system: graphboard
