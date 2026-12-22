@@ -1,5 +1,18 @@
 ExUnit.start()
 
+defmodule Graphboard.Answers do
+  @moduledoc false
+  @behaviour Plug
+  import Plug.Conn
+  def init(answer), do: answer
+
+  def call(conn, answer) do
+    {:ok, body, conn} = read_body(conn, length: 20_000_000)
+    {status, what} = answer.(JSON.decode!(body), Map.new(conn.req_headers))
+    conn |> put_resp_content_type("application/json") |> send_resp(status, if(what, do: JSON.encode!(what), else: ""))
+  end
+end
+
 defmodule Graphboard.Case do
   @moduledoc "Tests run against the database that `test.sh` starts, each with people and boards of its own, so all at once."
   use ExUnit.CaseTemplate
@@ -24,6 +37,22 @@ defmodule Graphboard.Case do
 
   def thing(key, more \\ %{}), do: Map.merge(%{"type" => "Thing", "key" => key, "name" => key}, more)
   def link(a, relation, b), do: %{"source" => ["Thing", a], "relation" => relation, "target" => ["Thing", b]}
+
+  @doc "A small HTTP server for this test: `answer` is given each request's JSON and its headers, and returns `{status, what to send as JSON}`. Its URL."
+  def serve(answer) do
+    server = start_supervised!({Bandit, plug: {Graphboard.Answers, answer}, ip: :loopback, port: 0, startup_log: false})
+    {:ok, {_, port}} = ThousandIsland.listener_info(server)
+    "http://127.0.0.1:#{port}"
+  end
+
+  @doc "Waits until `fun` gives something, and returns it."
+  def soon(fun, tries \\ 200) do
+    case fun.() do
+      x when x in [nil, false] and tries > 0 -> Process.sleep(50) && soon(fun, tries - 1)
+      x when x in [nil, false] -> flunk("it did not come")
+      x -> x
+    end
+  end
 
   def id(who, board, key) do
     {:ok, row} =

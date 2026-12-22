@@ -3,7 +3,7 @@ defmodule Graphboard.Graph do
   The graph: `add/3`, `recall/3`, `neighbours/3`, `view/4`, `gql/3`, each for a principal, who sees and changes only what they may
   (`Graphboard.DB.as/2`). `docs/spec.md` says what each promises.
   """
-  alias Graphboard.{DB, Names}
+  alias Graphboard.{DB, Embedder, Names}
 
   @passage 1_200
 
@@ -100,7 +100,8 @@ defmodule Graphboard.Graph do
       """
       insert into graphboard.edge as e (board, source, target, relation, props, status, origin)
       select $1::text::uuid, s::uuid, t::uuid, r, p, u, $3 from jsonb_to_recordset($2) as x(s text, t text, r text, p jsonb, u text)
-      on conflict (source, relation, target) do update set props = e.props || excluded.props, status = 'confirmed'
+      on conflict (source, relation, target) do update set props = e.props || excluded.props,
+         status = case when e.status = 'provisional' and excluded.status = 'provisional' then e.status else 'confirmed' end
        where e.props || excluded.props <> e.props or (e.status = 'provisional' and excluded.status = 'confirmed')
       returning id
       """,
@@ -267,12 +268,17 @@ defmodule Graphboard.Graph do
   end
 
   @doc """
-  The passages that fit `query` best, and the things it names. Two rankings are joined (reciprocal rank): the words in common, and the
-  passages on what the query names, above all those whose document is about it. Options: `:boards` (names; all that the caller may read), `:limit` (8).
+  The passages that fit `query` best, and the things it names. Rankings are joined (reciprocal rank): the words in common; the
+  passages on what the query names, above all those whose document is about it; and, when there is an embedder that answers in time
+  (`Graphboard.Embedder`), those that are most like it. Options: `:boards` (names; all that the caller may read), `:limit` (8).
   """
   def recall(principal, query, opts \\ []) do
+    # before the transaction, which would hold a connection while it waits
+    vector = Embedder.question(query)
+
     DB.as(principal, fn ->
       named = Names.in_text(query)
+      alike = if vector, do: alike(vector, opts[:boards]), else: []
 
       passages =
         DB.all(
@@ -294,16 +300,51 @@ defmodule Graphboard.Graph do
           -- what is about a thing that was named counts twice
           ours as (select p.id, row_number() over (order by p.n, p.id) as r from p join graphboard.document d on d.id = p.document
                     where d.about = any($2::text[]::uuid[]) and p.n < 3 limit 60),
-          best as (select id, sum(1.0 / (20 + r)) as score from (select * from words union all select * from things union all select * from ours) x group by id order by 2 desc, 1 limit $4)
+          best as (select id, sum(1.0 / (20 + r)) as score from (select * from words union all select * from things union all select * from ours
+                     union all select p.id, a.r from unnest($5::text[]) with ordinality a(id, r) join p on p.id = a.id::uuid) x group by id order by 2 desc, 1 limit $4)
           select p.id, p.text, d.title, d.uri, d.said_at, b.name as board, best.score::float8 as score
             from best join graphboard.passage p on p.id = best.id join graphboard.document d on d.id = p.document join graphboard.board b on b.id = p.board
            order by best.score desc, p.id
           """,
-          [query, Enum.map(named, & &1["id"]), opts[:boards], opts[:limit] || 8]
+          [query, Enum.map(named, & &1["id"]), opts[:boards], opts[:limit] || 8, alike]
         )
 
       %{"named" => named, "passages" => passages}
     end)
+  end
+
+  @doc false
+  # Inside `DB.as/2`: the ids of the passages nearest to `vector`, of those the caller may read. The index holds everyone's: what may
+  # not be read is passed over after the search, and one far from the others may not be reached by it at all. So whoever may read
+  # fewer than `few` has each compared, and only above that is the index used, with room to look further than by default.
+  def alike(vector, boards, few \\ 5_000) do
+    mine =
+      "embedding is not null and ($1::text[] is null or board in (select id from graphboard.board where name = any($1)))"
+
+    sql = "select count(*) as n from (select from graphboard.passage where #{mine} limit $2) x"
+
+    if DB.one(sql, [boards, few])["n"] < few do
+      DB.all(
+        """
+        with mine as materialized (select id, embedding <=> $2::text::public.vector as far from graphboard.passage where #{mine})
+        select id from mine order by far, id limit 60
+        """,
+        [boards, vector]
+      )
+    else
+      DB.all(
+        "select set_config('hnsw.max_scan_tuples', '100000', true), set_config('hnsw.scan_mem_multiplier', '16', true)"
+      )
+
+      DB.all(
+        "select id from graphboard.passage where #{mine} order by embedding <=> $2::text::public.vector limit 60",
+        [
+          boards,
+          vector
+        ]
+      )
+    end
+    |> Enum.map(& &1["id"])
   end
 
   @doc """

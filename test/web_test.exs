@@ -63,6 +63,36 @@ defmodule Graphboard.WebTest do
     assert {200, [%{"name" => "anns" <> _}, %{"name" => "new" <> _}]} = call(ann, :get, "/api/boards")
   end
 
+  test "an admin adds a step, turns it off, starts it again and removes it, over HTTP", %{ann: ann, n: n} do
+    owner = %{"key" => System.fetch_env!("GRAPHBOARD_OWNER_KEY")}
+    name = "web#{n}"
+    test = self()
+    url = serve(fn body, _ -> send(test, body) && {200, %{"nodes" => [thing("found")]}} end)
+    new = %{"name" => name, "runs" => url, "wants" => %{"type" => ["Thing"]}}
+    assert {403, _} = call(ann, :post, "/api/steps", new)
+    assert {200, %{"name" => ^name, "active" => true}} = call(owner, :post, "/api/steps", new)
+    on_exit(fn -> call(owner, :delete, "/api/steps/#{name}") end)
+    assert {400, _} = call(owner, :post, "/api/steps", Map.put(new, "runs", "nowhere"))
+    call(ann, :post, "/api/add", %{"board" => "anns#{n}", "nodes" => [thing("a")]})
+    call(ann, :post, "/api/access", %{"board" => "anns#{n}", "principal" => name, "level" => "write"})
+    assert_receive %{"changes" => [%{"data" => %{"key" => "a"}}]}, 10_000
+
+    row = fn ->
+      {200, steps} = call(owner, :get, "/api/steps")
+      Enum.find(steps, &(&1["name"] == name))
+    end
+
+    assert soon(fn -> if row.()["added"] == 1, do: true end)
+    assert {200, []} = call(ann, :get, "/api/steps")
+    assert {200, %{"active" => false}} = call(owner, :post, "/api/steps/#{name}", %{"active" => false})
+    assert {200, _} = call(owner, :post, "/api/steps/#{name}/again")
+    assert %{"active" => false, "read" => [%{"level" => "write", "unread" => 2}]} = row.()
+    assert {200, _} = call(owner, :post, "/api/steps/#{name}", %{"active" => true})
+    assert_receive %{"changes" => [%{"data" => %{"key" => "a"}}]}, 10_000
+    assert {200, _} = call(owner, :delete, "/api/steps/#{name}")
+    assert {404, _} = call(owner, :delete, "/api/steps/#{name}")
+  end
+
   test "the page finds, opens and is told what changes", %{ann: ann, bob: bob, board: b, n: n} do
     {:ok, _} =
       Graph.add(ann["id"], b, %{

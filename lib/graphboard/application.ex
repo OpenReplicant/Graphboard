@@ -21,6 +21,7 @@ defmodule Graphboard.Application do
             {Phoenix.PubSub, name: Graphboard.PubSub},
             Graphboard.Changes,
             Graphboard.Index,
+            Graphboard.Step.Runner.supervisor(),
             Graphboard.Web.Endpoint.child()
           ]
       end

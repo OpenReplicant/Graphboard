@@ -1,0 +1,81 @@
+# Steps
+
+A step is a program that is told what changed in the graph, and may answer with something to add. What it adds is a change too,
+which another step may want. So steps are written, added, replaced and turned off one at a time, in any language, and there is
+no pipeline to define: a step that wants documents and adds things comes before one that wants things.
+
+## Write one
+
+A step is an HTTP server. Graphboard sends it a POST:
+
+    {"step": "addresses", "board": "work",
+     "changes": [{"seq": 7, "at": "...", "board": "ID", "op": "added", "what": "document", "id": "ID", "by": "ID",
+                  "data": {"uri": "...", "title": "...", "about": "ID of a thing, or null"},
+                  "passages": [{"id": "ID", "n": 0, "head": "title and headings", "text": "..."}]}]}
+
+They are changes of one board, oldest first, at most 20. `what` is `node`, `edge` or `document`; `data` is what it is now, for a thing with
+`type`, `key`, `name`, `props` and `status`, for a link with `source`, `target` and `relation`. A document that is there comes with its `passages`.
+
+It answers 200 with nothing, or with what `POST /api/add` takes: `nodes`, `edges`, `documents`. This one makes a thing of each web address
+that a document has, and links it to what the document is about:
+
+```python
+import json, re
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+class Step(BaseHTTPRequestHandler):
+    def do_POST(self):
+        nodes, edges = [], []
+        for change in json.loads(self.rfile.read(int(self.headers["content-length"])))["changes"]:
+            for passage in change["passages"]:
+                for url in re.findall(r"https?://[\w./-]*\w", passage["text"]):
+                    nodes.append({"type": "Thing", "key": url, "name": url})
+                    if change["data"]["about"]:
+                        edges.append({"source": change["data"]["about"], "relation": "refers_to", "target": ["Thing", url]})
+        answer = json.dumps({"nodes": nodes, "edges": edges}).encode()
+        self.send_response(200)
+        self.send_header("content-length", str(len(answer)))
+        self.end_headers()
+        self.wfile.write(answer)
+
+HTTPServer(("127.0.0.1", 9000), Step).serve_forever()
+```
+
+An admin adds it, says what it wants, and gives it access to a board, as anyone else:
+
+    curl -H "authorization: Bearer $KEY" -H 'content-type: application/json' http://127.0.0.1:8120/api/steps \
+      -d '{"name": "addresses", "runs": "http://127.0.0.1:9000", "wants": {"what": ["document"], "op": ["added", "changed"]}}'
+    curl -H "authorization: Bearer $KEY" -H 'content-type: application/json' http://127.0.0.1:8120/api/access \
+      -d '{"board": "work", "principal": "addresses", "level": "write"}'
+
+It begins with what is there already.
+
+## What holds
+
+- **It may be sent the same changes twice**, after a crash, so it must be safe to repeat. Adding is: the same again changes nothing.
+- **Nothing is passed over.** How far it has read moves only when it has answered and the answer is in the graph. After any other status, no
+  answer within 5 minutes, or an answer that cannot be added, the same changes come again after 1, 2, 4 ... seconds, at most 5 minutes; until
+  then it goes no further, on any board. To pass over a change that it can do nothing with, it answers with nothing.
+- **It has a principal of its own**, of the same name, and reads and writes what that may: `read` to be told, `write` to add. A board it is given
+  later is read from its beginning. It is never sent what it wrote itself. Two steps can still send each other round, if each adds something new every time.
+- **What it adds is `provisional`** unless it says `"status": "confirmed"`, and its `origin` is the step's name.
+- A link with an end that is not there is left out, so send the thing with it. An answer has at most 10 MB.
+
+## Manage them
+
+| Call | Does |
+| --- | --- |
+| `GET /api/steps` | each step: what it runs and wants, how many changes it has `handled` and how much it has `added`, how often it has `failed` in a row, its last `error`, and for each board that it may `read`, how many changes are `unread` |
+| `POST /api/steps` | adds one: `name`, `runs`, and if need be `wants` (lists of `what`, `op`, and `type`: the kind of a thing or link), `board` (the only one it is for), `key_from`, `active` |
+| `POST /api/steps/NAME` | changes any of these but the name; `{"active": false}` turns it off, and it goes on from there when it is turned on |
+| `POST /api/steps/NAME/again` | starts it from the beginning of the stream |
+| `DELETE /api/steps/NAME` | removes it and its principal; what it wrote stays |
+
+`key_from` is the name of an environment variable of Graphboard, `GRAPHBOARD_STEP_...`, whose value is sent as a bearer key. The key itself is never stored.
+
+## Built in
+
+`embed` gives passages the vectors by which recall finds what is alike without the same words. It is there when `GRAPHBOARD_EMBEDDER_URL` is
+set, a server with OpenAI's `/v1/embeddings` that gives 1,024 numbers (`GRAPHBOARD_EMBEDDER_MODEL`, by default `qwen3-embedding-0.6b`), and works on the
+boards to which `embed` has `write`. After a change of model, start it again. A built-in step is a module with the behaviour `Graphboard.Step`
+and a line in `Graphboard.Step.built_in/0`.

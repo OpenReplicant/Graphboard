@@ -21,12 +21,17 @@ defmodule Graphboard.Web.API do
   | `GET /graph` | `boards` (names, with commas), `limit` | `nodes`, `edges` |
   | `GET /terms`, `GET /boards`, `GET /me` | | |
   | `POST /access` | `board`, `principal` (names), `level` (`read`, `write`, `manage` or null) | |
+  | `GET /steps` | | the steps, for an admin (`docs/steps.md`) |
+  | `POST /steps` | `name`, `runs` (a URL or a built-in), and if need be `wants`, `board`, `key_from`, `active` | the new one |
+  | `POST /steps/NAME` | what is to change: `runs`, `wants`, `board`, `key_from`, `active` (false turns it off) | the step |
+  | `POST /steps/NAME/again` | | starts it from the beginning of the stream |
+  | `DELETE /steps/NAME` | | |
   | `POST /principals` | `name`, `kind` (`person`, `agent`, `role`) | the new one and its `key`, this once |
 
   400 says what was wrong, 403 that it is not allowed, 404 that it is not there or not yours to see.
   """
   use Plug.Router
-  alias Graphboard.{Access, Changes, Graph}
+  alias Graphboard.{Access, Changes, Graph, Step}
 
   plug :match
   plug :dispatch
@@ -111,6 +116,12 @@ defmodule Graphboard.Web.API do
   post("/principals",
     do: answer(conn, Access.principal(me(conn), conn.body_params["name"], conn.body_params["kind"] || "agent"))
   )
+
+  get("/steps", do: answer(conn, Step.list(me(conn))))
+  post("/steps", do: answer(conn, Step.add(me(conn), conn.body_params)))
+  post("/steps/:name", do: answer(conn, Step.change(me(conn), name, conn.body_params)))
+  post("/steps/:name/again", do: answer(conn, Step.again(me(conn), name)))
+  delete("/steps/:name", do: answer(conn, Step.remove(me(conn), name)))
 
   match(_, do: answer(conn, {:error, :not_found}))
 
