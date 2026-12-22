@@ -129,6 +129,9 @@ defmodule Graphboard.DB do
             Logger.info("database: #{file}")
           end
 
+          %{rows: [[again]]} = Postgrex.query!(c, "select graphboard.index_registered()", [])
+          if again, do: Logger.info("database: restored from a dump, so pgGraph's index is registered again")
+
           if key do
             Postgrex.query!(
               c,
