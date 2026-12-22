@@ -58,13 +58,26 @@ defmodule Graphboard.StepTest do
     refute_received {:sent, _, _}
   end
 
-  test "the order holds where the numbers of transactions get a digit more", c do
-    number = fn -> DB.system("select pg_current_xact_id()::text as n") |> hd() |> Map.get("n") end
-    put(c, ["before"])
-    digits = String.length(number.())
-    # each asking takes a number; the database of the tests is new, so there are some thousands to go at most
-    1..10_000 |> Enum.find(fn _ -> String.length(number.()) > digits end) |> is_integer() |> assert()
-    put(c, ["after"])
+  test "the order is that of the numbers of transactions: 9 comes before 10", c do
+    # as the database's owner, since nobody else may write the log
+    %{host: host, port: port, userinfo: who, path: "/" <> database} =
+      URI.parse(System.fetch_env!("GRAPHBOARD_DATABASE_URL"))
+
+    [user, password] = String.split(who, ":")
+
+    db =
+      start_supervised!(
+        {Postgrex, hostname: host, port: port, username: user, password: password, database: database, pool_size: 1}
+      )
+
+    for {tx, key} <- [{"10", "after"}, {"9", "before"}] do
+      Postgrex.query!(
+        db,
+        "insert into graphboard.change (tx, board, op, what, id, data) values ($1::text::xid8, $2::text::uuid, 'added', 'node', gen_random_uuid(), $3)",
+        [tx, c.board, %{"key" => key}]
+      )
+    end
+
     name = step(c, &nothing/1)
     grant(c, name, "read")
     assert keys("after") == ["before", "after"]
