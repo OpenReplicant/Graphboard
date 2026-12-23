@@ -246,7 +246,7 @@ defmodule Graphboard.AttackTest do
       {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => for(i <- 1..5_000, do: thing("k#{n}x#{i}"))})
       long = Enum.map_join(1..4_000, " ", &"w#{&1}") <> " k#{n}x77"
       # every word with every thing would take longer than Postgres is given for one question
-      assert {:ok, %{"named" => [%{"key" => key}]}} = Graph.recall(ann["id"], String.slice(long, -19_000, 19_000))
+      assert {:ok, [%{"key" => key}]} = DB.as(ann["id"], fn -> Graphboard.Names.in_text(String.slice(long, -19_000, 19_000)) end)
       assert key == "k#{n}x77"
     end
 
@@ -276,6 +276,41 @@ defmodule Graphboard.AttackTest do
       answers = Task.await_many(waiting, 15_000)
       assert Enum.count(answers, &(&1 == {:error, :busy})) == 10
       assert Enum.count(answers, &match?({:ok, _}, &1)) == 50
+    end
+
+    test "cost what they are worth: a heading is not kept whole with every line under it, a thing is viewed once", ctx do
+      %{ann: ann, board: b, n: n} = ctx
+      text = "# " <> String.duplicate("heading ", 20_000) <> "\n" <> Enum.map_join(1..50, "\n", &"## part #{&1}\nx")
+      title = String.duplicate("title ", 20_000)
+      {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("one#{n}")], "documents" => [%{"uri" => "u", "title" => title, "text" => text}]})
+      heads = "select max(length(head)) as most, count(*) as n from graphboard.passage where board = $1::text::uuid"
+      assert {:ok, %{"most" => most, "n" => passages}} = DB.as(ann["id"], fn -> DB.one(heads, [b]) end)
+      assert most < 1_000 and passages > 50
+      one = id(ann, b, "one#{n}")
+      assert {:ok, %{"ids" => [^one]}} = Graph.view(ann["id"], "about", %{"ids" => List.duplicate(one, 3_000)})
+      # what stands first is read, not all of it
+      assert {:ok, %{"passages" => []}} = Graph.recall(ann["id"], String.duplicate("- ", 3_000) <> "heading")
+    end
+  end
+
+  describe "the web server" do
+    defp send_as(headers, path, type, body) do
+      port = Application.fetch_env!(:graphboard, :port)
+      {:ok, {{_, status, _}, answered, _}} = :httpc.request(:post, {~c"http://127.0.0.1:#{port}#{path}", headers, type, body}, [], [])
+      {status, answered}
+    end
+
+    test "reads nothing long from somebody it does not know" do
+      long = String.duplicate("x", 100_000)
+      assert {401, _} = send_as([], "/api/add", ~c"application/json", "not even JSON" <> long)
+      assert {413, _} = send_as([], "/sign-in", ~c"application/x-www-form-urlencoded", "name=a&password=" <> long)
+    end
+
+    test "gives no answer of the API to a page of another place, not as a script or a picture either", %{ann: ann} do
+      key = [{~c"authorization", ~c"Bearer #{ann["key"]}"}]
+      assert {200, headers} = send_as(key, "/api/named", ~c"application/json", ~s({"text": "x"}))
+      assert {~c"cross-origin-resource-policy", ~c"same-origin"} in headers
+      assert {~c"x-content-type-options", ~c"nosniff"} in headers
     end
   end
 end

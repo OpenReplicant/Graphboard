@@ -28,7 +28,6 @@ defmodule Graphboard.Web.Endpoint do
   plug Plug.Static, at: "/assets", from: :graphboard, only: ~w(app.js app.css force-graph.min.js)
   plug Plug.Static, at: "/assets/phoenix", from: {:phoenix, "priv/static"}, only: ~w(phoenix.min.js)
   plug Plug.Static, at: "/assets/live", from: {:phoenix_live_view, "priv/static"}, only: ~w(phoenix_live_view.min.js)
-  plug Plug.Parsers, parsers: [:urlencoded, :json], json_decoder: JSON, length: 20_000_000
   # a program in front may have taken it over https
   plug Plug.RewriteOn, [:x_forwarded_proto]
   plug Plug.Session, @session

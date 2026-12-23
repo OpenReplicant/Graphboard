@@ -6,6 +6,12 @@ defmodule Graphboard.Graph do
   alias Graphboard.{DB, Names}
 
   @passage 1_200
+  # the most that is read of a heading, which is kept with each passage under it, and of a question
+  @heading 200
+  @question 4_000
+  # the most things that are asked for at once, by a walk and by a view
+  @starts 5_000
+  @viewed 100
 
   @doc """
   Adds to a board (its id), all or nothing:
@@ -144,7 +150,7 @@ defmodule Graphboard.Graph do
         %{"id" => passage} =
           DB.one(
             "insert into graphboard.passage (board, document, n, head, text) values ($1::text::uuid, $2::text::uuid, $3, $4, $5) returning id",
-            [board, id, n, Enum.join([d["title"] || "", above], " "), piece]
+            [board, id, n, Enum.join([String.slice(d["title"] || "", 0, @heading), above], " "), piece]
           )
 
         named = piece |> Names.in_text() |> Enum.map(& &1["id"]) |> Enum.reject(&(&1 == about))
@@ -184,7 +190,8 @@ defmodule Graphboard.Graph do
       above =
         case Regex.run(~r/\A(\#{1,6}) +(.+)/, section) do
           [_, marks, title] ->
-            Enum.take_while(above, fn {depth, _} -> depth < String.length(marks) end) ++ [{String.length(marks), title}]
+            Enum.take_while(above, fn {depth, _} -> depth < String.length(marks) end) ++
+              [{String.length(marks), String.slice(title, 0, @heading)}]
 
           nil ->
             above
@@ -285,8 +292,11 @@ defmodule Graphboard.Graph do
   @doc """
   The passages that fit `query` best, and the things it names. Two rankings are joined (reciprocal rank): the words in common, and the
   passages on what the query names, above all those whose document is about it. Options: `:boards` (names; all that the caller may read), `:limit` (8).
+  Of the question the first 4,000 characters are read.
   """
   def recall(principal, query, opts \\ []) do
+    query = String.slice(query, 0, @question)
+
     DB.as(principal, fn ->
       named = Names.in_text(query)
 
@@ -331,7 +341,7 @@ defmodule Graphboard.Graph do
   end
 
   defp around(ids, hops, limit) do
-    start = for id <- Enum.uniq(ids), uuid?(id), into: %{}, do: {String.downcase(id), 0}
+    start = for id <- ids |> Enum.uniq() |> Enum.take(@starts), uuid?(id), into: %{}, do: {String.downcase(id), 0}
 
     distance =
       Enum.reduce_while(1..hops//1, {start, Map.keys(start)}, fn hop, {seen, edge} ->
@@ -395,7 +405,7 @@ defmodule Graphboard.Graph do
       here? = &(boards == nil or &1["board"] in boards)
 
       ids =
-        params["ids"] ||
+        (params["ids"] && params["ids"] |> Enum.uniq() |> Enum.take(@viewed)) ||
           params["text"] |> to_string() |> Names.in_text() |> Enum.filter(here?) |> Enum.map(& &1["id"]) |> Enum.take(5)
 
       %{"nodes" => nodes, "edges" => edges} = around(ids, 1, 200)
