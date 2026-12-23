@@ -240,4 +240,14 @@ defmodule Graphboard.AttackTest do
 
     assert {:error, :forbidden} = DB.as(bob["id"], forge)
   end
+
+  describe "one person's questions" do
+    test "are answered soon, however long and however much there is", %{ann: ann, board: b, n: n} do
+      {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => for(i <- 1..5_000, do: thing("k#{n}x#{i}"))})
+      long = Enum.map_join(1..4_000, " ", &"w#{&1}") <> " k#{n}x77"
+      # every word with every thing would take longer than Postgres is given for one question
+      assert {:ok, %{"named" => [%{"key" => key}]}} = Graph.recall(ann["id"], String.slice(long, -19_000, 19_000))
+      assert key == "k#{n}x77"
+    end
+  end
 end
