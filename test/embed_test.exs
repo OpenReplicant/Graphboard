@@ -93,6 +93,39 @@ defmodule Graphboard.EmbedTest do
     assert "lamp" in Enum.take(uris(c.ann, "couch"), 2)
   end
 
+  test "of a document that changed only what is new is embedded, and with a new model all of it", c do
+    embedder()
+    name = step(c)
+    long = fn word -> "## #{word}\n\n#{word} " <> String.duplicate("goes on and on ", 20) end
+    put(c, [{"book", Enum.map_join(~w(sofa lamp cat), "\n\n", long)}])
+    embedded(c, 3)
+
+    done = fn ->
+      receive do
+        {:embedded, [text]} -> [text | done_more()]
+      after
+        0 -> []
+      end
+    end
+
+    done.()
+    put(c, [{"book", Enum.map_join(~w(sofa zebra cat), "\n\n", long)}])
+    embedded(c, 3)
+    assert [text] = done.()
+    assert text =~ "zebra"
+    {:ok, :ok} = Step.again(c.owner, name)
+    assert Enum.any?(1..60, fn _ -> Process.sleep(50) && length(Process.info(self(), :messages) |> elem(1)) >= 3 end)
+    assert length(done.()) == 3
+  end
+
+  defp done_more do
+    receive do
+      {:embedded, [text]} -> [text | done_more()]
+    after
+      0 -> []
+    end
+  end
+
   test "every passage gets its own vector", c do
     embedder()
     step(c)

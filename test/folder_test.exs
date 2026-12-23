@@ -181,6 +181,10 @@ defmodule Graphboard.FolderTest do
     put(dir, "empty.txt", "")
     put(dir, "bytes.txt", <<1, 0, 2, 0>>)
     put(dir, "sheet.xlsx", "x")
+    put(dir, "locked.xlsx", <<0xD0, 0xCF, 0x11, 0xE0, 0, 0, 0, 0>>)
+    put(dir, "open.csv", "a,b\n1,\"two\n3,4\n")
+    put(dir, "none.csv", ",,\n\n")
+    put(dir, "old.xls", "x")
     put(dir, "good.pdf", whole)
     File.ln_s!(Path.join(beside, "secret"), Path.join(dir, "link.txt"))
     File.ln_s!(beside, Path.join(dir, "out"))
@@ -196,7 +200,11 @@ defmodule Graphboard.FolderTest do
           {"part.pdf", "in part: no text on page 2 to 3 of 3"},
           {"empty.txt", "not read: it is empty"},
           {"bytes.txt", "not read: it is not text"},
-          {"sheet.xlsx", "not read: it is a spreadsheet"},
+          {"sheet.xlsx", "not read: it is broken, or not an Excel file"},
+          {"locked.xlsx", "not read: it is locked with a password, or an old Excel file under a new name"},
+          {"open.csv", "not read: a quote that opens in line 2 is never closed"},
+          {"none.csv", "not read: there is nothing in its cells"},
+          {"old.xls", "not read: it is an old spreadsheet: save it as .xlsx"},
           {"link.txt", "not read: it is a link to somewhere else"},
           {"out", "not read: it is a link to somewhere else"},
           {"good.pdf", "whole"}

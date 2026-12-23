@@ -399,8 +399,8 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: source-folder
-  description: 'A folder of papers: PDF, Word, text and Markdown.'
-  annotations: {backstage.io/source-location: 'dir:lib/graphboard/source/folder.ex, lib/graphboard/source/folder/'}
+  description: 'A folder of papers and spreadsheets: PDF, Word, text, Markdown, Excel and CSV; read once or watched.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/source/folder.ex, lib/graphboard/source/folder/, lib/graphboard/watch.ex'}
 spec:
   type: library
   lifecycle: experimental

@@ -152,13 +152,20 @@ defmodule Graphboard.Graph do
       )
 
     with %{"id" => id} <- changed do
-      DB.all("delete from graphboard.passage where document = $1::text::uuid", [id])
+      now =
+        for {{above, piece, place}, n} <- text |> passages() |> Enum.with_index(),
+            do: %{
+              n: n,
+              head: Enum.join([String.slice(d["title"] || "", 0, @heading), above], " "),
+              text: piece,
+              place: place
+            }
 
-      for {{above, piece, place}, n} <- text |> passages() |> Enum.with_index() do
+      for %{n: n, head: head, text: piece, place: place} <- keep(id, about, now) do
         %{"id" => passage} =
           DB.one(
             "insert into graphboard.passage (board, document, n, head, text, place) values ($1::text::uuid, $2::text::uuid, $3, $4, $5, $6) returning id",
-            [board, id, n, Enum.join([String.slice(d["title"] || "", 0, @heading), above], " "), piece, place]
+            [board, id, n, head, piece, place]
           )
 
         named = piece |> Names.in_text() |> Enum.map(& &1["id"]) |> Enum.reject(&(&1 == about))
@@ -177,12 +184,59 @@ defmodule Graphboard.Graph do
     end
   end
 
+  # Of a document that changed, the passages that say what they said stay, with their vectors and what they name; the others go. What is new.
+  defp keep(document, about, now) do
+    had =
+      DB.all(
+        """
+        select p.id, p.n, p.head, p.text, p.place from graphboard.passage p
+         where p.document = $1::text::uuid and ($2::text is null or exists (select from graphboard.mention m where m.passage = p.id and m.node = $2::text::uuid))
+         order by p.n
+        """,
+        [document, about]
+      )
+      |> Enum.group_by(&{&1["head"], &1["text"], &1["place"]})
+
+    {new, {_, kept}} =
+      Enum.flat_map_reduce(now, {had, []}, fn p, {had, kept} ->
+        case had[{p.head, p.text, p.place}] do
+          [%{"id" => id} | rest] ->
+            {[], {Map.put(had, {p.head, p.text, p.place}, rest), [%{"id" => id, "n" => p.n} | kept]}}
+
+          _ ->
+            {[p], {had, kept}}
+        end
+      end)
+
+    DB.all("delete from graphboard.passage where document = $1::text::uuid and id <> all($2::text[]::uuid[])", [
+      document,
+      Enum.map(kept, & &1["id"])
+    ])
+
+    # by way of numbers that none has, since two passages may not have one number even for a moment
+    DB.all("update graphboard.passage set n = -1 - n where document = $1::text::uuid", [document])
+
+    DB.all(
+      "update graphboard.passage p set n = x.n from jsonb_to_recordset($1) as x(id uuid, n int) where p.id = x.id",
+      [kept]
+    )
+
+    new
+  end
+
   defp unlinked(about, named) do
     had =
-      DB.all("select target from graphboard.edge where source = $1::text::uuid and target = any($2::text[]::uuid[])", [
-        about,
-        named
-      ])
+      DB.all(
+        """
+        select target from graphboard.edge where source = $1::text::uuid and target = any($2::text[]::uuid[])
+        -- that a whole names its parts says nothing
+        union select source from graphboard.edge where target = $1::text::uuid and source = any($2::text[]::uuid[]) and relation = 'part_of'
+        -- and what a part of it is linked to is said better there
+        union select e.target from graphboard.edge p join graphboard.edge e on e.source = p.source
+               where p.target = $1::text::uuid and p.relation = 'part_of' and e.target = any($2::text[]::uuid[])
+        """,
+        [about, named]
+      )
       |> MapSet.new(& &1["target"])
 
     for id <- named, id not in had, do: %{"s" => about, "t" => id, "r" => "mentions", "p" => %{}, "u" => "provisional"}
@@ -670,7 +724,7 @@ defmodule Graphboard.Graph do
             left join (select id, count(*) as c from (select source as id from graphboard.edge union all select target from graphboard.edge) x group by id) e on e.id = n.id
            where n.status <> 'retired' and ($1::text[] is null or b.name = any($1)) order by links desc, n.id limit $2
           """,
-          [opts[:boards], min(opts[:limit] || 3_000, 20_000)]
+          [opts[:boards], min(opts[:limit] || 3_000, 100_000)]
         )
 
       ids = Enum.map(nodes, & &1["id"])

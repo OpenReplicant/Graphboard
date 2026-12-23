@@ -6,4 +6,14 @@ defmodule Graphboard.Source do
 
   @doc "What `Graphboard.Graph.add/3` takes, from the words that follow the source's name on the command line."
   @callback read(args :: [String.t()]) :: map
+
+  @doc """
+  For one that can be watched (`Graphboard.Watch`): what is there now, cheaply, as a term that is another when something changed.
+  """
+  @callback look(args :: [String.t()]) :: term
+
+  @doc "As `read/1`, with what it kept from the time before (nil at first), so that only what changed is read again: `{what, to keep}`."
+  @callback read(args :: [String.t()], kept :: term) :: {map, term}
+
+  @optional_callbacks look: 1, read: 2
 end

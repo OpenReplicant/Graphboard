@@ -77,5 +77,6 @@ It begins with what is there already.
 
 `embed` gives passages the vectors by which recall finds what is alike without the same words. It is there when `GRAPHBOARD_EMBEDDER_URL` is
 set, a server with OpenAI's `/v1/embeddings` that gives 1,024 numbers (`GRAPHBOARD_EMBEDDER_MODEL`, by default `qwen3-embedding-0.6b`), and works on the
-boards to which `embed` has `write`. After a change of model, start it again. A built-in step is a module with the behaviour `Graphboard.Step`
+boards to which `embed` has `write`. Of a document that changed, only the passages that
+are new get one. After a change of model, start it again: then all are done. A built-in step is a module with the behaviour `Graphboard.Step`
 and a line in `Graphboard.Step.built_in/0`.

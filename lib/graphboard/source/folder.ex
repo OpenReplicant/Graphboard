@@ -1,27 +1,29 @@
 defmodule Graphboard.Source.Folder do
   @moduledoc """
-  A folder of papers: PDF, Word (.docx), plain text and Markdown. No model, and nothing is changed in the folder. Each file is a `Paper`,
-  part of its `Folder`; its key is where it lies, beginning with the name that the folder is given here.
+  A folder of papers: PDF, Word (.docx), plain text and Markdown, and spreadsheets (.csv, .tsv, .xlsx). No model, and nothing is changed in
+  the folder. Each file is a `Paper`, part of its `Folder`; its key is where it lies, beginning with the name that the folder is given here.
+  The tables of a spreadsheet and their rows are things too (`Graphboard.Source.Folder.Table`): at most `GRAPHBOARD_ROWS` of a table, 5,000
+  when it is not set.
 
   What a file says of itself (title, who made it, when) is often wrong: a template's title, the name of whoever typed it. It is
   used only where the paper's own text says the same, and who made it is `provisional` even then. A file that cannot be read, or
   only in part, is there too, with the reason in `read`, and in words that a question finds.
   """
   @behaviour Graphboard.Source
-  alias Graphboard.Source.Folder.{Outside, Word}
+  alias Graphboard.Source.Folder.{Outside, Sheet, Table, Word}
 
   @most_mb 100
   @most_text_mb 3
+  @rows 5_000
 
   # what a system or a program puts beside the papers
   @not_papers ~r/\A(\.|~\$|Thumbs\.db\z|desktop\.ini\z)/i
 
   @other %{
     ".doc" => "an old Word file: save it as .docx",
-    ".xls" => "a spreadsheet",
-    ".xlsx" => "a spreadsheet",
-    ".ods" => "a spreadsheet",
-    ".csv" => "a spreadsheet",
+    ".xls" => "an old spreadsheet: save it as .xlsx",
+    ".xlsb" => "a spreadsheet of a kind that is not read: save it as .xlsx",
+    ".ods" => "a spreadsheet of a kind that is not read: save it as .xlsx",
     ".eml" => "a mail",
     ".msg" => "a mail",
     ".jpg" => "a picture",
@@ -35,19 +37,52 @@ defmodule Graphboard.Source.Folder do
   def board, do: "papers"
 
   @impl true
-  def read([dir, name]) do
+  def read(args), do: args |> read(nil) |> elem(0)
+
+  # a change of what is in a file, its name or its place changes one of these, whatever date it is given
+  @impl true
+  def look([dir, name]) do
+    {files, folders} = walk(dir, name <> "/")
+    {for({path, key, type, size} <- files, do: {key, type, size, stamp(path)}), folders}
+  end
+
+  defp stamp(path) do
+    case File.lstat(path, time: :posix) do
+      # these are whole seconds, so a file of this very second may still become another without a sign: it is looked at again when it is older
+      {:ok, s} ->
+        {s.mtime, s.ctime, s.inode, with(now = System.os_time(:second), true <- abs(now - s.ctime) <= 1, do: now)}
+
+      {:error, why} ->
+        why
+    end
+  end
+
+  @impl true
+  def read([dir, name], kept) do
     if String.contains?(name, "/"), do: raise("the name of the folder has no / in it")
     {files, folders} = walk(dir, name <> "/")
     # as when a disk is not there: it is not what somebody would want forgotten
     if files == [], do: raise("there is nothing in #{dir}; the graph is left as it was")
     walls = Outside.walls()
 
+    # the stamp is of before it is read: what changes while it is read is read again
+    files = for {path, _, _, size} = file <- files, do: {file, {size, stamp(path)}}
+
     papers =
       files
-      |> Task.async_stream(&paper(&1, walls), max_concurrency: min(System.schedulers_online(), 4), timeout: :infinity)
+      |> Task.async_stream(
+        fn {{_, key, _, _} = file, stamp} ->
+          with %{^key => {^stamp, paper}} <- kept, do: paper, else: (_ -> paper(file, walls))
+        end,
+        max_concurrency: min(System.schedulers_online(), 4),
+        timeout: :infinity
+      )
       |> Enum.map(fn {:ok, paper} -> paper end)
 
-    %{
+    tables = Enum.flat_map(papers, & &1.tables)
+    stated = for p <- papers, t <- p.tables, do: Table.stated(t, p)
+
+    data = %{
       "origin" => "folder",
       "under" => name <> "/",
       "nodes" =>
@@ -56,17 +91,19 @@ defmodule Graphboard.Source.Folder do
           for(
             %{author: a} when a != nil <- papers,
             do: %{"type" => "Author", "key" => a, "name" => a, "status" => "provisional"}
-          ),
+          ) ++ Enum.flat_map(stated, &elem(&1, 0)),
       "edges" =>
         for(f <- folders, f != name <> "/", do: link(["Folder", f], "part_of", ["Folder", above(f)])) ++
           for(p <- papers, do: link(["Paper", p.key], "part_of", ["Folder", above(p.key)])) ++
           for(
             %{author: a} = p when a != nil <- papers,
             do: ["Paper", p.key] |> link("written_by", ["Author", a]) |> Map.put("status", "provisional")
-          ),
-      "documents" => Enum.map(papers, &document/1),
+          ) ++ Enum.flat_map(stated, &elem(&1, 1)) ++ Table.between(tables),
+      "documents" => Enum.map(papers, &document/1) ++ Enum.map(stated, &elem(&1, 2)),
       "say" => say(papers, walls)
     }
+
+    {data, for({{{_, key, _, _}, stamp}, paper} <- Enum.zip(files, papers), into: %{}, do: {key, {stamp, paper}})}
   end
 
   defp link(a, relation, b), do: %{"source" => a, "relation" => relation, "target" => b}
@@ -141,8 +178,69 @@ defmodule Graphboard.Source.Folder do
       {:ok, text, more} ->
         known(text, Map.merge(%{pages: nil, read: "whole", says: %{}}, more), key, name)
 
+      {:tables, tables} ->
+        tables(tables, key, name)
+
       {:error, why} ->
-        %{key: key, name: name, title: nil, pages: nil, date: nil, author: nil, text: nil, read: "not read: " <> why}
+        unread(key, name, why)
+    end
+  end
+
+  defp unread(key, name, why),
+    do: %{
+      key: key,
+      name: name,
+      words: words(name),
+      title: nil,
+      pages: nil,
+      date: nil,
+      author: nil,
+      text: nil,
+      tables: [],
+      read: "not read: " <> why
+    }
+
+  # a spreadsheet: its own text says what is in it, and each table has a document
+  defp tables(tables, key, name) do
+    words = words(name)
+    most = most_rows()
+
+    tables =
+      for {sheet, rows} <- tables, rows != [] do
+        # what Excel calls a sheet that nobody named says less than the file's name
+        called =
+          if sheet == nil or (sheet =~ ~r/\ASheet ?\d+\z/i and length(tables) == 1), do: words, else: clean(sheet)
+
+        Table.new("#{key}##{called}", called, rows, most)
+      end
+
+    left =
+      for %{left: n} = t when n > 0 <- tables,
+          do: "the first #{length(t.rows)} of #{length(t.rows) + n} rows of #{t.name}"
+
+    text = Enum.map_join(tables, "\n", &"#{&1.name}: #{length(&1.rows)} rows of #{Enum.join(&1.columns, ", ")}.")
+
+    cond do
+      tables == [] ->
+        unread(key, name, "there is nothing in its cells")
+
+      Enum.any?(
+        tables,
+        &(&1 |> Table.stated(%{key: key, words: words}) |> elem(2) |> Map.get("text") |> byte_size() >
+              @most_text_mb * 1_000_000)
+      ) ->
+        unread(key, name, "there are more than #{@most_text_mb} MB of text in it")
+
+      true ->
+        read = if left == [], do: "whole", else: "in part: #{Enum.join(left, ", ")}"
+        %{unread(key, name, "") | text: text, read: read, tables: tables}
+    end
+  end
+
+  defp most_rows do
+    case Integer.parse(System.get_env("GRAPHBOARD_ROWS", "")) do
+      {n, ""} when n > 0 -> n
+      _ -> @rows
     end
   end
 
@@ -202,6 +300,38 @@ defmodule Graphboard.Source.Folder do
     end
   end
 
+  defp kind(".xlsx", dir, walls) do
+    part = fn name ->
+      case Outside.run(dir, walls, ["unzip", "-p", "in", name]) do
+        {:error, {_, _}} -> {:ok, nil}
+        other -> other
+      end
+    end
+
+    case start(dir) do
+      <<0x50, 0x4B, _::binary>> ->
+        with {:ok, tables} <- within(fn -> Sheet.excel(part) end),
+             do: {:tables, for({name, rows} <- tables, do: {name, clear(rows)})}
+
+      <<0xD0, 0xCF, _::binary>> ->
+        {:error, "it is locked with a password, or an old Excel file under a new name"}
+
+      _ ->
+        {:error, "it is broken, or not an Excel file"}
+    end
+  end
+
+  defp kind(ext, dir, _) when ext in [".csv", ".tsv"] do
+    case dir |> Path.join("in") |> File.read!() |> decode() do
+      nil ->
+        {:error, "it is not text"}
+
+      text ->
+        with {:ok, rows} <- within(fn -> text |> tidy() |> Sheet.values(if(ext == ".tsv", do: "\t")) end),
+             do: {:tables, [{nil, rows}]}
+    end
+  end
+
   defp kind(ext, dir, _) when ext in [".txt", ".md", ".markdown"] do
     text = dir |> Path.join("in") |> File.read!() |> decode()
 
@@ -243,6 +373,10 @@ defmodule Graphboard.Source.Folder do
         {:error, "reading it took longer than 60 s"}
     end
   end
+
+  # no marks that Postgres does not take
+  defp clear(rows),
+    do: for({n, cells} <- rows, do: {n, Map.new(cells, fn {i, v} -> {i, if(is_binary(v), do: tidy(v), else: v)} end)})
 
   defp start(dir), do: File.open!(Path.join(dir, "in"), [:read, :binary], &IO.binread(&1, 8))
 
@@ -306,6 +440,8 @@ defmodule Graphboard.Source.Folder do
     %{
       key: key,
       name: name,
+      words: words(name),
+      tables: [],
       title: title,
       pages: more.pages,
       date: List.first(dates),

@@ -1,7 +1,8 @@
 defmodule Graphboard.Step.Embed do
   @moduledoc """
   Gives passages their vectors (`Graphboard.Embedder`), by which recall finds what is alike without the same words. It needs `write` on a
-  board. After a change of model, start it again: every passage is then done anew.
+  board. After a change of model, start it again: every passage is then done anew. Of a document that changed, only the passages that
+  have none.
   """
   @behaviour Graphboard.Step
   alias Graphboard.{DB, Embedder}
@@ -15,8 +16,11 @@ defmodule Graphboard.Step.Embed do
 
     case DB.as(step["principal"], may) do
       {:ok, %{"may" => true}} ->
-        changes
-        |> Enum.flat_map(& &1["passages"])
+        # the stream has each document's beginning, where all its passages are done, so a new model gets to every one
+        {added, changed} = Enum.split_with(changes, &(&1["op"] == "added"))
+        added = Enum.flat_map(added, & &1["passages"])
+
+        (added ++ (changed |> Enum.flat_map(& &1["passages"]) |> bare(step)))
         |> Enum.uniq_by(& &1["id"])
         |> Enum.reduce_while(:ok, fn passage, :ok ->
           with {:ok, _} <- embed(passage, step), do: {:cont, :ok}, else: (error -> {:halt, error})
@@ -28,6 +32,15 @@ defmodule Graphboard.Step.Embed do
       error ->
         error
     end
+  end
+
+  defp bare([], _), do: []
+
+  defp bare(passages, step) do
+    sql = "select id from graphboard.passage where id = any($1::text[]::uuid[]) and embedding is null"
+    {:ok, rows} = DB.as(step["principal"], fn -> DB.all(sql, [Enum.map(passages, & &1["id"])]) end)
+    bare = MapSet.new(rows, & &1["id"])
+    Enum.filter(passages, &(&1["id"] in bare))
   end
 
   # One at a time, so that a question waits for one at most: a small server takes what it is sent in turn. A passage that was
