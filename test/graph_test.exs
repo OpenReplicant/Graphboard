@@ -319,4 +319,15 @@ defmodule Graphboard.GraphTest do
     assert Enum.map(near, & &1["key"]) == ["one", "two"]
     assert {:ok, %{"nodes" => [%{"status" => "retired"}]}} = Graph.neighbours(ann["id"], [old], hops: 0)
   end
+
+  test "an id is an id also when its bytes are letters, and a text of 16 bytes is a text", %{ann: ann, board: b} do
+    id = "41424344-4546-4748-494a-4b4c4d4e4f50"
+
+    {:ok, _} =
+      DB.as(ann["id"], fn ->
+        DB.all("insert into graphboard.node (id, board, type, key, name, origin) values ($1::text::uuid, $2::text::uuid, 'Thing', 'k', $3, 't')", [id, b, <<1, "fifteen letters">>])
+      end)
+
+    assert {:ok, %{"nodes" => [%{"id" => ^id, "name" => <<1, "fifteen letters">>}]}} = Graph.neighbours(ann["id"], [id])
+  end
 end

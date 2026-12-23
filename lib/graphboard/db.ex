@@ -97,25 +97,32 @@ defmodule Graphboard.DB do
   @doc "Rows as maps, inside `as/2`."
   def all(sql, params \\ []) do
     conn = Process.get(@pool) || raise "a query outside Graphboard.DB.as/2"
-    rows(Postgrex.query!(conn, sql, params))
+    query(conn, sql, params)
   end
 
   def one(sql, params \\ []), do: sql |> all(params) |> List.first()
 
   @doc "For this program itself, not for a principal, as `graphboard_server`: whose a key or session is, the change stream and pgGraph's index."
-  def system(sql, params \\ []), do: @own |> Postgrex.query!(sql, params) |> rows()
+  def system(sql, params \\ []), do: query(@own, sql, params)
 
   @doc "As `system/2`, for what checks a password."
-  def door(sql, params), do: @door |> Postgrex.query!(sql, params) |> rows()
+  def door(sql, params), do: query(@door, sql, params)
 
-  defp rows(%{rows: nil}), do: []
-  defp rows(%{columns: columns, rows: rows}), do: for(row <- rows, do: columns |> Enum.zip(row) |> Map.new(&value/1))
+  defp query(conn, sql, params) do
+    case Postgrex.prepare_execute!(conn, "", sql, params) do
+      {_, %{rows: nil}} ->
+        []
 
-  # an id is 16 bytes in Postgres's own form; outside this module it is text
-  defp value({name, <<_::128>> = id}),
-    do: if(String.valid?(id) and String.printable?(id), do: {name, id}, else: {name, uuid(id)})
+      {query, %{columns: columns, rows: rows}} ->
+        columns = Enum.zip(columns, query.result_oids)
+        for row <- rows, do: columns |> Enum.zip(row) |> Map.new(fn {{name, type}, value} -> {name, value(type, value)} end)
+    end
+  end
 
-  defp value(pair), do: pair
+  # an id is 16 bytes in Postgres's own form; outside this module it is text. Its type tells it, since 16 bytes may be a word too
+  @uuid 2950
+  defp value(@uuid, <<_::128>> = id), do: uuid(id)
+  defp value(_, value), do: value
 
   def uuid(<<a::binary-4, b::binary-2, c::binary-2, d::binary-2, e::binary-6>>),
     do: Enum.map_join([a, b, c, d, e], "-", &Base.encode16(&1, case: :lower))
