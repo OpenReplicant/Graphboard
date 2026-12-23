@@ -29,7 +29,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | Interface | Promises | Checked by |
 | --- | --- | --- |
 | `add` | things, links and documents in one call, all or nothing; the same call again changes nothing | tests |
-| `forget` | things and documents are gone, with their links and words | tests |
+| `forget` | things and documents are gone, with their links and words, also from the change log, which keeps only that something of that kind was there, and who removed it when | tests |
 | `recall` | the passages that fit a question best: by words, by likeness when there is an embedder, by the things it names | tests; the look-up questions, against Cognee |
 | `neighbours` | what is linked to these things, a few links out | tests |
 | `view` | text for a model, with where each line is from | tests |

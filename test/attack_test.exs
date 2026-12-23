@@ -132,4 +132,69 @@ defmodule Graphboard.AttackTest do
       end
     end
   end
+
+  # every row that Postgres has, of every table, as text
+  defp everything do
+    uri = URI.parse(System.fetch_env!("GRAPHBOARD_DATABASE_URL"))
+    [user, password] = String.split(uri.userinfo, ":")
+    {:ok, pid} = Postgrex.start_link(hostname: uri.host, port: uri.port, username: user, password: password, database: "postgres")
+    tables = "select format('%I.%I', schemaname, tablename) from pg_tables where schemaname in ('graphboard', 'graph', 'public')"
+
+    text =
+      for [table] <- Postgrex.query!(pid, tables, []).rows, into: %{} do
+        {table, inspect(Postgrex.query!(pid, "select t::text from #{table} t", []).rows, limit: :infinity, printable_limit: :infinity)}
+      end
+
+    GenServer.stop(pid)
+    text
+  end
+
+  test "what is forgotten is in no table any more, and whoever follows is told that it went", %{ann: ann, board: b, n: n} do
+    who = "Zebedee#{n}"
+
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "nodes" => [
+          %{"type" => "Turn", "key" => "t-#{who}", "name" => "Call #{who}", "props" => %{"phone" => "of #{who}"}},
+          thing("dentist")
+        ],
+        "documents" => [%{"uri" => "ledger:#{who}", "title" => who, "text" => "Call #{who}, the dentist", "about" => ["Turn", "t-#{who}"]}]
+      })
+
+    # it was changed too, and linked
+    {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [%{"type" => "Turn", "key" => "t-#{who}", "name" => "Ring #{who}"}]})
+    {:ok, _} = Graph.add(ann["id"], b, %{"edges" => [%{"source" => ["Turn", "t-#{who}"], "relation" => "about", "target" => ["Thing", "dentist"], "props" => %{"why" => who}}]})
+    assert Enum.count(everything(), fn {_, rows} -> rows =~ who end) >= 4
+    turn = id(ann, b, "t-#{who}")
+    {:ok, %{"cursor" => before}} = Changes.since(ann["id"], nil, 5000)
+
+    assert {:ok, %{"nodes" => 1, "documents" => 1}} =
+             Graph.forget(ann["id"], "anns#{n}", %{"nodes" => [["Turn", "t-#{who}"]], "documents" => ["ledger:#{who}"]})
+
+    assert for({table, rows} <- everything(), rows =~ who, do: table) == []
+    {:ok, %{"changes" => changes}} = Changes.since(ann["id"], before, 5000)
+    assert %{"op" => "removed", "by" => by, "data" => %{"type" => "Turn"} = data} = Enum.find(changes, &(&1["id"] == turn))
+    assert by == ann["id"] and map_size(data) == 1
+    assert Enum.count(changes, &(&1["op"] == "removed" and &1["what"] == "document")) == 1
+  end
+
+  test "a document that is forgotten takes the links that were drawn from its words", %{ann: ann, board: b, n: n} do
+    document = &%{"uri" => &1, "text" => &2, "about" => ["Thing", "talk"]}
+
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "nodes" => [thing("talk"), thing("illness"), thing("weather"), thing("stated")],
+        "edges" => [link("talk", "about", "stated")],
+        "documents" => [document.("a", "the illness, the weather, stated"), document.("b", "the weather")]
+      })
+
+    linked = fn ->
+      {:ok, %{"nodes" => nodes}} = Graph.neighbours(ann["id"], [id(ann, b, "talk")])
+      nodes |> Enum.map(& &1["key"]) |> Enum.sort()
+    end
+
+    assert linked.() == ~w(illness stated talk weather)
+    {:ok, _} = Graph.forget(ann["id"], "anns#{n}", %{"documents" => ["a"]})
+    assert linked.() == ~w(stated talk weather)
+  end
 end

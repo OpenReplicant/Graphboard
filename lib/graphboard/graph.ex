@@ -222,7 +222,8 @@ defmodule Graphboard.Graph do
 
   @doc """
   Forgets things (`"nodes"`: `[type, key]`), with their links, and documents (`"documents"`: their `uri`s) of a board; `"all" => true`
-  forgets the board itself, which takes `manage`. What it was stays in the change log, without its text, unless the board goes.
+  forgets the board itself, which takes `manage`. The change log keeps that something of this kind was there and was removed, not what it
+  was. A thing that a document is about is another thing: forget it too, if its name should go.
   """
   def forget(principal, board, %{"all" => true}) do
     DB.as(principal, fn ->
@@ -245,6 +246,7 @@ defmodule Graphboard.Graph do
 
         %{"id" => id} ->
           nodes = id |> ids(List.wrap(what["nodes"])) |> Map.values()
+          unlink(id, List.wrap(what["documents"]))
 
           %{
             "nodes" =>
@@ -264,6 +266,20 @@ defmodule Graphboard.Graph do
           }
       end
     end)
+  end
+
+  # the links that were only drawn because these documents name something
+  defp unlink(board, documents) do
+    DB.all(
+      """
+      with gone as (select id, about from graphboard.document where board = $1::text::uuid and uri = any($2))
+      delete from graphboard.edge e using gone g
+       where e.board = $1::text::uuid and e.source = g.about and e.status = 'provisional' and e.origin like '%: named in the text'
+         and not exists (select from graphboard.document d join graphboard.passage p on p.document = d.id join graphboard.mention m on m.passage = p.id
+                          where d.about = e.source and m.node = e.target and d.id not in (select id from gone))
+      """,
+      [board, documents]
+    )
   end
 
   @doc """
