@@ -47,7 +47,8 @@ Access is kept in Postgres (row security), so no interface can forget it.
 - **The server** signs in to Postgres as `graphboard_server`. By itself it can read the change log (which has names and properties,
   but no passages), make pgGraph's index and call the sign-in functions. For all else it becomes `graphboard_app` for one principal and one
   transaction. The superuser in `GRAPHBOARD_DATABASE_URL` is used only at the start. This guards against a mistake in a query. It does not
-  guard against somebody who has taken over the server, who can name any principal.
+  guard against somebody who has taken over the server, who can name any principal. In another program's node (`Graphboard` as a child) that
+  is everything else in the node.
 - **A program** gives its key to `/api` as a bearer token.
 - **A person** signs in on the page. The functions in `priv/sql/004_sign_in.sql` do it, for any program with that login: `sign_in`,
   `signed_in`, `sign_out`, `set_password`. Passwords are kept as bcrypt, and of a session's token only the hash.

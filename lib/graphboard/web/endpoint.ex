@@ -5,10 +5,7 @@ defmodule Graphboard.Web.Endpoint do
   @session [store: :cookie, key: "_graphboard", signing_salt: "session", same_site: "Strict"]
 
   @doc false
-  def child do
-    [port, bind] = for k <- [:port, :bind], do: Application.fetch_env!(:graphboard, k)
-    {:ok, ip} = bind |> to_charlist() |> :inet.parse_address()
-
+  def child(port, ip) do
     {
       __MODULE__,
       # new at each start: an open page then loads itself again. Who is signed in is not kept with it, but in Postgres
