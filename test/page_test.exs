@@ -122,15 +122,16 @@ defmodule Graphboard.PageTest do
       page = open(ann)
       {:ok, _} = Graph.add(agent["id"], b, %{"edges" => [link("elm#{n}", "about", "oak#{n}")]})
       name = agent["name"]
-      assert_push_event page, "changed", %{"by" => [%{kind: "agent", name: ^name, me: false}]}, 3_000
+      assert %{kind: "agent", me: false} = pushed_by(page, name)
       told = page |> element("#told") |> render()
       assert told =~ ~s(class="by agent")
 
+      # this parser leaves out the space between two elements
       assert LazyHTML.from_fragment(told) |> LazyHTML.text() |> String.replace(~r/\s+/, " ") =~
-               "#{name} linked elm#{n} to oak#{n} (about)"
+               "#{name} linked elm#{n} to oak#{n}(about)"
 
       # it can be followed to the thing
-      assert page |> element(~s(#told button[phx-value-id="#{oak}"])) |> render_click() =~ ~s(id="thing")
+      assert page |> element(~s(#told li:last-child button[phx-value-id="#{oak}"])) |> render_click() =~ ~s(id="thing")
       {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("ash#{n}")]})
       assert soon(page, "ash#{n}")
       assert page |> element("#told") |> render() =~ "<b>You</b>"
@@ -190,6 +191,12 @@ defmodule Graphboard.PageTest do
     page = open(bob)
     render_hook(page, "history", %{"after" => nil})
     assert_reply page, %{rows: [], more: false}
+  end
+
+  # what others did just before may be told with it, or by itself first
+  defp pushed_by(page, name) do
+    assert_push_event page, "changed", %{"by" => by}, 3_000
+    Enum.find(by, &(&1.name == name)) || pushed_by(page, name)
   end
 
   defp soon_history(page, fun) do

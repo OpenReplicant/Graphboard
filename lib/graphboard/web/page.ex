@@ -133,12 +133,19 @@ defmodule Graphboard.Web.Page do
       for {id, theirs} <- Enum.group_by(changes, & &1["by"]),
           do: Map.put(News.whose(people, id), :ids, theirs |> Enum.map(& &1["id"]) |> Enum.uniq())
 
+    # what was made before the time that is asked for may be told only now
+    since = s.assigns.since
+    kept = if since, do: Enum.filter(changes, &(DateTime.compare(&1["at"], since) != :lt)), else: changes
+
     s =
       s
-      |> lines(changes)
+      |> lines(kept)
       |> assign(fresh: if(s.assigns.changes?, do: [], else: Enum.take(News.lines(me, changes) ++ s.assigns.fresh, 3)))
       |> update(:unread, &if(s.assigns.changes?, do: 0, else: &1 + length(changes)))
-      |> push_event("changed", Map.merge(now, %{"gone" => gone, "by" => by}))
+      |> push_event(
+        "changed",
+        Map.merge(now, %{"gone" => gone, "by" => by, "kept" => if(since, do: Enum.map(kept, & &1["id"]), else: [])})
+      )
 
     open = s.assigns.open
     {:noreply, if(open && Enum.any?(changes, &(&1["id"] == open.node["id"])), do: open(s, open.node["id"]), else: s)}
@@ -372,7 +379,7 @@ defmodule Graphboard.Web.Page do
     ~H"""
     <p class={["by", @line.by.kind]}>
       <b>{if @line.by.me, do: "You", else: @line.by.name}</b>
-      <%= for part <- @line.said do %>{" "}
+      <%= for part <- @line.said do %>
         <%= case part do %>
           <% %{relation: r} -> %>
             <span class="quiet">({words(r)})</span>

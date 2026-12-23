@@ -108,7 +108,7 @@
         for (const [id, own] of marks) this.rings.push({ id, kind, at: now + (still.matches ? 0 : Math.min(i++ * 60, 900)), name: (own || tags === 1 && i === 1) && marks.size <= 24 ? name : null });
         if (kind === "agent" && this.follow && !this.focus && !this.asked && !this.time && marks.size && marks.size < 40) requestAnimationFrame(() => this.frame(new Set([...marks.keys(), ...this.top()])));
       }
-      if (this.only) { for (const { ids } of d.by) for (const id of ids) this.keepOne(id); }
+      if (this.only) for (const id of d.kept) this.keepOne(id);
       if (this.time) this.more();
       this.wake();
     },
