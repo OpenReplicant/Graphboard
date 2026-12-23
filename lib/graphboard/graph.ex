@@ -311,7 +311,8 @@ defmodule Graphboard.Graph do
   @doc """
   The passages that fit `query` best, and the things it names. Rankings are joined (reciprocal rank): the words in common; the
   passages on what the query names, above all those whose document is about it; and, when there is an embedder that answers in time
-  (`Graphboard.Embedder`), those that are most like it. Options: `:boards` (names; all that the caller may read), `:limit` (8).
+  (`Graphboard.Embedder`), those that are most like it. Options: `:boards` (names; all that the caller may read), `:limit` (8),
+  `:per_document` (the most passages of one document; no bound without it. 1 suits short documents, such as what was said in a conversation).
   Of the question the first 4,000 characters are read.
   """
   def recall(principal, query, opts \\ []) do
@@ -343,13 +344,15 @@ defmodule Graphboard.Graph do
           -- what is about a thing that was named counts twice
           ours as (select p.id, row_number() over (order by p.n, p.id) as r from p join graphboard.document d on d.id = p.document
                     where d.about = any($2::text[]::uuid[]) and p.n < 3 limit 60),
-          best as (select id, sum(1.0 / (20 + r)) as score from (select * from words union all select * from things union all select * from ours
-                     union all select p.id, a.r from unnest($5::text[]) with ordinality a(id, r) join p on p.id = a.id::uuid) x group by id order by 2 desc, 1 limit $4)
+          fits as (select id, sum(1.0 / (20 + r)) as score from (select * from words union all select * from things union all select * from ours
+                     union all select p.id, a.r from unnest($5::text[]) with ordinality a(id, r) join p on p.id = a.id::uuid) x group by id),
+          best as (select id, score from (select f.*, row_number() over (partition by p.document order by f.score desc, f.id) as nth from fits f join p using (id)) y
+                    where $6::int is null or nth <= $6 order by score desc, id limit $4)
           select p.id, p.text, d.title, d.uri, p.place, d.said_at, b.name as board, best.score::float8 as score
             from best join graphboard.passage p on p.id = best.id join graphboard.document d on d.id = p.document join graphboard.board b on b.id = p.board
            order by best.score desc, p.id
           """,
-          [query, Enum.map(named, & &1["id"]), opts[:boards], opts[:limit] || 8, alike]
+          [query, Enum.map(named, & &1["id"]), opts[:boards], opts[:limit] || 8, alike, opts[:per_document]]
         )
 
       %{"named" => named, "passages" => passages}

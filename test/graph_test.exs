@@ -118,6 +118,25 @@ defmodule Graphboard.GraphTest do
     assert {:ok, %{"passages" => [%{"uri" => "rare"} | _]}} = Graph.recall(ann["id"], "engine thermostat")
   end
 
+  test "no more passages of one document than asked for, and then the next document's", %{ann: ann, board: b, n: n} do
+    long = Enum.map_join(1..4, "\n\n", &"Part #{&1} on the quokka. #{String.duplicate("It eats leaves. ", 60)}")
+    short = "A quokka was also seen once by someone who said much else about the day and little about it."
+
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "documents" => [%{"uri" => "long", "text" => long}, %{"uri" => "short", "text" => short}]
+      })
+
+    found = fn opts ->
+      {:ok, %{"passages" => passages}} = Graph.recall(ann["id"], "quokka", [boards: ["anns#{n}"]] ++ opts)
+      Enum.frequencies_by(passages, & &1["uri"])
+    end
+
+    assert %{"long" => 4, "short" => 1} = found.([])
+    assert found.(per_document: 1) == %{"long" => 1, "short" => 1}
+    assert found.(per_document: 2, limit: 3) == %{"long" => 2, "short" => 1}
+  end
+
   test "a document ties what it is about to what it names, provisionally, unless a source has said how", %{
     ann: ann,
     board: b,
