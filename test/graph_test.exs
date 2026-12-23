@@ -137,6 +137,36 @@ defmodule Graphboard.GraphTest do
     assert found.(per_document: 2, limit: 3) == %{"long" => 2, "short" => 1}
   end
 
+  test "how recall ranks can be said with the question, within bounds", %{ann: ann, board: b, n: n} do
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "documents" => [
+          %{
+            "uri" => "often",
+            "text" => "Wombat, wombat, wombat, wombat. " <> Enum.map_join(1..40, " ", &"item#{&1}")
+          },
+          %{"uri" => "once", "text" => "A wombat."}
+        ]
+      })
+
+    first = fn ranking ->
+      {:ok, %{"passages" => [%{"uri" => uri} | _]}} =
+        Graph.recall(ann["id"], "wombat", boards: ["anns#{n}"], ranking: ranking)
+
+      uri
+    end
+
+    # length counts for all, then for nothing
+    assert first.(%{"b" => 1, "k1" => 5}) == "once"
+    assert first.(%{"b" => 0, "k1" => 5}) == "often"
+
+    assert {:ok, %{"passages" => [_]}} =
+             Graph.recall(ann["id"], "wombat", boards: ["anns#{n}"], ranking: %{"depth" => 1})
+
+    for wrong <- [%{"b" => 2}, %{"k1" => "1"}, %{"depth" => 1.5}, %{"depth" => 0}, %{"x" => 1}, [1], "b"],
+        do: assert({:error, "ranking" <> _} = Graph.recall(ann["id"], "wombat", ranking: wrong))
+  end
+
   test "a document ties what it is about to what it names, provisionally, unless a source has said how", %{
     ann: ann,
     board: b,

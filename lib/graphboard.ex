@@ -13,6 +13,8 @@ defmodule Graphboard do
   - `:key`, the key of the owner. Without one the owner is as the database has them;
   - `:owner` ("owner"), `:port` (8120) and `:bind` (`{127, 0, 0, 1}`);
   - `:embedder_url`, a server with OpenAI's `/v1/embeddings`, for recall by likeness, and `:embedder_model` (`Graphboard.Embedder`);
+    `:embedder_wait` (1,000 ms), how long a recall waits for it before it goes by words and names alone;
+  - `:passage_chars` (1,200), about how long the passages of a document are that is added from now on;
   - `:companion`, what is beside the graph on the page (`Graphboard.Web.Companion`).
 
   Give `:url` and `:key` as functions of no arguments, which are called where they are used, so no child specification,
@@ -41,7 +43,9 @@ defmodule Graphboard do
         bind: {127, 0, 0, 1},
         companion: nil,
         embedder_url: nil,
-        embedder_model: "qwen3-embedding-0.6b"
+        embedder_model: "qwen3-embedding-0.6b",
+        embedder_wait: 1_000,
+        passage_chars: 1_200
       ])
 
     opts[:url] || raise ArgumentError, "Graphboard needs the :url of its database"
@@ -54,7 +58,12 @@ defmodule Graphboard do
 
     if opts[:companion], do: Application.put_env(:graphboard, :companion, opts[:companion])
 
-    Graphboard.Embedder.set(opts[:embedder_url], opts[:embedder_model])
+    for k <- [:embedder_wait, :passage_chars],
+        not (is_integer(opts[k]) and opts[k] > 0),
+        do: raise(ArgumentError, "#{inspect(k)} is a whole number above 0")
+
+    Graphboard.Embedder.set(opts[:embedder_url], opts[:embedder_model], opts[:embedder_wait])
+    Application.put_env(:graphboard, :passage_chars, opts[:passage_chars])
 
     Supervisor.init(
       [

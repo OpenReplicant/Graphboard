@@ -97,6 +97,8 @@ defmodule Graphboard.SourceTest do
     assert first["text"] == "On 2026-12-20 15:03 UTC Pat wrote: why?\nand how\nThe assistant answered: because"
     assert %{"uri" => "ledger:a/2", "about" => ["Turn", "a/2"], "said_at" => "2026-12-20T15:03:30.668812Z"} = first
     assert long["text"] =~ ~r/wrote: é{3000} \[cut\]\nThe assistant answered: long\z/u
+    assert %{"documents" => [%{"text" => short} | _]} = Source.Ledger.read(Enum.join(lines, "\n"), "a", "Pat", 4)
+    assert short =~ "Pat wrote: why? [cut]\nThe assistant answered: beca [cut]"
 
     file = Path.join(System.tmp_dir!(), "ledger-#{n}")
     on_exit(fn -> File.rm(file) end)

@@ -12,7 +12,7 @@ defmodule Graphboard.Web.API do
   | --- | --- | --- |
   | `POST /add` | `board` (a name, made if new), `origin`, `nodes`, `edges`, `documents` | how many of each are new or changed, and the ends of links that were `missing` |
   | `POST /forget` | `board` (a name), `nodes` (`[type, key]`), `documents` (uris), or `all`: true for the whole board | how many were forgotten |
-  | `POST /recall` | `query`, `boards`, `limit`, `per_document` (the most passages of one document) | `passages`, each with the `uri` of its document and its `place` in it (a page, or the headings above), and what the query `named` |
+  | `POST /recall` | `query`, `boards`, `limit`, `per_document` (the most passages of one document), `ranking` (`Graphboard.Graph.recall/3`) | `passages`, each with the `uri` of its document and its `place` in it (a page, or the headings above), and what the query `named` |
   | `POST /named` | `text` | the known things it names, each with its `title` and the name of its board, `on` |
   | `POST /neighbours` | `ids`, `hops` (0 for the things alone), `limit`; to follow only some links: `links` (kinds) or `vocabularies`, and `way` (`out`, `in`, `both`) | `nodes`, each with how many `links` it has, and `edges` |
   | `POST /view` | `view` (`about`), `ids` or `text`, `boards`, `max` | `text` |
@@ -83,7 +83,12 @@ defmodule Graphboard.Web.API do
       do:
         answer(
           conn,
-          Graph.recall(me(conn), p["query"], boards: p["boards"], limit: p["limit"], per_document: p["per_document"])
+          Graph.recall(me(conn), p["query"],
+            boards: p["boards"],
+            limit: p["limit"],
+            per_document: p["per_document"],
+            ranking: p["ranking"]
+          )
         ),
       else: answer(conn, {:error, "a query is needed"})
   end

@@ -5,7 +5,14 @@ defmodule Graphboard.Graph do
   """
   alias Graphboard.{DB, Embedder, Names}
 
-  @passage 1_200
+  # how recall ranks: the least and most that each number may be, and what it is when nobody says
+  @ranking %{
+    "k1" => {0, 10, 1.2},
+    "b" => {0, 1, 0.75},
+    "rrf_k" => {1, 1_000, 20},
+    "depth" => {1, 1_000, 60},
+    "common" => {1, 100_000, 60}
+  }
   # the most that is read of a heading, which is kept with each passage under it, and of a question
   @heading 200
   @question 4_000
@@ -215,13 +222,15 @@ defmodule Graphboard.Graph do
   end
 
   defp pieces(section) do
+    most = Application.get_env(:graphboard, :passage_chars, 1_200)
+
     [~r/\n\s*\n/, ~r/\n/, ~r/(?<=[.!?;|])\s+/]
     |> Enum.reduce([section], fn cut, parts ->
-      Enum.flat_map(parts, &if(String.length(&1) > @passage, do: String.split(&1, cut), else: [&1]))
+      Enum.flat_map(parts, &if(String.length(&1) > most, do: String.split(&1, cut), else: [&1]))
     end)
     |> Enum.flat_map(fn p ->
-      if String.length(p) > 2 * @passage,
-        do: p |> String.graphemes() |> Enum.chunk_every(@passage) |> Enum.map(&Enum.join/1),
+      if String.length(p) > 2 * most,
+        do: p |> String.graphemes() |> Enum.chunk_every(most) |> Enum.map(&Enum.join/1),
         else: [p]
     end)
     |> Enum.reject(&(String.trim(&1) == ""))
@@ -229,7 +238,7 @@ defmodule Graphboard.Graph do
       nil,
       fn
         p, nil -> {:cont, p}
-        p, acc when byte_size(acc) + byte_size(p) > @passage -> {:cont, String.trim(acc), p}
+        p, acc when byte_size(acc) + byte_size(p) > most -> {:cont, String.trim(acc), p}
         p, acc -> {:cont, acc <> "\n" <> p}
       end,
       fn
@@ -312,17 +321,39 @@ defmodule Graphboard.Graph do
   The passages that fit `query` best, and the things it names. Rankings are joined (reciprocal rank): the words in common; the
   passages on what the query names, above all those whose document is about it; and, when there is an embedder that answers in time
   (`Graphboard.Embedder`), those that are most like it. Options: `:boards` (names; all that the caller may read), `:limit` (8),
-  `:per_document` (the most passages of one document; no bound without it. 1 suits short documents, such as what was said in a conversation).
+  `:per_document` (the most passages of one document; no bound without it. 1 suits short documents, such as what was said in a conversation),
+  and `:ranking`, for whoever compares ways to rank: a map of any of `"k1"` (1.2) and `"b"` (0.75), BM25's numbers for a word that is repeated and for a
+  long passage; `"rrf_k"` (20), how little the first places count above the later ones when the rankings are joined; `"depth"` (60), how many places of
+  each ranking count; and `"common"` (60), in how many passages a name may be and still tell which are meant.
   Of the question the first 4,000 characters are read.
   """
   def recall(principal, query, opts \\ []) do
+    with {:ok, ranking} <- ranking(opts[:ranking] || %{}), do: recall(principal, query, opts, ranking)
+  end
+
+  defp ranking(%{} = given) do
+    wrong =
+      for {k, v} <- given,
+          not match?(%{^k => {least, most, _}} when is_number(v) and v >= least and v <= most, @ranking),
+          do: k
+
+    whole = for k <- ~w(rrf_k depth common), v = given[k], not is_integer(v), do: k
+
+    if wrong ++ whole == [],
+      do: {:ok, Map.new(@ranking, fn {k, {_, _, usual}} -> {k, given[k] || usual} end)},
+      else: {:error, "ranking has k1 (0 to 10), b (0 to 1), and as whole numbers rrf_k, depth (1 to 1000) and common"}
+  end
+
+  defp ranking(_), do: {:error, "ranking is a map of numbers"}
+
+  defp recall(principal, query, opts, ranking) do
     query = String.slice(query, 0, @question)
     # before the transaction, which would hold a connection while it waits
     vector = Embedder.question(query)
 
     DB.as(principal, fn ->
       named = Names.in_text(query)
-      alike = if vector, do: alike(vector, opts[:boards]), else: []
+      alike = if vector, do: alike(vector, opts[:boards], ranking["depth"]), else: []
 
       passages =
         DB.all(
@@ -333,18 +364,18 @@ defmodule Graphboard.Graph do
           hits as (select p.id, length(p.words) as len, w.lexeme, cardinality(w.positions) as tf
                      from p, q, unnest(p.words) w where p.words @@ q.q and w.lexeme = any(tsvector_to_array(to_tsvector('english', $1)))),
           rare as (select lexeme, ln(1 + (n - count(*) + 0.5) / (count(*) + 0.5)) as idf from hits, (select count(*) as n from p) c group by lexeme, n),
-          words as (select id, row_number() over (order by sum(idf * tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * len / avg))) desc, id) as r
-                      from hits join rare using (lexeme), (select greatest(avg(length(words)), 1) as avg from p) l group by id limit 60),
+          words as (select id, row_number() over (order by sum(idf * tf * ($7::float8 + 1) / (tf + $7::float8 * (1 - $8::float8 + $8::float8 * len / avg))) desc, id) as r
+                      from hits join rare using (lexeme), (select greatest(avg(length(words)), 1) as avg from p) l group by id order by 2 limit $10),
           -- a name that is in very many passages tells nothing about which is meant
           telling as (select t.id from unnest($2::text[]::uuid[]) t(id)
-                       where (select count(*) from (select from graphboard.mention m where m.node = t.id limit 61) x) <= 60),
+                       where (select count(*) from (select from graphboard.mention m where m.node = t.id limit $11::int + 1) x) <= $11::int),
           things as (select p.id, row_number() over (order by coalesce(bool_or(d.about = m.node), false) desc, count(*) desc, max(d.said_at) desc nulls last, p.id) as r
                        from p join graphboard.mention m on m.passage = p.id join graphboard.document d on d.id = p.document
-                      where m.node in (select id from telling) group by p.id limit 60),
+                      where m.node in (select id from telling) group by p.id order by 2 limit $10),
           -- what is about a thing that was named counts twice
           ours as (select p.id, row_number() over (order by p.n, p.id) as r from p join graphboard.document d on d.id = p.document
-                    where d.about = any($2::text[]::uuid[]) and p.n < 3 limit 60),
-          fits as (select id, sum(1.0 / (20 + r)) as score from (select * from words union all select * from things union all select * from ours
+                    where d.about = any($2::text[]::uuid[]) and p.n < 3 order by 2 limit $10),
+          fits as (select id, sum(1.0 / ($9::int + r)) as score from (select * from words union all select * from things union all select * from ours
                      union all select p.id, a.r from unnest($5::text[]) with ordinality a(id, r) join p on p.id = a.id::uuid) x group by id),
           best as (select id, score from (select f.*, row_number() over (partition by p.document order by f.score desc, f.id) as nth from fits f join p using (id)) y
                     where $6::int is null or nth <= $6 order by score desc, id limit $4)
@@ -352,7 +383,8 @@ defmodule Graphboard.Graph do
             from best join graphboard.passage p on p.id = best.id join graphboard.document d on d.id = p.document join graphboard.board b on b.id = p.board
            order by best.score desc, p.id
           """,
-          [query, Enum.map(named, & &1["id"]), opts[:boards], opts[:limit] || 8, alike, opts[:per_document]]
+          [query, Enum.map(named, & &1["id"]), opts[:boards], opts[:limit] || 8, alike, opts[:per_document]] ++
+            Enum.map(~w(k1 b rrf_k depth common), &ranking[&1])
         )
 
       %{"named" => named, "passages" => passages}
@@ -360,10 +392,10 @@ defmodule Graphboard.Graph do
   end
 
   @doc false
-  # Inside `DB.as/2`: the ids of the passages nearest to `vector`, of those the caller may read. The index holds everyone's: what may
+  # Inside `DB.as/2`: the ids of the `near` passages nearest to `vector`, of those the caller may read. The index holds everyone's: what may
   # not be read is passed over after the search, and a few that are far from the others may not be reached by it at all. So whoever may read
   # fewer than `few` has each compared, and only above that is the index used, with room to look further than by default.
-  def alike(vector, boards, few \\ 20_000) do
+  def alike(vector, boards, near, few \\ 20_000) do
     mine =
       "embedding is not null and ($1::text[] is null or board in (select id from graphboard.board where name = any($1)))"
 
@@ -373,9 +405,9 @@ defmodule Graphboard.Graph do
       DB.all(
         """
         with mine as materialized (select id, embedding <=> $2::text::public.vector as far from graphboard.passage where #{mine})
-        select id from mine order by far, id limit 60
+        select id from mine order by far, id limit $3
         """,
-        [boards, vector]
+        [boards, vector, near]
       )
     else
       DB.all(
@@ -383,11 +415,8 @@ defmodule Graphboard.Graph do
       )
 
       DB.all(
-        "select id from graphboard.passage where #{mine} order by embedding <=> $2::text::public.vector limit 60",
-        [
-          boards,
-          vector
-        ]
+        "select id from graphboard.passage where #{mine} order by embedding <=> $2::text::public.vector limit $3",
+        [boards, vector, near]
       )
     end
     |> Enum.map(& &1["id"])

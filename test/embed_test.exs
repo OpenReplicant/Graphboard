@@ -66,6 +66,17 @@ defmodule Graphboard.EmbedTest do
     Enum.map(passages, & &1["uri"])
   end
 
+  test "a recall waits for its question's vector as long as it is set to, then goes by words alone", c do
+    put(c, [{"sofa", "The sofa is red."}])
+    embedder(fn body -> Process.sleep(300) && vectors(body) end)
+    step(c)
+    embedded(c, 1)
+    assert uris(c.ann, "couch") == ["sofa"]
+    Embedder.set(Embedder.url(), "m", 100)
+    assert uris(c.ann, "couch") == []
+    assert uris(c.ann, "sofa") == ["sofa"]
+  end
+
   test "what was there and what comes is embedded, and recall finds what has no word in common", c do
     put(c, [{"sofa", "The sofa is red."}, {"lamp", "A lamp stands outside."}])
     assert uris(c.ann, "couch") == []
@@ -185,7 +196,7 @@ defmodule Graphboard.EmbedTest do
       {:ok, {scans, ids}} =
         DB.as(who["id"], fn ->
           DB.all("select set_config('enable_seqscan', 'off', true), set_config('enable_sort', 'off', true)")
-          ids = Graph.alike(vector, nil, 0)
+          ids = Graph.alike(vector, nil, 60, 0)
 
           {DB.one("select pg_stat_get_xact_numscans('graphboard.passage_embedding_idx'::regclass) as n")["n"], ids}
         end)
