@@ -22,7 +22,7 @@ defmodule Graphboard.Action do
   What was proposed, done and dismissed is kept (`acts/3`), with who, when and why, and what was changed before the yes. What was done is also an
   `Action` in the graph, `about` the thing.
   """
-  alias Graphboard.{DB, Graph, World}
+  alias Graphboard.{Expectation, DB, Graph, World}
 
   @kinds ~w(text number day choice)
   @most_text 10_000
@@ -329,6 +329,10 @@ defmodule Graphboard.Action do
 
       target == nil or lasting == nil ->
         {:error, "the thing is not there, or no longer"}
+
+      # its Discrepancy goes a second after it was put right
+      target["type"] == "Discrepancy" and not Expectation.amiss?(board, target["told"]["expectation"], lasting) ->
+        {:error, "that is as expected by now"}
 
       not DB.one("select graphboard.is_kind($1, $2) as fits", [target["type"], action["type"]])["fits"] ->
         {:error, "#{action["name"]} is for a #{action["type"]}, and that is a #{target["type"]}"}

@@ -144,7 +144,9 @@ defmodule Graphboard.Graph do
       DB.one(
         """
         insert into graphboard.document as d (board, uri, title, hash, said_at, about) values ($1::text::uuid, $2, $3, $4, $5::text::timestamptz, $6::text::uuid)
-        on conflict (board, uri) do update set title = excluded.title, hash = excluded.hash, said_at = excluded.said_at, about = excluded.about where d.hash <> excluded.hash
+        on conflict (board, uri) do update set title = excluded.title, hash = excluded.hash, said_at = excluded.said_at, about = excluded.about
+          -- the same words are to be read again when what they are about was forgotten and has come back
+          where d.hash <> excluded.hash or (excluded.about is not null and d.about is distinct from excluded.about)
         returning id
         """,
         [board, uri, d["title"] || "", hash, d["said_at"], about]
@@ -677,7 +679,7 @@ defmodule Graphboard.Graph do
     said =
       DB.all(
         """
-        select p.text, d.uri, p.place, d.said_at, d.about, t.type = 'Table' as rows from graphboard.passage p join graphboard.document d on d.id = p.document
+        select p.text, d.uri, p.place, d.said_at, d.about, #{rows()} as rows from graphboard.passage p join graphboard.document d on d.id = p.document
           left join graphboard.node t on t.id = d.about
          where (d.about = $1::text::uuid or p.id in (select passage from graphboard.mention where node = $1::text::uuid))
            and ($2::text[] is null or p.board = any($2::text[]::uuid[]))
@@ -839,7 +841,7 @@ defmodule Graphboard.Graph do
   def said(principal, id, limit \\ 5) do
     DB.as(principal, fn ->
       """
-      select p.text, d.uri, p.place, d.title, d.said_at, d.about, t.type = 'Table' as rows from graphboard.mention m join graphboard.passage p on p.id = m.passage
+      select p.text, d.uri, p.place, d.title, d.said_at, d.about, #{rows()} as rows from graphboard.mention m join graphboard.passage p on p.id = m.passage
         join graphboard.document d on d.id = p.document left join graphboard.node t on t.id = d.about where m.node = $1::text::uuid order by d.said_at desc nulls last, p.n limit $2
       """
       |> DB.all([id, limit])
@@ -851,15 +853,34 @@ defmodule Graphboard.Graph do
   # Rows stand together in the text of a table, each on a line, and what is beside this one is of somebody else: of such a passage only the lines that name it
   defp own_lines(passages, id) do
     if Enum.any?(passages, & &1["rows"]) do
-      words = for l <- DB.all("select text from graphboard.label where node = $1::text::uuid", [id]), do: l["text"]
+      # `shared`: a row of another table has this number too, and which of the two is meant there nobody can say
+      words =
+        DB.all(
+          """
+          select l.text, n.key, n.type = 'Row' and exists (select from graphboard.label o join graphboard.node r on r.id = o.node
+                   where o.text = l.text and o.board = l.board and o.node <> l.node and r.type = 'Row') as shared
+            from graphboard.label l join graphboard.node n on n.id = l.node where l.node = $1::text::uuid
+          """,
+          [id]
+        )
+
+      own = fn uri -> for w <- words, not w["shared"] or String.starts_with?(w["key"], uri <> "!"), do: w["text"] end
 
       for p <- passages,
-          text = if(p["rows"] && p["about"] != id, do: lines_with(p["text"], words), else: p["text"]),
+          text = if(p["rows"] && p["about"] != id, do: lines_with(p["text"], own.(p["uri"])), else: p["text"]),
           text != "",
           do: %{p | "text" => text}
     else
       passages
     end
+  end
+
+  # whether a passage is of a table: also when the table itself was forgotten, and its rows are still there
+  defp rows do
+    """
+    (coalesce(t.type = 'Table', false) or exists (select from graphboard.mention x join graphboard.node r on r.id = x.node
+      where x.passage = p.id and r.type = 'Row' and starts_with(r.key, d.uri || '!')))
+    """
   end
 
   defp lines_with(text, words),

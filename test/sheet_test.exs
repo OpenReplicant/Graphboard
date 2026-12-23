@@ -414,4 +414,29 @@ defmodule Graphboard.SheetTest do
     refute_received {:said, _}
     assert id(ann, board, quote)
   end
+
+  test "a row of one file is not told the row of another customer that has the same number", c do
+    %{dir: dir, ann: ann, board: b, n: n} = c
+    put(dir, "invoices-2024.csv", "Invoice No,Customer,Amount\nINV-5#{n},Bell,1840\nINV-6#{n},Bell,2\n")
+    put(dir, "invoices-2025.csv", "Invoice No,Customer,Amount\nINV-5#{n},Cole,77123\nINV-9#{n},Cole,3\n")
+    load(ann["key"], "anns#{n}", ["folder", dir, "office"])
+    assert Source.Folder.read([dir, "office"])["documents"] != []
+    id = id(ann, b, "office/invoices-2024.csv#invoices-2024!INV-5#{n}")
+    {:ok, %{"text" => text}} = Graph.view(ann["id"], "about", %{"ids" => [id]})
+    {:ok, said} = Graph.said(ann["id"], id)
+    refute text <> inspect(said) =~ "77123"
+  end
+
+  test "a table that is forgotten and read again still keeps the rows apart", c do
+    %{dir: dir, ann: ann, board: b, n: n} = c
+    put(dir, "invoices.csv", "Invoice No,Customer,Amount\nINV-3#{n},Bell,1840\nINV-4#{n},Cole,77123\n")
+    load(ann["key"], "anns#{n}", ["folder", dir, "office"])
+
+    # through the public `forget`, and then the folder is read again, unchanged
+    {:ok, _} = Graph.forget(ann["id"], "anns#{n}", %{"nodes" => [["Table", "office/invoices.csv#invoices"]]})
+    load(ann["key"], "anns#{n}", ["folder", dir, "office"])
+    id = id(ann, b, "office/invoices.csv#invoices!INV-3#{n}")
+    {:ok, said} = Graph.said(ann["id"], id)
+    refute inspect(said) =~ "77123"
+  end
 end

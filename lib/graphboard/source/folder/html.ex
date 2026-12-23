@@ -84,14 +84,14 @@ defmodule Graphboard.Source.Folder.Html do
     end
   end
 
-  # what comes after the > that ends a tag; one in quotes does not
+  # what comes after the > that ends a tag; one in a value in quotes does not. A quote elsewhere is a mark like another, as in title=Joe's
   defp tag_end(""), do: ""
   defp tag_end(">" <> rest), do: rest
 
-  defp tag_end(<<q, rest::binary>>) when q in ~c"\"'" do
-    case :binary.split(rest, <<q>>) do
-      [_, more] -> tag_end(more)
-      [_] -> ""
+  defp tag_end("=" <> rest) do
+    case String.trim_leading(rest) do
+      <<q, value::binary>> when q in ~c"\"'" -> value |> past(<<q>>) |> tag_end()
+      value -> tag_end(value)
     end
   end
 

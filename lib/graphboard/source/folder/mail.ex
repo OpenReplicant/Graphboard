@@ -131,6 +131,10 @@ defmodule Graphboard.Source.Folder.Mail do
         if(date && !at, do: ["its date is not understood"], else: []) ++
         if(nameless.(from) > 0, do: ["its sender has no address"], else: []) ++
         if((n = nameless.(to)) > 0, do: ["#{n} of those it is to have no address"], else: []) ++
+        if(length(from) > @recipients,
+          do: ["only the first #{@recipients} of #{length(from)} it is from are linked"],
+          else: []
+        ) ++
         if(length(to) > @recipients,
           do: ["only the first #{@recipients} of #{length(to)} it is to are linked"],
           else: []
@@ -138,7 +142,7 @@ defmodule Graphboard.Source.Folder.Mail do
 
     {:mail,
      %{
-       from: from,
+       from: Enum.take(from, @recipients),
        to: Enum.take(to, @recipients),
        subject: if(subject != "", do: subject),
        day: at && elem(at, 0),
@@ -249,14 +253,20 @@ defmodule Graphboard.Source.Folder.Mail do
     |> String.trim()
   end
 
+  # there may be spaces about an @ and a dot, and nowhere else: two words are not one address
   defp glued(tokens) do
-    Enum.map_join(tokens, fn
-      {:atom, text} -> text
-      {:quoted, text} -> ~s("#{text}")
-      {:comment, _} -> ""
-      :space -> ""
-      mark -> mark
-    end)
+    text =
+      Enum.map_join(tokens, fn
+        {:atom, text} -> text
+        {:quoted, text} -> ~s("#{text}")
+        {:comment, _} -> " "
+        :space -> " "
+        mark -> mark
+      end)
+
+    ~r/"[^"]*"|\s*([@.])\s*/
+    |> Regex.replace(text, fn all, mark -> if mark == "", do: all, else: mark end)
+    |> String.trim()
   end
 
   # small letters: in principle the part before the @ may tell them apart, in practice nobody's does
