@@ -48,6 +48,9 @@ and why ([docs/spec.md](docs/spec.md#a-folder-of-papers)).
 
 With `GRAPHBOARD_EMBEDDER_URL` (a server with OpenAI's `/v1/embeddings` and vectors of 1,024 numbers, such as llama.cpp with
 Qwen3-Embedding-0.6B) there is a step `embed`; give it `write` on the boards that recall should search by likeness.
+A recall asks its `/health` first: when it is away or still starting, words and names answer
+alone, at once. `GRAPHBOARD_EMBEDDER_WAIT` (5000 ms) is the most that is waited for one that is well but does not answer, and `GRAPHBOARD_PASSAGE_CHARS` (1200)
+about how long a passage is, in what is added from then on.
 
 Programs use the API in `lib/graphboard/web/api.ex`, with the key as a bearer token:
 

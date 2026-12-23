@@ -65,32 +65,51 @@ defmodule Graphboard.SourceTest do
     assert said =~ "It was needed." and not (said =~ "Co-Authored-By")
   end
 
-  test "the ledger: what was asked and answered, and nothing of other lines" do
-    line = &(&1 |> JSON.encode!())
+  # Cascode writes these words too, as it goes (its `Cascode.System2.Keep.text/4`): were they others here, reading a ledger would write all of it anew
+  test "the ledger: what was asked and answered, in the words Cascode keeps it in; what was called bad goes", %{
+    ann: ann,
+    n: n
+  } do
+    line = &JSON.encode!(%{"seq" => &1, "at" => "2026-12-20T15:03:30.668812Z", "entry" => &2})
 
-    text =
-      Enum.join(
-        [
-          line.(%{"seq" => 1, "at" => "2026-01-01T00:00:00Z", "entry" => %{"kind" => "run"}}),
-          line.(%{
-            "seq" => 2,
-            "at" => "2026-01-01T00:00:01Z",
-            "entry" => %{
-              "kind" => "decision",
-              "tier" => "system2",
-              "input" => %{"text" => "why?"},
-              "by" => %{"text" => "because"}
-            }
-          }),
-          "{cut off"
-        ],
-        "\n"
-      )
+    said =
+      &%{
+        "kind" => "decision",
+        "tier" => "system2",
+        "action" => &3,
+        "input" => %{"text" => &1},
+        "by" => %{"text" => &2}
+      }
 
-    assert %{
-             "nodes" => [%{"key" => "a/2", "name" => "why?"}],
-             "documents" => [%{"text" => "Asked: why?\n\nAnswered: because"}]
-           } = Source.Ledger.read(text, "a")
+    lines = [
+      line.(1, %{"kind" => "run"}),
+      line.(2, said.("why?\nand how", "because", "reply")),
+      line.(3, said.("sky?", "greenish", "reply")),
+      line.(4, said.("hm", nil, nil)),
+      line.(5, said.(String.duplicate("é", 3001), "long", "reply")),
+      "{cut off"
+    ]
+
+    read = Source.Ledger.read(Enum.join(lines, "\n"), "a", "Pat")
+    assert ["a/2", "a/3", "a/5"] = Enum.map(read["nodes"], & &1["key"])
+    assert %{"name" => "why? and how", "type" => "Turn"} = hd(read["nodes"])
+    [first, _, long] = read["documents"]
+    assert first["text"] == "On 2026-12-20 15:03 UTC Pat wrote: why?\nand how\nThe assistant answered: because"
+    assert %{"uri" => "ledger:a/2", "about" => ["Turn", "a/2"], "said_at" => "2026-12-20T15:03:30.668812Z"} = first
+    assert long["text"] =~ ~r/wrote: é{3000} \[cut\]\nThe assistant answered: long\z/u
+    assert %{"documents" => [%{"text" => short} | _]} = Source.Ledger.read(Enum.join(lines, "\n"), "a", "Pat", 4)
+    assert short =~ "Pat wrote: why? [cut]\nThe assistant answered: beca [cut]"
+
+    file = Path.join(System.tmp_dir!(), "ledger-#{n}")
+    on_exit(fn -> File.rm(file) end)
+    found = fn -> elem(Graph.recall(ann["id"], "greenish", boards: ["anns#{n}"]), 1)["passages"] end
+    File.write!(file, Enum.join(lines, "\n"))
+    assert load(ann["key"], "anns#{n}", ["ledger", file, "a", "Pat"]) =~ "3 things"
+    assert [_] = found.()
+    bad = line.(6, %{"kind" => "outcome", "decision" => 3, "outcome" => %{"result" => "bad", "source" => "person"}})
+    File.write!(file, Enum.join(lines ++ [bad], "\n"))
+    assert load(ann["key"], "anns#{n}", ["ledger", file, "a", "Pat"]) =~ "0 documents"
+    assert [] = found.()
   end
 
   test "names keep what joins them, and end where the sentence does" do

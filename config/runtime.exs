@@ -7,4 +7,6 @@ config :graphboard, :alone,
   port: String.to_integer(System.get_env("GRAPHBOARD_PORT", "8120")),
   bind: System.get_env("GRAPHBOARD_BIND", "127.0.0.1"),
   embedder_url: System.get_env("GRAPHBOARD_EMBEDDER_URL"),
-  embedder_model: System.get_env("GRAPHBOARD_EMBEDDER_MODEL", "qwen3-embedding-0.6b")
+  embedder_model: System.get_env("GRAPHBOARD_EMBEDDER_MODEL", "qwen3-embedding-0.6b"),
+  embedder_wait: String.to_integer(System.get_env("GRAPHBOARD_EMBEDDER_WAIT", "5000")),
+  passage_chars: String.to_integer(System.get_env("GRAPHBOARD_PASSAGE_CHARS", "1200"))

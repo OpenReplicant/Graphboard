@@ -26,7 +26,9 @@ defmodule Graphboard.Application do
           port: alone[:port],
           bind: ip,
           embedder_url: alone[:embedder_url],
-          embedder_model: alone[:embedder_model]
+          embedder_model: alone[:embedder_model],
+          embedder_wait: alone[:embedder_wait],
+          passage_chars: alone[:passage_chars]
         )
     end
   end

@@ -6,24 +6,29 @@ defmodule Graphboard.Embedder do
   """
 
   @ask "Instruct: Given a question, retrieve the passage that answers it\nQuery: "
-  # a recall does without likeness rather than wait longer; a passage can wait for a server that has to wake
-  @question 1_000
+  # a passage can wait for a server that has to start
   @passage 120_000
   @size 1024
 
-  @doc "The server's address, with or without the `/v1` of its API; none, no `embed` step and no recall by likeness."
-  def set(url, model) do
+  @doc "The server's address, with or without the `/v1` of its API (none, no `embed` step and no recall by likeness), its model, and how many ms a recall waits at the most for a question's vector."
+  def set(url, model, wait \\ 5_000) do
     url = if url not in [nil, ""], do: url |> String.trim_trailing("/") |> String.replace_suffix("/v1", "")
     Application.put_env(:graphboard, :embedder_url, url)
     Application.put_env(:graphboard, :embedder_model, model)
+    Application.put_env(:graphboard, :embedder_wait, wait)
   end
 
   def url, do: Application.get_env(:graphboard, :embedder_url)
 
-  @doc "The vector of a question as Postgres reads it, or `nil` when there is no embedder, or none that answers in time."
+  @doc """
+  The vector of a question as Postgres reads it, or `nil` when there is no embedder that answers. Its health is asked first (`/health`, as llama.cpp and
+  vLLM have it): one that is away or still starting is not waited for, and one that is well is, also when it slept and has to wake.
+  """
   def question(text) do
     with url when url != nil <- url(),
-         {:ok, vector} <- vector(url, @ask <> String.slice(text, 0, 4_000), @question) do
+         true <- Graphboard.HTTP.up?(url <> "/health"),
+         {:ok, vector} <-
+           vector(url, @ask <> String.slice(text, 0, 4_000), Application.get_env(:graphboard, :embedder_wait)) do
       vector
     else
       _ -> nil

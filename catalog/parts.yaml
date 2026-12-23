@@ -144,6 +144,20 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: API
 metadata:
+  name: world
+  description: 'what is so, what is expected to come of what is done, and the links learned when it comes out otherwise'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh test/world_test.exs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
   name: http-api
   description: 'the interfaces above as JSON over HTTP, with a key'
 spec:
@@ -450,6 +464,20 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
+  name: world
+  description: 'Observations, rules, predictions, and what is learned from them.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/world.ex'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  providesApis: [world]
+  consumesApis: [access, traverse]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
   name: api
   description: 'JSON over HTTP.'
   annotations: {backstage.io/source-location: 'dir:lib/graphboard/web/api.ex'}
@@ -459,7 +487,7 @@ spec:
   owner: group:default/openreplicant
   system: graphboard
   providesApis: [http-api]
-  consumesApis: [graph-write, recall, traverse, view, changes, steps]
+  consumesApis: [graph-write, recall, traverse, view, changes, steps, world]
   dependsOn: [component:default/sessions]
 ---
 apiVersion: backstage.io/v1alpha1

@@ -4,14 +4,14 @@ defmodule Graphboard.Load do
 
       bin/graphboard-load http://127.0.0.1:8120 git DIR Cascode https://github.com/OpenReplicant/Cascode
       bin/graphboard-load http://127.0.0.1:8120 decisions DIR/DECISIONS.md substrate https://github.com/OpenReplicant/Substrate/blob/main/DECISIONS.md
-      bin/graphboard-load http://127.0.0.1:8120 ledger FILE assistant
+      bin/graphboard-load http://127.0.0.1:8120 ledger FILE assistant Pete
       bin/graphboard-load http://127.0.0.1:8120 folder DIR office
       bin/graphboard-load http://127.0.0.1:8120 sysml model.json
 
   The key is in `GRAPHBOARD_KEY`. `git` and `decisions` go to the board `projects`, `ledger` to `conversations`, `folder` to `papers`,
   `sysml` to `systems`;
   `GRAPHBOARD_BOARD` names another. Read again as often as you like: only what is new changes anything. What has gone from a folder or
-  a model is forgotten.
+  a model is forgotten, and so is an answer in a ledger that was called bad.
   """
   alias Graphboard.Source
 
@@ -28,11 +28,11 @@ defmodule Graphboard.Load do
     source = Map.fetch!(@sources, name)
     key = System.fetch_env!("GRAPHBOARD_KEY")
     board = System.get_env("GRAPHBOARD_BOARD", source.board())
-    {more, data} = args |> source.read() |> Map.put("board", board) |> Map.split(["say", "under"])
+    {more, data} = args |> source.read() |> Map.put("board", board) |> Map.split(["say", "under", "forget"])
     {:ok, _} = Application.ensure_all_started(:inets)
 
     # things first, then the links between them, then the words
-    for part <- parts(data), reduce: %{} do
+    for part <- parts(data), reduce: %{"nodes" => 0, "edges" => 0, "documents" => 0, "missing" => []} do
       sum ->
         Map.merge(sum, ask(url, key, "/api/add", part), fn _, a, b -> if is_integer(a), do: a + b, else: a ++ b end)
     end
@@ -43,6 +43,11 @@ defmodule Graphboard.Load do
     )
 
     if more["under"], do: forget(url, key, board, more["under"], data)
+
+    # what a source names itself: a ledger says that an answer was bad, and what it leaves out may be from elsewhere
+    if (more["forget"] || %{})["documents"] not in [nil, []],
+      do: ask(url, key, "/api/forget", Map.put(more["forget"], "board", board))
+
     Enum.each(more["say"] || [], &IO.puts/1)
   end
 

@@ -6,6 +6,9 @@ defmodule Graphboard.Answers do
   import Plug.Conn
   def init(answer), do: answer
 
+  # it is well
+  def call(%{method: "GET"} = conn, _answer), do: send_resp(conn, 200, "{}")
+
   def call(conn, answer) do
     {:ok, body, conn} = read_body(conn, length: 20_000_000)
     {status, what} = answer.(JSON.decode!(body), Map.new(conn.req_headers))
