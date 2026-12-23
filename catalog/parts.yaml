@@ -159,7 +159,7 @@ apiVersion: backstage.io/v1alpha1
 kind: API
 metadata:
   name: expectations
-  description: 'what should have happened by a day and has not is in the graph for as long as it has not, and what is not understood is never taken for late'
+  description: 'what should be so and is not is in the graph for as long as it is not, and what is not understood is never taken for late'
 spec:
   type: function
   lifecycle: experimental
@@ -493,7 +493,7 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: expectation
-  description: 'What should have happened by a day, checked when something changes and when a day begins.'
+  description: 'What should be so, checked when something changes or is observed and when a day begins.'
   annotations: {backstage.io/source-location: 'dir:lib/graphboard/expectation.ex, lib/graphboard/expectation/'}
 spec:
   type: library

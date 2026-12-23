@@ -1,6 +1,6 @@
 defmodule Graphboard.Expectation.Runner do
   @moduledoc """
-  Checks the expectations (`Graphboard.Expectation`): those of a board a second after something changed there, and all when another day has begun. Each
+  Checks the expectations (`Graphboard.Expectation`): those of a board a second after something changed or was observed there, and all when another day has begun. Each
   with the rights of whoever made it.
   """
   use GenServer
@@ -13,6 +13,9 @@ defmodule Graphboard.Expectation.Runner do
   @sweep 30_000
 
   def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
+
+  @doc "Something was observed, which rings no bell."
+  def observed, do: if(pid = Process.whereis(__MODULE__), do: send(pid, :changed))
 
   @impl true
   def init(nil) do

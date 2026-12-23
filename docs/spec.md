@@ -144,10 +144,15 @@ it hangs together. This says what happens in it, and learns from what comes out 
 
 When two things are done at almost the same time, what follows is counted for both.
 
-## What should have happened by now
+## What should be so, and is not
 
-`lib/graphboard/expectation.ex`, over the API. A rule above is for what follows within seconds from what somebody observes. An expectation is for days, and for what
-is known only by its not being there: an invoice that nobody paid. No model.
+`lib/graphboard/expectation.ex`, over the API. An expectation is said once, of all things of a kind, whatever they are. No model. It is one of three:
+
+| | for example | how a thing stands |
+| --- | --- | --- |
+| `from`, `days` and `until`: it is done in so many days | an invoice is paid within 30 days | met, met late, waiting, late |
+| `until` alone: it is so at any time | each part has an owner; what runs works; each requirement is satisfied by something | met, missing |
+| `from` and `days` alone: it comes again in so many days | a payment at least every 7 days | waiting, late |
 
     POST /api/expectations
     {"board": "papers", "expectation": {
@@ -156,22 +161,29 @@ is known only by its not being there: an invoice that nobody paid. No model.
       "from": "Issued", "days": 30,
       "until": {"link": "refers_to", "part_of": ["Table", "office/payments.csv#payments"], "property": "Date"}}}
 
-- **`until`** is a property with a day (`"Paid on"`), one with a certain value (`{"property": "Status", "is": ["paid"]}`), or something that is linked to it, as here
-  a payment that refers to the invoice.
-- **How each thing stands** is worked out each time from what the graph says now: met, met late, waiting, late, undated, or unreadable. A date that is put right is
-  simply another date.
-- **A day that may be two**, such as 03/04/2026, is unreadable until `dates` says which. It is told, and never taken for late.
-- **What is late** has a `Discrepancy` in the graph, `about` the thing, for as long as it is late. So it is on the page, whoever may read the board sees it, and a step that
-  `wants` it is told when it comes and when it goes (`docs/steps.md`).
-- **When it is checked**: a second after something changed on the board, and when another day begins in `GRAPHBOARD_TIME_ZONE` (UTC). With the rights of whoever
-  set it; when they may no longer write there, `error` says so.
+    {"name": "works", "of": {"type": "Component", "where": {"running": "yes"}}, "until": {"property": "works", "is": "yes"}}
+
+    {"name": "payments come", "of": {"type": "Table", "key": "office/payments.csv#payments"}, "from": {"link": "part_of", "property": "Date"}, "days": 7}
+
+- **`from` and `until`** are each a property, or what is linked to the thing, as here a payment that refers to the invoice. `until` may also be a property that `is` one of
+  some values.
+- **A property** is what was last observed of the thing (`observe`, above), or else what it says itself. So the same words do for a table of invoices and for a system that runs.
+- **How each thing stands** is worked out each time from what is known now. What is put right is simply so.
+- **A day that may be two**, such as 03/04/2026, is unreadable until `dates` says which. It is told, and never taken for late. Undated is what has no day to begin from.
+- **What is late or missing** has a `Discrepancy` in the graph (SHACL's validation result), `about` the thing, for as long as it is. So it is on the page, whoever may read the board
+  sees it, and a step that `wants` it is told when it comes and when it goes (`docs/steps.md`).
+- **When it is checked**: a second after something changed or was observed on the board, and when another day begins in `GRAPHBOARD_TIME_ZONE` (UTC). With the rights of
+  whoever set it; when they may no longer write there, `error` says so.
 - **`"try": true`** answers how it would stand, and keeps nothing.
-- **`/api/standing`** says how it stands: how many of each, how many days it usually takes, and what is late, each with how it usually goes for those that are `alike`.
+- **`/api/standing`** says how it stands: how many of each, how many days it usually takes, and the discrepancies, each with how it usually goes for those that are `alike`.
 
-**What it does not know**: that a payment was only a part; that the file with the payments has not come for a week, and then all looks late; days that nobody works.
+A rule of `World` says what follows from something that happened, within seconds, and learns how often it does. An expectation says what should be so, and does not learn.
 
-**Tried on 2026-12-23** with made-up data, 2,000 quotes, 1,171 invoices and 1,069 payments in three .csv files: 41 late and 61 waiting, as counted from the files by other means; an
-answer took 0.1 to 0.3 s; a payment written in the file ended the discrepancy of its invoice in 6 s.
+**What it does not know**: that a payment was only a part; hours, only days; days that nobody works. If what it goes by stops coming, all looks late: expect that it comes, as in the
+third example.
+
+**Tried on 2026-12-23** with made-up data. 2,000 quotes, 1,171 invoices and 1,069 payments in watched .csv files: 41 late and 61 waiting, as counted from the files by other means, and a
+payment written in the file ended the discrepancy of its invoice in 6 s. 5,000 invoices and 4,450 payments: right, in about 1 s, just after they were added.
 
 ## A folder of papers
 

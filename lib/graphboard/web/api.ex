@@ -25,7 +25,7 @@ defmodule Graphboard.Web.API do
   | `POST /expect` | `board`, `thing`, `property`, `value` | what would come of it, each thing with how likely; nothing is written |
   | `POST /learn`, `POST /score` | `board` | links that were missing or promise what never comes; how good the predictions were |
   | `POST /expectations` | `board`, `expectation` (`Graphboard.Expectation`); with `"try": true` in it nothing is kept | how it stands now, as `/standing` |
-  | `POST /standing` | `board`, and if need be the `name` of one | of each expectation how many things are met, waiting, late or not understood, how long it usually takes, and what is late |
+  | `POST /standing` | `board`, and if need be the `name` of one | of each expectation how many things are met, waiting, late, missing or not understood, how long it usually takes, and the `discrepancies` |
   | `GET /vocabularies` | | the sets of kinds that there are |
   | `POST /vocabularies` | `name`, `iri`, `about`, `terms` | adds one or brings it up to date, for an admin (`Graphboard.Vocabulary`) |
   | `POST /keep` | `board`, `vocabularies` (names) | the board takes only what is of these |
