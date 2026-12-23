@@ -31,12 +31,12 @@ defmodule Graphboard.Step do
   @doc "The module for what a step `runs`, or `nil`."
   def module(runs), do: if(url?(runs), do: Graphboard.Step.Remote, else: built_in()[runs])
 
-  @doc "The steps, for an admin; `\"read\"` has each board that the step may read, and how many changes there it has yet to look at."
+  @doc "The steps, for an admin; `\"read\"` has each board that the step may read, how many changes there it has yet to look at, and how often in a row it has `\"failed\"` there."
   def list(by) do
     DB.as(by, fn ->
       DB.all("""
-      select s.name, s.runs, s.key_from, b.name as board, s.wants, s.active, s.handled, s.added, s.failed, s.error, s.error_at, s.retry_at, s.ran_at,
-             (select coalesce(jsonb_agg(jsonb_build_object('board', d.name, 'level', a.level, 'unread',
+      select s.name, s.runs, s.key_from, b.name as board, s.wants, s.active, s.handled, s.added, coalesce(w.failed, 0) as failed, w.error, w.error_at, w.retry_at, s.ran_at,
+             (select coalesce(jsonb_agg(jsonb_build_object('board', d.name, 'level', a.level, 'failed', coalesce(r.failed, 0), 'unread',
                        (select count(*) from graphboard.change c where c.board = d.id
                          and (r.tx is null or (c.tx, c.seq) > (r.tx, r.seq)))) order by d.name), '[]')
                 from (select board, (array['read', 'write', 'manage'])[max(array_position(array['read', 'write', 'manage'], level))] as level
@@ -44,7 +44,10 @@ defmodule Graphboard.Step do
                           or principal in (select role from graphboard.member where principal = s.principal) group by board) a
                 join graphboard.board d on d.id = a.board left join graphboard.step_at r on r.step = s.name and r.board = a.board
                where s.board is null or s.board = a.board) as read
-        from graphboard.step s left join graphboard.board b on b.id = s.board order by s.name
+        from graphboard.step s left join graphboard.board b on b.id = s.board
+        -- the board where it goes worst
+        left join lateral (select * from graphboard.step_at x where x.step = s.name and x.error is not null order by x.failed desc, x.error_at desc limit 1) w on true
+       order by s.name
       """)
     end)
   end
@@ -82,9 +85,11 @@ defmodule Graphboard.Step do
     with {:ok, given} <- check(given) do
       DB.as(by, fn ->
         with {:ok, board} <- board(given["board"]) do
+          DB.all("update graphboard.step_at set retry_at = null where step = $1", [name])
+
           DB.one(
             """
-            update graphboard.step set runs = coalesce($2, runs), wants = coalesce($3, wants), active = coalesce($4, active), retry_at = null,
+            update graphboard.step set runs = coalesce($2, runs), wants = coalesce($3, wants), active = coalesce($4, active),
                    key_from = case when $5 then $6 else key_from end, board = case when $7 then $8::text::uuid else board end
              where name = $1 returning name, runs, wants, active
             """,
@@ -100,7 +105,7 @@ defmodule Graphboard.Step do
   @doc "Starts it again from the beginning of the stream."
   def again(by, name) do
     DB.as(by, fn ->
-      sql = "update graphboard.step set round = round + 1, failed = 0, retry_at = null where name = $1 returning name"
+      sql = "update graphboard.step set round = round + 1 where name = $1 returning name"
 
       if DB.one(sql, [name]),
         do: DB.all("delete from graphboard.step_at where step = $1", [name]) && :ok,

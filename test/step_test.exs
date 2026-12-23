@@ -177,6 +177,25 @@ defmodule Graphboard.StepTest do
     assert List.last(all_batches()) == ["a", "b"]
   end
 
+  test "what goes wrong on one board holds up no other", c do
+    answer = fn %{"board" => board} ->
+      if board == "anns#{c.n}", do: {500, %{"why" => "out of ink"}}, else: {200, %{"nodes" => [thing("done")]}}
+    end
+
+    name = step(c, answer)
+    {:ok, _} = Access.grant(c.owner, "anns#{c.n}", name, "write")
+    {:ok, _} = Access.grant(c.owner, "bobs#{c.n}", name, "write")
+    put(c, ["a"])
+    wait_for(fn -> with %{"failed" => n} when n >= 2 <- row(c.owner, name), do: true, else: (_ -> nil) end)
+    {:ok, _} = Graph.add(c.bob["id"], c.bobs, %{"nodes" => [thing("b")]})
+    # while the first waits, and well before its next try would come by itself
+    assert wait_for(fn -> id(c.bob, c.bobs, "done") end, 40)
+    assert %{"error" => "" <> _, "read" => read} = row(c.owner, name)
+    assert %{"failed" => 0} = Enum.find(read, &(&1["board"] == "bobs#{c.n}"))
+    assert %{"unread" => 1, "failed" => n} = Enum.find(read, &(&1["board"] == "anns#{c.n}"))
+    assert n >= 2
+  end
+
   defp all_batches do
     receive do
       {:sent, %{"changes" => changes}, _} -> [Enum.map(changes, & &1["data"]["key"]) | all_batches()]
@@ -333,7 +352,10 @@ defmodule Graphboard.StepTest do
     assert {:error, :not_found} = Step.remove(c.ann["id"], name)
 
     # nor can a principal do what is the server's
-    for sql <- ["select * from graphboard.steps_due()", "select graphboard.step_failed('#{name}', 1, 'x')"],
+    for sql <- [
+          "select * from graphboard.steps_due()",
+          "select graphboard.step_failed('#{name}', 1, '#{c.board}', 'x')"
+        ],
         do: assert({:error, :forbidden} = DB.as(c.ann["id"], fn -> DB.all(sql) end))
 
     for bad <- [

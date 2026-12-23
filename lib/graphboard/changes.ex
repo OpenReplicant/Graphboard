@@ -21,10 +21,19 @@ defmodule Graphboard.Changes do
   @doc "What `principal` may see of what changed after `cursor` (`nil`: from the beginning), and the next cursor."
   def since(principal, cursor \\ nil, most \\ 500) do
     with {:ok, {tx, seq}} <- parse(cursor),
-         {:ok, rows} <- DB.as(principal, fn -> DB.all(sql(), [tx, seq, min(most, @most)]) end) do
+         {:ok, rows} <- DB.as(principal, fn -> read_after(tx, seq, min(most, @most)) end) do
       # each has its own cursor, for a reader who takes them one at a time
       changes = for r <- rows, do: r |> Map.put("cursor", cursor([r], nil)) |> Map.delete("tx")
       {:ok, %{"changes" => changes, "cursor" => cursor(rows, "#{tx}-#{seq}")}}
+    end
+  end
+
+  # a number that no transaction has had yet is of the server that this database was restored from
+  defp read_after(tx, seq, most) do
+    with [] <- DB.all(sql(), [tx, seq, most]) do
+      if DB.one("select $1::text::xid8 >= pg_snapshot_xmax(pg_current_snapshot()) as ahead", [tx])["ahead"],
+        do: {:error, "this cursor is from before a restore: begin again without one, or at \"now\""},
+        else: []
     end
   end
 

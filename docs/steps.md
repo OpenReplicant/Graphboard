@@ -55,7 +55,7 @@ It begins with what is there already.
 - **It may be sent the same changes twice**, after a crash, so it must be safe to repeat. Adding is: the same again changes nothing.
 - **Nothing is passed over.** How far it has read moves only when it has answered and the answer is in the graph. After any other status, no
   answer within 5 minutes, or an answer that cannot be added, the same changes come again after 1, 2, 4 ... seconds, at most 5 minutes; until
-  then it goes no further, on any board. To pass over a change that it can do nothing with, it answers with nothing.
+  then it goes no further on that board, and its other boards go on. To pass over a change that it can do nothing with, it answers with nothing.
 - **It has a principal of its own**, of the same name, and reads and writes what that may: `read` to be told, `write` to add. A board it is given
   later is read from its beginning. It is never sent what it wrote itself. Two steps can still send each other round, if each adds something new every time.
 - **What it adds is `provisional`** unless it says `"status": "confirmed"`, and its `origin` is the step's name.
@@ -65,7 +65,7 @@ It begins with what is there already.
 
 | Call | Does |
 | --- | --- |
-| `GET /api/steps` | each step: what it runs and wants, how many changes it has `handled` and how much it has `added`, how often it has `failed` in a row, its last `error`, and for each board that it may `read`, how many changes are `unread` |
+| `GET /api/steps` | each step: what it runs and wants, how many changes it has `handled` and how much it has `added`, how often it has `failed` in a row, its last `error` (these of the board where it goes worst), and for each board that it may `read`, how many changes are `unread` and how often it `failed` there |
 | `POST /api/steps` | adds one: `name`, `runs`, and if need be `wants` (lists of `what`, `op`, and `type`: the kind of a thing or link), `board` (the only one it is for), `key_from`, `active` |
 | `POST /api/steps/NAME` | changes any of these but the name; `{"active": false}` turns it off, also in the middle of its work, and it goes on from there when it is turned on |
 | `POST /api/steps/NAME/again` | starts it from the beginning of the stream |

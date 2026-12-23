@@ -384,6 +384,20 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
+  name: source-folder
+  description: 'A folder of papers: PDF, Word, text and Markdown.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/source/folder.ex, lib/graphboard/source/folder/'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  consumesApis: [graph-write]
+  dependsOn: [resource:default/poppler]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
   name: source-git
   description: 'Pull requests and the files they changed, from merges.'
   annotations: {backstage.io/source-location: 'dir:lib/graphboard/source/git.ex'}
@@ -458,5 +472,15 @@ metadata:
   description: 'Postgres 17 with pgvector and pgGraph (db/Containerfile).'
 spec:
   type: database
+  owner: group:default/openreplicant
+  system: graphboard
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: poppler
+  description: 'pdftotext and pdfinfo (poppler-utils 25.04, GPL-2.0-or-later), run as processes of their own.'
+spec:
+  type: program
   owner: group:default/openreplicant
   system: graphboard

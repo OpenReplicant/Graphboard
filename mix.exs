@@ -19,5 +19,5 @@ defmodule Graphboard.MixProject do
     ]
   end
 
-  def application, do: [extra_applications: [:logger, :crypto, :inets, :ssl], mod: {Graphboard.Application, []}]
+  def application, do: [extra_applications: [:logger, :crypto, :inets, :ssl, :xmerl], mod: {Graphboard.Application, []}]
 end

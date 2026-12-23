@@ -78,17 +78,17 @@ defmodule Graphboard.DB do
   end
 
   @doc """
-  Runs `fun` for principal `id`, all or nothing: `{:ok, result}` or `{:error, reason}`. It has 15 seconds. One principal has 4 of these at
+  Runs `fun` for principal `id`, all or nothing: `{:ok, result}` or `{:error, reason}`. It has `ms` for all of it. One principal has 4 of these at
   once, and more wait their turn, for as long; then the reason is `:busy`.
   """
-  def as(id, fun) when is_binary(id) do
-    case turn({:ask, id}, @each, 15_000) do
+  def as(id, fun, ms \\ 15_000) when is_binary(id) do
+    case turn({:ask, id}, @each, ms) do
       nil ->
         {:error, :busy}
 
       turn ->
         try do
-          transaction(id, fun)
+          transaction(id, fun, ms)
         after
           Registry.unregister(@turns, turn)
         end
@@ -104,25 +104,29 @@ defmodule Graphboard.DB do
     end
   end
 
-  defp transaction(id, fun) do
-    Postgrex.transaction(@pool, fn conn ->
-      Postgrex.query!(
-        conn,
-        "select set_config('graphboard.principal', $1, true), set_config('role', 'graphboard_app', true)",
-        [id]
-      )
+  defp transaction(id, fun, ms) do
+    Postgrex.transaction(
+      @pool,
+      fn conn ->
+        Postgrex.query!(
+          conn,
+          "select set_config('graphboard.principal', $1, true), set_config('role', 'graphboard_app', true)",
+          [id]
+        )
 
-      Process.put(@pool, conn)
+        Process.put(@pool, conn)
 
-      try do
-        case fun.() do
-          {:error, reason} -> Postgrex.rollback(conn, reason)
-          result -> result
+        try do
+          case fun.() do
+            {:error, reason} -> Postgrex.rollback(conn, reason)
+            result -> result
+          end
+        after
+          Process.delete(@pool)
         end
-      after
-        Process.delete(@pool)
-      end
-    end)
+      end,
+      timeout: ms
+    )
   rescue
     e in Postgrex.Error -> {:error, reason(e)}
   end
@@ -199,6 +203,9 @@ defmodule Graphboard.DB do
 
           %{rows: [[again]]} = Postgrex.query!(c, "select graphboard.index_registered()", [])
           if again, do: Logger.info("database: restored from a dump, so pgGraph's index is registered again")
+
+          %{rows: [[again]]} = Postgrex.query!(c, "select graphboard.changes_renumbered()", [])
+          if again, do: Logger.info("database: restored into a new server, so the changes are numbered again")
 
           if key do
             Postgrex.query!(

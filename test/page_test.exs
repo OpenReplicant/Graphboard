@@ -171,7 +171,7 @@ defmodule Graphboard.PageTest do
   end
 
   test "the history is all that this person may see, in order, with what a thing was that is gone", ctx do
-    %{ann: ann, bob: bob, oak: oak, elm: elm, n: n} = ctx
+    %{ann: ann, bob: bob, elm: elm, n: n} = ctx
     {:ok, _} = Graph.forget(ann["id"], "anns#{n}", %{"nodes" => [["Thing", "elm#{n}"]]})
     # the change stream may still wait for the transactions of other tests
     page = open(ann)

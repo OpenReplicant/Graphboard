@@ -2,7 +2,7 @@ defmodule Graphboard.Step.Runner do
   @moduledoc """
   Runs the steps: all at once, each in a task of its own and in the order of the changes of a board. How far a step has read
   moves only when what it was given has been handled, and what it wrote is in the graph; so a crash or a restart loses nothing.
-  After an error it stays where it is, and waits longer each time (1, 2, 4 ... seconds, at most 5 minutes).
+  After an error it stays where it is on that board, and waits longer each time (1, 2, 4 ... seconds, at most 5 minutes); its other boards go on.
   """
   use GenServer
   require Logger
@@ -66,9 +66,10 @@ defmodule Graphboard.Step.Runner do
     {:noreply, start(running)}
   end
 
-  def handle_info({ref, wait}, running) when is_map_key(running, ref) do
+  # each time to look again, in seconds
+  def handle_info({ref, looks}, running) when is_map_key(running, ref) do
     Process.demonitor(ref, [:flush])
-    if wait == 0, do: look(), else: Process.send_after(self(), :look, wait * 1000)
+    for wait <- looks, do: Process.send_after(self(), :look, wait * 1000)
     {:noreply, Map.delete(running, ref)}
   end
 
@@ -101,11 +102,11 @@ defmodule Graphboard.Step.Runner do
       nil
   end
 
-  # handles the next changes of one board, and says how many seconds to wait before the next look
+  # handles the next changes of one board, and says in how many seconds to look again
   defp batch(step) do
     case handle(step) do
       {:ok, nil} ->
-        1
+        [1]
 
       {:ok, {{tx, seq}, handled, added}} ->
         DB.system("select graphboard.step_done($1, $2, $3::text::uuid, $4::text::xid8, $5, $6, $7)", [
@@ -118,10 +119,11 @@ defmodule Graphboard.Step.Runner do
           added
         ])
 
-        0
+        [0]
 
       {:error, why} ->
-        failed(step, why)
+        # now for its other boards
+        [0, failed(step, why)]
     end
   end
 
@@ -131,7 +133,12 @@ defmodule Graphboard.Step.Runner do
     Logger.warning("step #{step["name"]}: #{why}")
 
     [%{"wait" => wait}] =
-      DB.system("select graphboard.step_failed($1, $2, $3) as wait", [step["name"], step["round"], why])
+      DB.system("select graphboard.step_failed($1, $2, $3::text::uuid, $4) as wait", [
+        step["name"],
+        step["round"],
+        step["board"],
+        why
+      ])
 
     # none if it was removed or started again meanwhile
     wait || 0

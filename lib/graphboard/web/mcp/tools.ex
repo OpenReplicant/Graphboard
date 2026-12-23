@@ -233,8 +233,7 @@ defmodule Graphboard.Web.MCP.Tools do
 
       found =
         for {p, i} <- Enum.with_index(passages, 1),
-            do:
-              "[#{i}] #{Enum.join(["#{p["board"]}: #{Graph.line(p["uri"])}" | for(at <- [p["said_at"]], at, do: Calendar.strftime(at, "%Y-%m-%d"))], ", ")}\n#{p["text"]}"
+            do: "[#{i}] #{p["board"]}: #{Graph.from(p)}\n#{p["text"]}"
 
       parts = [if(known != [], do: "Things that the question names:\n" <> Enum.join(known, "\n")) | found]
       parts = Enum.reject(parts, &is_nil/1)

@@ -315,8 +315,12 @@ defmodule Graphboard.GraphTest do
     assert Enum.all?(pieces, &(String.length(elem(&1, 1)) <= 2400))
     assert Graph.passages("  \n\n ") == []
 
-    assert [{"", "First."}, {"A", "# A\nx"}, {"A > B", "## B\ny"}, {"C", "# C\nz"}] =
+    assert [{"", "First.", ""}, {"A", "# A\nx", "A"}, {"A > B", "## B\ny", "A > B"}, {"C", "# C\nz", "C"}] =
              Graph.passages("First.\n\n# A\nx\n## B\ny\n\n# C\nz")
+
+    # a page without words is counted, and one page is a page
+    assert [{"", "One.", "page 1"}, {"", "Three.", "page 3"}] = Graph.passages("One.\n\f\fThree.\f")
+    assert [{"", "One.", "page 1"}] = Graph.passages("One.\f")
   end
 
   test "a title that is not text is left out of a view, which does not fail", %{ann: ann, board: b} do

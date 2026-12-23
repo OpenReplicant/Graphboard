@@ -10,6 +10,11 @@ defmodule Graphboard.ChangesTest do
     assert %{"name" => "a", "origin" => _} = hd(changes)["data"]
   end
 
+  test "a cursor from before a restore into a new server is refused, not left to wait", %{ann: ann} do
+    assert {:error, "this cursor is from before a restore" <> _} = Changes.since(ann["id"], "999999999999-1")
+    assert {:error, "this cursor is from before a restore" <> _} = Changes.wait(ann["id"], "999999999999-1", 100, 5000)
+  end
+
   test "what is rolled back is not told", %{ann: ann, board: b} do
     Changes.subscribe(b)
     {:error, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("a"), %{"type" => "NoSuchKind", "key" => "x"}]})
