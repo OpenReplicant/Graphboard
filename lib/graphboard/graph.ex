@@ -6,6 +6,12 @@ defmodule Graphboard.Graph do
   alias Graphboard.{DB, Embedder, Names}
 
   @passage 1_200
+  # the most that is read of a heading, which is kept with each passage under it, and of a question
+  @heading 200
+  @question 4_000
+  # the most things that are asked for at once, by a walk and by a view
+  @starts 5_000
+  @viewed 100
 
   @doc """
   Adds to a board (its id), all or nothing:
@@ -100,7 +106,7 @@ defmodule Graphboard.Graph do
       """
       insert into graphboard.edge as e (board, source, target, relation, props, status, origin)
       select $1::text::uuid, s::uuid, t::uuid, r, p, u, $3 from jsonb_to_recordset($2) as x(s text, t text, r text, p jsonb, u text)
-      on conflict (source, relation, target) do update set props = e.props || excluded.props,
+      on conflict (source, relation, target, board) do update set props = e.props || excluded.props,
          status = case when e.status = 'provisional' and excluded.status = 'provisional' then e.status else 'confirmed' end
        where e.props || excluded.props <> e.props or (e.status = 'provisional' and excluded.status = 'confirmed')
       returning id
@@ -145,7 +151,7 @@ defmodule Graphboard.Graph do
         %{"id" => passage} =
           DB.one(
             "insert into graphboard.passage (board, document, n, head, text) values ($1::text::uuid, $2::text::uuid, $3, $4, $5) returning id",
-            [board, id, n, Enum.join([d["title"] || "", above], " "), piece]
+            [board, id, n, Enum.join([String.slice(d["title"] || "", 0, @heading), above], " "), piece]
           )
 
         named = piece |> Names.in_text() |> Enum.map(& &1["id"]) |> Enum.reject(&(&1 == about))
@@ -185,7 +191,8 @@ defmodule Graphboard.Graph do
       above =
         case Regex.run(~r/\A(\#{1,6}) +(.+)/, section) do
           [_, marks, title] ->
-            Enum.take_while(above, fn {depth, _} -> depth < String.length(marks) end) ++ [{String.length(marks), title}]
+            Enum.take_while(above, fn {depth, _} -> depth < String.length(marks) end) ++
+              [{String.length(marks), String.slice(title, 0, @heading)}]
 
           nil ->
             above
@@ -223,7 +230,8 @@ defmodule Graphboard.Graph do
 
   @doc """
   Forgets things (`"nodes"`: `[type, key]`), with their links, and documents (`"documents"`: their `uri`s) of a board; `"all" => true`
-  forgets the board itself, which takes `manage`. What it was stays in the change log, without its text, unless the board goes.
+  forgets the board itself, which takes `manage`. The change log keeps that something of this kind was there and was removed, not what it
+  was. A thing that a document is about is another thing: forget it too, if its name should go.
   """
   def forget(principal, board, %{"all" => true}) do
     DB.as(principal, fn ->
@@ -246,6 +254,7 @@ defmodule Graphboard.Graph do
 
         %{"id" => id} ->
           nodes = id |> ids(List.wrap(what["nodes"])) |> Map.values()
+          unlink(id, List.wrap(what["documents"]))
 
           %{
             "nodes" =>
@@ -267,12 +276,28 @@ defmodule Graphboard.Graph do
     end)
   end
 
+  # the links that were only drawn because these documents name something
+  defp unlink(board, documents) do
+    DB.all(
+      """
+      with gone as (select id, about from graphboard.document where board = $1::text::uuid and uri = any($2))
+      delete from graphboard.edge e using gone g
+       where e.board = $1::text::uuid and e.source = g.about and e.status = 'provisional' and e.origin like '%: named in the text'
+         and not exists (select from graphboard.document d join graphboard.passage p on p.document = d.id join graphboard.mention m on m.passage = p.id
+                          where d.about = e.source and m.node = e.target and d.id not in (select id from gone))
+      """,
+      [board, documents]
+    )
+  end
+
   @doc """
   The passages that fit `query` best, and the things it names. Rankings are joined (reciprocal rank): the words in common; the
   passages on what the query names, above all those whose document is about it; and, when there is an embedder that answers in time
   (`Graphboard.Embedder`), those that are most like it. Options: `:boards` (names; all that the caller may read), `:limit` (8).
+  Of the question the first 4,000 characters are read.
   """
   def recall(principal, query, opts \\ []) do
+    query = String.slice(query, 0, @question)
     # before the transaction, which would hold a connection while it waits
     vector = Embedder.question(query)
 
@@ -349,14 +374,14 @@ defmodule Graphboard.Graph do
 
   @doc """
   What is linked to the things `ids`, up to `:hops` (1, at most 4) links away and `:limit` (200) things, nearest first, and of those equally near the ones that a link of more `spread` leads to, then the newest:
-  `%{"nodes" => [%{..., "distance", "links"}], "edges" => [...]}`; `"links"` is how many a thing has in all. With `hops: 0`, the things alone. `spread` on a link is how much of a thing's activation it passes on.
+  `%{"nodes" => [%{..., "distance", "links"}], "edges" => [...]}`; `"links"` is how many a thing has in all. With `hops: 0`, the things alone. What is retired is not led to, but tells its `"status"` to whoever asks for it by its id. `spread` on a link is how much of a thing's activation it passes on.
   """
   def neighbours(principal, ids, opts \\ []) do
     DB.as(principal, fn -> around(ids, min(opts[:hops] || 1, 4), min(opts[:limit] || 200, 5_000)) end)
   end
 
   defp around(ids, hops, limit) do
-    start = for id <- Enum.uniq(ids), uuid?(id), into: %{}, do: {String.downcase(id), 0}
+    start = for id <- ids |> Enum.uniq() |> Enum.take(@starts), uuid?(id), into: %{}, do: {String.downcase(id), 0}
 
     distance =
       Enum.reduce_while(1..hops//1, {start, Map.keys(start)}, fn hop, {seen, edge} ->
@@ -364,7 +389,7 @@ defmodule Graphboard.Graph do
           """
           select x.id from (select target as id, relation from graphboard.edge where source = any($1::text[]::uuid[]) and status <> 'retired'
                             union all select source, relation from graphboard.edge where target = any($1::text[]::uuid[]) and status <> 'retired') x
-            join graphboard.node n on n.id = x.id join graphboard.term t on t.name = x.relation
+            join graphboard.node n on n.id = x.id and n.status <> 'retired' join graphboard.term t on t.name = x.relation
            group by x.id order by max(t.spread) desc, max(n.updated_at) desc, x.id limit $2
           """
           |> DB.all([edge, limit + map_size(seen)])
@@ -420,11 +445,11 @@ defmodule Graphboard.Graph do
       here? = &(boards == nil or &1["board"] in boards)
 
       ids =
-        params["ids"] ||
+        (params["ids"] && params["ids"] |> Enum.uniq() |> Enum.take(@viewed)) ||
           params["text"] |> to_string() |> Names.in_text() |> Enum.filter(here?) |> Enum.map(& &1["id"]) |> Enum.take(5)
 
       %{"nodes" => nodes, "edges" => edges} = around(ids, 1, 200)
-      by_id = for n <- nodes, here?.(n), into: %{}, do: {n["id"], n}
+      by_id = for n <- nodes, here?.(n), n["status"] != "retired", into: %{}, do: {n["id"], n}
       edges = Enum.filter(edges, &(here?.(&1) and by_id[&1["source"]] != nil and by_id[&1["target"]] != nil))
       asked = ids |> Enum.map(&by_id[String.downcase(&1)]) |> Enum.reject(&is_nil/1)
 
@@ -468,6 +493,8 @@ defmodule Graphboard.Graph do
         near =
           es
           |> Enum.map(&by_id[if(out?, do: &1["target"], else: &1["source"])])
+          # two boards may say the same
+          |> Enum.uniq()
           |> Enum.sort_by(&(&1["props"]["date"] || ""), :desc)
 
         more = length(near) - 6
@@ -487,25 +514,24 @@ defmodule Graphboard.Graph do
         [n["id"], boards]
       )
       |> Enum.map(fn p ->
-        text =
-          p["text"]
-          |> String.replace(["**", "\n"], fn
-            "\n" -> " "
-            _ -> ""
-          end)
-          |> shorten(600)
-
-        "> #{text} (#{p["uri"]}#{if p["said_at"], do: ", " <> Calendar.strftime(p["said_at"], "%Y-%m-%d")})"
+        text = p["text"] |> String.replace("**", "") |> line() |> shorten(600)
+        "> #{text} (#{line(p["uri"])}#{if p["said_at"], do: ", " <> Calendar.strftime(p["said_at"], "%Y-%m-%d")})"
       end)
 
-    title = if n["props"]["title"], do: ": " <> n["props"]["title"], else: ""
-    ["**#{n["name"]}** (#{n["type"]})#{title}" | Enum.take(said, 1) ++ links ++ Enum.drop(said, 1)]
+    title = if t = title(n), do: ": " <> line(t), else: ""
+    ["**#{line(n["name"])}** (#{n["type"]})#{title}" | Enum.take(said, 1) ++ links ++ Enum.drop(said, 1)]
   end
 
   defp shorten(text, most), do: if(String.length(text) > most, do: String.slice(text, 0, most) <> "…", else: text)
 
-  defp label(%{"name" => name, "props" => %{"title" => title}}), do: "#{name} (#{shorten(title, 90)})"
-  defp label(%{"name" => name}), do: name
+  defp label(n), do: line(n["name"]) <> if(t = title(n), do: " (#{t |> line() |> shorten(90)})", else: "")
+
+  @doc "A text as one line. Whoever may write to one board chooses its words; a view is read line by line, so none of them may begin a line of its own."
+  def line(text), do: String.replace(text, ~r/[\s\p{Cc}\p{Z}\x{202A}-\x{202E}\x{2066}-\x{2069}]+/u, " ")
+
+  @doc "The title among a thing's properties, if it is a text: whoever writes there may put anything."
+  def title(%{"props" => %{"title" => title}}) when is_binary(title), do: title
+  def title(_), do: nil
 
   @doc "A graph query in pgGraph's part of GQL, over an index that follows the tables by some seconds (`Graphboard.Index`). Start from an `id`: a name is looked for in every thing."
   def gql(principal, query, params \\ %{}) do
@@ -559,6 +585,27 @@ defmodule Graphboard.Graph do
             [edges]
           )
       }
+    end)
+  end
+
+  @doc "Which things each of `words` means, as `%{word => [id]}`: an id, a type and a key (`Decision/S-340`), or else what it names (`Graphboard.Names`)."
+  def find(principal, words) do
+    DB.as(principal, fn ->
+      pairs = for w <- words, [type, key] <- [String.split(w, "/", parts: 2)], do: %{"t" => type, "k" => key, "w" => w}
+
+      exact =
+        DB.all(
+          """
+          select id::text as word, id from graphboard.node where id = any($1::text[]::uuid[])
+          union all select x.w, n.id from jsonb_to_recordset($2) as x(t text, k text, w text) join graphboard.node n on n.type = x.t and n.key = x.k
+          """,
+          [Enum.filter(words, &uuid?/1), pairs]
+        )
+        |> Enum.group_by(& &1["word"], & &1["id"])
+
+      for w <- words,
+          into: %{},
+          do: {w, exact[w] || exact[String.downcase(w)] || Enum.map(Names.in_text(w), & &1["id"])}
     end)
   end
 

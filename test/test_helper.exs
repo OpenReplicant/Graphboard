@@ -53,14 +53,21 @@ defmodule Graphboard.Case do
     [user, password] = String.split(who, ":")
 
     start_supervised!(
-      {Postgrex, hostname: host, port: port, username: user, password: password, database: database, pool_size: 1}
+      {Postgrex,
+       hostname: host,
+       port: port,
+       username: user,
+       password: password,
+       database: database,
+       pool_size: 1,
+       types: Graphboard.DB.Types}
     )
   end
 
   @doc "Waits until `fun` gives something, and returns it."
-  def soon(fun, tries \\ 200) do
+  def wait_for(fun, tries \\ 200) do
     case fun.() do
-      x when x in [nil, false] and tries > 0 -> Process.sleep(50) && soon(fun, tries - 1)
+      x when x in [nil, false] and tries > 0 -> Process.sleep(50) && wait_for(fun, tries - 1)
       x when x in [nil, false] -> flunk("it did not come")
       x -> x
     end

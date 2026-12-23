@@ -73,7 +73,7 @@ defmodule Graphboard.WebTest do
       Enum.find(steps, &(&1["name"] == name))
     end
 
-    assert soon(fn -> if row.()["added"] == 1, do: true end)
+    assert wait_for(fn -> if row.()["added"] == 1, do: true end)
     assert {200, []} = call(ann, :get, "/api/steps")
     assert {200, %{"active" => false}} = call(owner, :post, "/api/steps/#{name}", %{"active" => false})
     assert {200, _} = call(owner, :post, "/api/steps/#{name}/again")
@@ -98,7 +98,7 @@ defmodule Graphboard.WebTest do
     html = page |> element("#ask") |> render_change(%{"query" => "oak#{n}"})
     assert html =~ "The oak#{n} is old."
     oak = id(ann, b, "oak#{n}")
-    assert_push_event page, "light", %{ids: [^oak]}
+    assert_push_event page, "asked", %{ids: [^oak]}
     html = render_click(page, "open", %{"id" => oak})
     assert html =~ "&lt;b&gt;tall" and html =~ "depends on" and html =~ "elm#{n}"
     {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("ash#{n}")]})

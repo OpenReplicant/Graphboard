@@ -11,6 +11,13 @@ defmodule Graphboard.Embedder do
   @passage 120_000
   @size 1024
 
+  @doc "The server's address, with or without the `/v1` of its API; none, no `embed` step and no recall by likeness."
+  def set(url, model) do
+    url = if url not in [nil, ""], do: url |> String.trim_trailing("/") |> String.replace_suffix("/v1", "")
+    Application.put_env(:graphboard, :embedder_url, url)
+    Application.put_env(:graphboard, :embedder_model, model)
+  end
+
   def url, do: Application.get_env(:graphboard, :embedder_url)
 
   @doc "The vector of a question as Postgres reads it, or `nil` when there is no embedder, or none that answers in time."

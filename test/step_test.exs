@@ -26,7 +26,7 @@ defmodule Graphboard.StepTest do
   end
 
   defp idle(owner, name, board) do
-    soon(fn ->
+    wait_for(fn ->
       row = row(owner, name)
       if match?(%{"unread" => 0}, Enum.find(row["read"], &(&1["board"] == board))), do: row
     end)
@@ -112,7 +112,7 @@ defmodule Graphboard.StepTest do
     grant(c, first, "write")
     grant(c, second, "read")
     put(c, ["a"])
-    seen = soon(fn -> if(id(c.ann, c.board, "a+!"), do: true) end)
+    seen = wait_for(fn -> if(id(c.ann, c.board, "a+!"), do: true) end)
     assert seen
     idle(c.owner, first, "anns#{c.n}")
 
@@ -162,7 +162,10 @@ defmodule Graphboard.StepTest do
     name = step(c, answer)
     grant(c, name, "read")
     put(c, ["a"])
-    failing = soon(fn -> with %{"failed" => n} = row when n >= 2 <- row(c.owner, name), do: row, else: (_ -> nil) end)
+
+    failing =
+      wait_for(fn -> with %{"failed" => n} = row when n >= 2 <- row(c.owner, name), do: row, else: (_ -> nil) end)
+
     assert failing["error"] =~ "500" and failing["error"] =~ "out of ink"
     assert %{"handled" => 0, "read" => [%{"unread" => 1}]} = failing
     # the second wait is longer than the first
@@ -214,12 +217,12 @@ defmodule Graphboard.StepTest do
     refute_receive {:sent, _, _}, 500
     assert %{"read" => [], "handled" => 0} = row(c.owner, name)
     grant(c, name, "read")
-    failing = soon(fn -> with %{"failed" => 0} <- row(c.owner, name), do: nil end)
+    failing = wait_for(fn -> with %{"failed" => 0} <- row(c.owner, name), do: nil end)
     assert failing["error"] == "it may not write to the board anns#{c.n}"
     assert id(c.ann, c.board, "mine") == nil
     # what was given to it later is read from its beginning, and what is taken away is not read on
     grant(c, name, "write")
-    soon(fn -> id(c.ann, c.board, "mine") end)
+    wait_for(fn -> id(c.ann, c.board, "mine") end)
     idle(c.owner, name, "anns#{c.n}")
     grant(c, name, nil)
     all_batches()
@@ -291,7 +294,7 @@ defmodule Graphboard.StepTest do
     name = step(c, &nothing/1, %{"key_from" => from})
     grant(c, name, "read")
     put(c, ["a"])
-    assert soon(fn -> row(c.owner, name)["error"] end) == "#{from} is not set"
+    assert wait_for(fn -> row(c.owner, name)["error"] end) == "#{from} is not set"
     System.put_env(from, "k-123")
     on_exit(fn -> System.delete_env(from) end)
     assert_receive {:sent, _, %{"authorization" => "Bearer k-123"}}, 10_000
@@ -301,7 +304,7 @@ defmodule Graphboard.StepTest do
     moved = "#{elsewhere}/moved"
     {:ok, _} = Step.change(c.owner, name, %{"runs" => moved})
     put(c, ["b"])
-    assert soon(fn -> if (e = row(c.owner, name)["error"]) =~ "307", do: e end)
+    assert wait_for(fn -> if (e = row(c.owner, name)["error"]) =~ "307", do: e end)
     refute_received {:elsewhere, _}
   end
 

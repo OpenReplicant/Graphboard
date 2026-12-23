@@ -14,6 +14,18 @@ defmodule Graphboard.Web.Router do
     }
   end
 
+  # what is sent is read when it is known who sends it; of whoever is still to sign in, a name and a password
+  pipeline :api do
+    plug :own_writes
+    plug :by_key_or_session
+    plug :put_secure_browser_headers, %{"cross-origin-resource-policy" => "same-origin"}
+    plug Plug.Parsers, parsers: [:json], json_decoder: JSON, length: 20_000_000
+  end
+
+  pipeline :form do
+    plug Plug.Parsers, parsers: [:urlencoded], length: 10_000
+  end
+
   pipeline :page do
     plug :by_session
     plug :fetch_session
@@ -22,17 +34,23 @@ defmodule Graphboard.Web.Router do
   end
 
   get "/health", Graphboard.Web.Health, []
+  forward "/mcp", Graphboard.Web.MCP
 
   scope "/api" do
-    pipe_through [:own_writes, :by_key_or_session]
+    pipe_through :api
     forward "/", Graphboard.Web.API
   end
 
   scope "/" do
-    pipe_through :site
+    pipe_through [:site, :form]
     get "/sign-in", SignIn, :show
     post "/sign-in", SignIn, :sign_in
     post "/sign-out", SignIn, :sign_out
+  end
+
+  scope "/companion" do
+    pipe_through :by_session
+    forward "/", Graphboard.Web.Companion
   end
 
   scope "/" do

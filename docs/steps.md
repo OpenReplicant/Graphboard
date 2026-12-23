@@ -14,7 +14,7 @@ A step is an HTTP server. Graphboard sends it a POST:
                   "passages": [{"id": "ID", "n": 0, "head": "title and headings", "text": "..."}]}]}
 
 They are changes of one board, oldest first, at most 20. `what` is `node`, `edge` or `document`; `data` is what it is now, for a thing with
-`type`, `key`, `name`, `props` and `status`, for a link with `source`, `target` and `relation`. A document that is there comes with its `passages`.
+`type`, `key`, `name`, `props` and `status`, for a link with `source`, `target` and `relation`; of what was removed, only its kind. A document that is there comes with its `passages`.
 
 It answers 200 with nothing, or with what `POST /api/add` takes: `nodes`, `edges`, `documents`. This one makes a thing of each web address
 that a document has, and links it to what the document is about:

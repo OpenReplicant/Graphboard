@@ -3,7 +3,6 @@ FROM docker.io/library/elixir:1.18.4-otp-27-alpine@sha256:dcb48d7210897f6453584f
 WORKDIR /src
 ENV MIX_ENV=prod
 COPY mix.exs mix.lock ./
-# before the dependencies: they are compiled with it (Postgrex's JSON library)
 COPY config config
 RUN mix local.hex --force && mix local.rebar --force && mix deps.get --only prod && mix deps.compile
 COPY priv priv

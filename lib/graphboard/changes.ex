@@ -3,12 +3,15 @@ defmodule Graphboard.Changes do
   The change stream. Postgres rings (`NOTIFY`) when changes are committed; this process then reads the new ones in order and
   hands them to whoever subscribed, by board. `since/3` reads them again from any place, for a reader that was away.
 
-  A cursor is text, `"tx-seq"`; `"now"` stands for the end of the stream. The last changes wait for older transactions that are still running, so none is passed over.
+  A cursor is text, `"tx-seq"`, and each change has its own; `"now"` stands for the end of the stream. The last changes wait for older transactions that are still running, so none is passed over.
   """
   use GenServer
+  require Logger
   alias Graphboard.DB
 
   @most 5_000
+  # how many readers of one principal wait at once: each looks when something changes
+  @waiting 50
 
   def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
 
@@ -19,9 +22,35 @@ defmodule Graphboard.Changes do
   def since(principal, cursor \\ nil, most \\ 500) do
     with {:ok, {tx, seq}} <- parse(cursor),
          {:ok, rows} <- DB.as(principal, fn -> DB.all(sql(), [tx, seq, min(most, @most)]) end) do
-      {:ok, %{"changes" => Enum.map(rows, &Map.delete(&1, "tx")), "cursor" => cursor(rows, "#{tx}-#{seq}")}}
+      # each has its own cursor, for a reader who takes them one at a time
+      changes = for r <- rows, do: r |> Map.put("cursor", cursor([r], nil)) |> Map.delete("tx")
+      {:ok, %{"changes" => changes, "cursor" => cursor(rows, "#{tx}-#{seq}")}}
     end
   end
+
+  @doc "The cursor from which `since/3` gives all that `principal` may see of what changed at `time` (a `DateTime`) or later."
+  def cursor_at(principal, time) do
+    # first, so that what is written meanwhile comes after it
+    {:ok, %{"cursor" => now}} = since(principal, "now", 0)
+
+    sql =
+      "select tx::text as tx, seq - 1 as seq from graphboard.change where at >= $1 order by change.tx, change.seq limit 1"
+
+    with {:ok, first} <- DB.as(principal, fn -> DB.one(sql, [time]) end), do: {:ok, cursor(List.wrap(first), now)}
+  end
+
+  @doc "The last changes that `principal` may see, up to `most`, oldest first; with a time, only those from then on."
+  def last(principal, from \\ nil, most \\ 500) do
+    sql = """
+    select seq, at, board, op, what, id, by, data from graphboard.change
+     where $1::timestamptz is null or at >= $1 order by tx desc, seq desc limit $2
+    """
+
+    with {:ok, rows} <- DB.as(principal, fn -> DB.all(sql, [from, min(most, @most)]) end), do: {:ok, Enum.reverse(rows)}
+  end
+
+  @doc "One of the places that `principal` has for waiting, for this process until it ends; `nil` when they are all taken."
+  def place(principal), do: DB.turn({:wait, principal}, @waiting, 0)
 
   @doc "As `since/3`; when there is nothing, waits up to `ms` for something."
   def wait(principal, cursor, most, 0), do: since(principal, cursor, most)
@@ -30,8 +59,12 @@ defmodule Graphboard.Changes do
     # in a process of its own, so that whoever asks is left with no subscription and no message
     Task.await(
       Task.async(fn ->
-        for board <- Graphboard.Access.boards(principal), do: subscribe(board["id"])
-        wait_until(principal, cursor, most, System.monotonic_time(:millisecond) + ms)
+        if place(principal) do
+          for board <- Graphboard.Access.boards(principal), do: subscribe(board["id"])
+          wait_until(principal, cursor, most, System.monotonic_time(:millisecond) + ms)
+        else
+          {:error, :busy}
+        end
       end),
       ms + 30_000
     )
@@ -71,7 +104,16 @@ defmodule Graphboard.Changes do
 
   def handle_info({:notification, _, _, _, _}, s), do: {:noreply, s}
 
-  def handle_info(:read, %{at: {tx, seq}} = s) do
+  def handle_info(:read, s) do
+    read(s)
+  rescue
+    # Postgres is away for a moment: those who follow are not told that all is over
+    e in [DBConnection.ConnectionError, Postgrex.Error] ->
+      Logger.warning("changes are read later: #{Exception.message(e)}")
+      {:noreply, %{s | timer: Process.send_after(self(), :read, 1000)}}
+  end
+
+  defp read(%{at: {tx, seq}} = s) do
     rows = DB.system(sql(), [tx, seq, @most])
 
     for {board, changes} <- Enum.group_by(rows, & &1["board"]),
@@ -109,9 +151,10 @@ defmodule Graphboard.Changes do
   end
 
   defp parse(text) do
-    with [tx, seq] <- String.split(to_string(text), "-"),
-         {_, ""} <- Integer.parse(tx),
-         {seq, ""} <- Integer.parse(seq) do
+    with true <- is_binary(text),
+         [tx, seq] <- String.split(text, "-"),
+         {n, ""} when n in 0..0xFFFFFFFFFFFFFFFF <- Integer.parse(tx),
+         {seq, ""} when seq in 0..0x7FFFFFFFFFFFFFFF <- Integer.parse(seq) do
       {:ok, {tx, seq}}
     else
       _ -> {:error, "not a cursor"}

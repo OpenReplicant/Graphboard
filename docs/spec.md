@@ -16,7 +16,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | Word | Is | Cognee's |
 | --- | --- | --- |
 | board | what is shared or kept apart: things, links, documents | dataset |
-| thing, link | a node and an edge, each of a kind that the ontology names, `confirmed` or `provisional` | node, edge |
+| thing, link | a node and an edge, each of a kind that the ontology names, `confirmed` or `provisional`; or `retired`: kept, but in no view, picture, recall by name or neighbourhood | node, edge |
 | document, passage | what somebody wrote, and a piece of it | data, chunk |
 | term | a kind of thing or link; for a link, how much attention it passes on | ontology |
 | principal | a person, an agent or a role | user, agent, role |
@@ -31,7 +31,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | Interface | Promises | Checked by |
 | --- | --- | --- |
 | `add` | things, links and documents in one call, all or nothing; the same call again changes nothing | tests |
-| `forget` | things and documents are gone, with their links and words | tests |
+| `forget` | things and documents are gone, with their links and words, also from the change log, which keeps only that something of that kind was there, and who removed it when | tests |
 | `recall` | the passages that fit a question best: by words, by likeness when there is an embedder, by the things it names | tests; the look-up questions, against Cognee |
 | `neighbours` | what is linked to these things, a few links out | tests |
 | `view` | text for a model, with where each line is from | tests |
@@ -40,7 +40,10 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | `gql` | graph queries (pgGraph), as the one who asks | tests |
 | `access` | nobody reads or writes past their access, whatever the interface | tests on every interface |
 | `sign-in` | a name with its key or password opens a session, and nothing else does; a session that ends closes its pages at once | tests |
-| `page` | a person sees the graph, finds things in it and watches it change | tests; a look at it |
+| `mcp` | an agent has the graph as its memory, and is told when a board changes ([mcp.md](mcp.md)) | tests; the official Inspector and SDKs |
+| `glow` | what an agent has in mind is light on the page of whoever it is told for, and only on what they may see | tests |
+| `page` | a person sees the graph, finds things in it, watches it change, and plays it from its start | tests; a look at it |
+| `companion` | a page of another program is beside the graph, for whom the host says; when it fails the graph goes on | tests; a look at it |
 | `people` | a person sets their password, ends their sessions and shares their boards; an admin adds and removes others | tests; a look at it |
 
 Access is kept in Postgres (row security), so no interface can forget it.
@@ -50,16 +53,38 @@ Access is kept in Postgres (row security), so no interface can forget it.
 - **The server** signs in to Postgres as `graphboard_server`. By itself it can read the change log (which has names and properties,
   but no passages), make pgGraph's index and call the sign-in functions. For all else it becomes `graphboard_app` for one principal and one
   transaction. The superuser in `GRAPHBOARD_DATABASE_URL` is used only at the start. This guards against a mistake in a query. It does not
-  guard against somebody who has taken over the server, who can name any principal.
-- **A program** gives its key to `/api` as a bearer token.
+  guard against somebody who has taken over the server, who can name any principal. In another program's node (`Graphboard` as a child) that
+  is everything else in the node.
+- **A program** gives its key to `/api` as a bearer token, and **an agent** to `/mcp`. A stream that stays open ends with its key.
 - **A person** signs in on the page. The functions in `priv/sql/004_sign_in.sql` do it, for any program with that login: `sign_in`,
   `signed_in`, `sign_out`, `set_password`. Passwords are kept as bcrypt, and of a session's token only the hash.
 - After five wrong passwords for a name in fifteen minutes its password waits; its key still works, so nobody can shut somebody else out.
   A name that nobody has is treated the same and takes as long.
 - A new password ends that person's other sessions. A new key ends all of them, and the password with them. A session lasts 30 days, also
   over a restart of the server.
+- One principal has at most 4 requests in the database at once, each for at most 15 seconds, and 50 that wait for changes; more are told 429.
+  The server's own reading, and signing in, do not wait behind them.
+- What crashes leaves in the log where it was and the kind of error, never the values (`Graphboard.Reports`).
 - The cookie is sent only by pages of the same site (`SameSite=Strict`), and what writes must come from this very page: another port of the
   same machine is the same site to a browser. Such a port may show the page in a frame if it is on 127.0.0.1.
+
+## The page
+
+- **Two lights.** Amber is an agent's, ice (a light blue) a person's, wherever they are: in the light on a thing, the ring round what was
+  changed, the lines that say what changed, and the slider. An agent's is also a diamond and a dashed ring, a person's a dot and a whole one.
+- **What glows** is what an agent has in mind, told by whoever runs it: `Graphboard.Glow.tell(person_id, [{thing_id, 0.8}])`, the whole
+  list each time. That a thing is active says that somebody spoke of it, so it is told for somebody by name, or for `:all`. The strength of the light is the
+  number. When a question is typed, the page works out by itself what that lights, and shows it instead; a line says which of the two it is.
+- **What changed** comes in words ("assistant linked S-340 to Cascode"), and the names in it open the things. The list, and the canvas with
+  it, can be kept to what changed from now on, or in the last ten minutes, hour or day.
+- **From the start:** the slider plays the change log, as far as this person may see it, over the things where they are now. Its steps are the
+  changes, not the time between them. The page draws the 3,000 things with the most links. What was removed is not shown again.
+- **A companion** is a LiveView of another program in a panel beside the graph. The program that runs both gives it with one setting,
+  `{Graphboard, companion: &MyHost.companion/1, ...}` (`lib/graphboard/web/companion.ex`): it is told who looks, and gives the page or `nil`.
+  Neither program knows the other. A conversation is private, so the host says for each person whether there is one.
+- **The camera** goes to what is lit and to what an agent changes, until somebody moves the canvas by hand; "Follow" lets it lead again.
+- By keyboard: `/` to ask, Escape to close or clear, arrows and `+` `-` `0` on the canvas, arrows on the edge between the two panels.
+  Nothing moves by itself for whoever asks their system for less motion.
 
 ## Building the graph, cheapest first
 
@@ -96,4 +121,6 @@ and drops afterwards what may not be read; it goes on looking until it has 60, b
   by words and names for 11, 13, 19 and 21; with likeness too (Qwen3-Embedding-0.6B) for 10, 19, 21 and 24. These are the practice
   questions; Cognee has not been asked them in the same conditions. Embedding all of it took 16 minutes on a shared GTX 1070; one passage
   took 1.4 s on four CPU threads.
+- The slider is ready 0.4 s after it is opened with 13,700 changes, and a jump in it takes under a millisecond; it then draws 36 frames a second without
+  a graphics card.
 - The server's image is 45 MB, and it takes about 100 MB of memory with an empty graph.

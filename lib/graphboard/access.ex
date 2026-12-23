@@ -170,4 +170,5 @@ defmodule Graphboard.Access do
   defp fresh_key, do: "gb_" <> Base.url_encode64(:crypto.strong_rand_bytes(24), padding: false)
 
   defp ok({:ok, value}), do: value
+  defp ok({:error, why}), do: raise("no answer: #{inspect(why)}")
 end

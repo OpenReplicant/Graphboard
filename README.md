@@ -4,7 +4,7 @@ One graph that programs and people write to and read from at once, and that says
 [pgvector](https://github.com/pgvector/pgvector) and [pgGraph](https://github.com/evokoa/pggraph), behind a small Elixir server
 and a live page.
 
-![The page: what is open, what it is linked to, and what was said about it](docs/page.jpg)
+![The page: an assistant on one side, and on the other the graph, with what it has in mind lit and what it has just added](docs/page.jpg)
 
 - **Things and links**, each of a kind that the ontology names, and each `confirmed` or `provisional`; **documents**, in passages
   tied to the things they name. They are kept in **boards**, which are shared or kept apart.
@@ -13,6 +13,10 @@ and a live page.
 - **Every change, in order**, to whoever follows: a page, an agent, another program. None is missed, also after a time away.
 - **Steps**: programs in any language that are sent the changes they want and answer with what to add, which may be what the next step
   wants. [docs/steps.md](docs/steps.md) has one in 25 lines.
+- **For agents**: any harness that speaks MCP (Claude Code, Qwen Code and others) can use it as its memory, and be told when a board
+  changes. [docs/mcp.md](docs/mcp.md) says how to connect one.
+- **A page to watch it on.** What an agent has in mind glows, what it adds is marked as its own, and a slider plays the board from its start.
+  A chat with the agent can be beside it.
 - **People, agents, roles and keys.** What each may see and change is kept by Postgres itself (row security), so no interface can forget it.
   So are passwords and sessions, for signing in to the page.
 - **No model is needed.** Git, decisions and an agent's ledger state their own links; known names are looked up.
@@ -43,6 +47,11 @@ Programs use the API in `lib/graphboard/web/api.ex`, with the key as a bearer to
     POST /api/view        {"text": "what is X?"}
     GET  /api/changes     ?after=CURSOR&wait=25
     POST /api/steps       {"name": "mine", "runs": "http://127.0.0.1:9000", "wants": {"what": ["document"]}}
+
+In another Elixir program it is one child of a supervisor, with the same settings as options and no container of its own
+(`lib/graphboard.ex`): `{Graphboard, url: fn -> ... end, key: fn -> ... end, port: 8120}`.
+An Elixir program that also runs an agent can put the chat with it beside the graph, and what it has in mind on it as light:
+[docs/spec.md](docs/spec.md#the-page).
 
 `./test.sh` runs the tests against a database of their own.
 

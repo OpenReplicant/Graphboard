@@ -21,9 +21,12 @@ defmodule Graphboard.RestoreTest do
 
     register = fn -> Postgrex.query!(admin, "select graphboard.index_registered()", []).rows end
 
+    # as at a start: the server makes no index just now
+    :sys.suspend(Graphboard.Index)
     assert register.() == [[false]]
     Postgrex.query!(admin, "update graph._registered_tables set table_oid = 1", [])
     assert register.() == [[true]]
+    :sys.resume(Graphboard.Index)
     assert %{"nodes" => _} = Graphboard.Index.make()
     q = "MATCH (a:node)-[r:depends_on]->(b:node) WHERE a.id = $id RETURN b.name AS name"
     assert {:ok, [%{"name" => "q"}]} = Graph.gql(ann["id"], q, %{"id" => id(ann, b, "p")})

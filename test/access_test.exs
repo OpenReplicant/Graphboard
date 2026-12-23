@@ -1,5 +1,6 @@
 defmodule Graphboard.AccessTest do
   use Graphboard.Case, async: true
+  alias Graphboard.Web.MCP.{Resources, Tools}
 
   setup %{ann: ann, board: b, n: n} do
     {:ok, _} =
@@ -12,17 +13,44 @@ defmodule Graphboard.AccessTest do
     %{id: id(ann, b, "secret#{n}")}
   end
 
+  # what an agent with bob's key is told, by every tool, resource and event that reads
+  defp told(bob, id, n) do
+    tool = fn name, args -> Tools.call(bob["id"], name, args) end
+
+    {:ok, events, _, _} =
+      Resources.events(bob["id"], %{"id" => board_of(id), "name" => ""}, %{"mine" => true}, "0-0", 100)
+
+    [
+      tool.("recall", %{"question" => "secret word"}),
+      tool.("about", %{"things" => [id], "hops" => 3}),
+      tool.("changes", %{"since" => "2026-01-01", "limit" => 200}),
+      Tools.instructions(bob["id"]) =~ "anns#{n}" && "secret#{n}",
+      inspect(Resources.resources(bob["id"])) =~ "anns#{n}" && "secret#{n}",
+      Resources.read(bob["id"], "graphboard://thing/#{id}"),
+      Resources.read(bob["id"], "graphboard://board/anns#{n}"),
+      events
+    ]
+  end
+
+  defp board_of(id),
+    do:
+      DB.system("select board from graphboard.change where id = $1::text::uuid limit 1", [id])
+      |> hd()
+      |> Map.get("board")
+
   # all that bob could learn through every interface that reads
   defp seen(bob, id, n) do
     {:ok, recall} = Graph.recall(bob["id"], "secret#{n} word")
     {:ok, near} = Graph.neighbours(bob["id"], [id], hops: 2)
     {:ok, view} = Graph.view(bob["id"], "about", %{"ids" => [id]})
     {:ok, changes} = Changes.since(bob["id"], nil, 5000)
+    {:ok, last} = Changes.last(bob["id"], nil, 5000)
+    news = Graphboard.News.lines(bob["id"], last)
     {:ok, picture} = Graph.picture(bob["id"], limit: 20_000)
     {:ok, things} = Graph.things(bob["id"], [id], [])
     {:ok, said} = Graph.said(bob["id"], id)
 
-    inspect([recall, near, view, changes["changes"], picture, things, said],
+    inspect([recall, near, view, changes["changes"], last, news, picture, things, said | told(bob, id, n)],
       limit: :infinity,
       printable_limit: :infinity
     ) =~ "secret#{n}"
@@ -46,6 +74,30 @@ defmodule Graphboard.AccessTest do
     Access.grant(ann["id"], "anns#{n}", bob["name"], "write")
     assert {:ok, %{"nodes" => 1}} = add.()
     assert {:error, :forbidden} = Access.grant(bob["id"], "anns#{n}", bob["name"], "manage")
+  end
+
+  test "each thing that an agent is offered is told to those who may see it, and to nobody else", c do
+    %{ann: ann, bob: bob, n: n, id: id} = c
+    # until the transactions of other tests are over it counts as still to come
+    {:ok, %{"changes" => [_ | _]}} = Changes.wait(ann["id"], nil, 100, 5_000)
+    for {told, i} <- Enum.with_index(told(ann, id, n)), do: assert({i, inspect(told) =~ "secret#{n}"} == {i, true})
+    for {told, i} <- Enum.with_index(told(bob, id, n)), do: assert({i, inspect(told) =~ "secret#{n}"} == {i, false})
+    # nor can he write to it, or learn that it is there
+
+    for tool <- ["remember", "forget"], board <- ["anns#{n}", "nope"] do
+      things = if tool == "forget", do: ["Thing/secret#{n}"], else: [%{"kind" => "Thing", "key" => "x"}]
+      {:error, why} = Tools.call(bob["id"], tool, %{"board" => board, "things" => things})
+      assert why =~ "There is no board called #{board} that you can see."
+    end
+
+    Access.grant(ann["id"], "anns#{n}", bob["name"], "read")
+
+    for {tool, things} <- [{"remember", [%{"kind" => "Thing", "key" => "x"}]}, {"forget", ["Thing/secret#{n}"]}] do
+      {:error, why} = Tools.call(bob["id"], tool, %{"board" => "anns#{n}", "things" => things})
+      assert why =~ "not write to it. You may write to: bobs#{n}."
+    end
+
+    assert inspect(told(ann, id, n)) =~ "secret#{n}"
   end
 
   test "a reader cannot change or remove what is there", %{ann: ann, bob: bob, n: n, id: id, board: b} do

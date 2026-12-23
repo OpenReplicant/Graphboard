@@ -26,8 +26,8 @@ defmodule Graphboard.EmbedTest do
         answer.(body)
       end)
 
-    Application.put_env(:graphboard, :embedder_url, url)
-    on_exit(fn -> Application.put_env(:graphboard, :embedder_url, nil) end)
+    Embedder.set(url <> "/v1/", "m")
+    on_exit(fn -> Embedder.set(nil, nil) end)
   end
 
   defp step(c, level \\ "write") do
@@ -54,7 +54,7 @@ defmodule Graphboard.EmbedTest do
   end
 
   defp embedded(c, count) do
-    soon(fn ->
+    wait_for(fn ->
       sql = "select count(*) as n from graphboard.passage where board = $1::text::uuid and embedding is not null"
       {:ok, %{"n" => n}} = DB.as(c.ann["id"], fn -> DB.one(sql, [c.board]) end)
       n == count
@@ -100,7 +100,7 @@ defmodule Graphboard.EmbedTest do
           {"http://127.0.0.1:1", 900},
           {serve_slow(), 3_000}
         ] do
-      Application.put_env(:graphboard, :embedder_url, url)
+      Embedder.set(url, "m")
       {ms, found} = :timer.tc(fn -> uris(c.ann, "sofa") end, :millisecond)
       assert found == ["sofa"]
       assert ms < most
@@ -131,21 +131,21 @@ defmodule Graphboard.EmbedTest do
 
     name = step(c)
     put(c, [{"sofa", "The sofa is red."}])
-    assert soon(fn -> row(c.owner, name)["error"] end) =~ "a vector of 1024 numbers"
+    assert wait_for(fn -> row(c.owner, name)["error"] end) =~ "a vector of 1024 numbers"
     Agent.update(how, fn _ -> :other end)
     failed = row(c.owner, name)["failed"]
-    assert soon(fn -> if row(c.owner, name)["failed"] > failed + 1, do: true end)
+    assert wait_for(fn -> if row(c.owner, name)["failed"] > failed + 1, do: true end)
     assert row(c.owner, name)["handled"] == 0
     Agent.update(how, fn _ -> :well end)
     embedded(c, 1)
-    assert soon(fn -> if row(c.owner, name)["handled"] == 1, do: true end)
+    assert wait_for(fn -> if row(c.owner, name)["handled"] == 1, do: true end)
   end
 
   test "it needs write, and says so instead of passing over", c do
     embedder()
     name = step(c, "read")
     put(c, [{"sofa", "The sofa is red."}])
-    assert soon(fn -> row(c.owner, name)["error"] end) =~ "may not write"
+    assert wait_for(fn -> row(c.owner, name)["error"] end) =~ "may not write"
     refute_received {:embedded, _}
     grant(c, name, "write")
     embedded(c, 1)
@@ -211,7 +211,7 @@ defmodule Graphboard.EmbedTest do
     start = fn ->
       before = Process.whereis(Step.Runner)
       Process.exit(before, :kill)
-      soon(fn -> Process.whereis(Step.Runner) not in [nil, before] end)
+      wait_for(fn -> Process.whereis(Step.Runner) not in [nil, before] end)
       # it answers when it has begun
       :sys.get_state(Step.Runner)
     end
