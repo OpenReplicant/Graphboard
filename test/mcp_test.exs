@@ -308,7 +308,7 @@ defmodule Graphboard.MCPTest do
     headers = headers(who, body, %{"content-length" => byte_size(json), "host" => "127.0.0.1"})
 
     {:ok, socket} =
-      :gen_tcp.connect(~c"127.0.0.1", Application.fetch_env!(:graphboard, :port), [:binary, active: false])
+      :gen_tcp.connect(~c"127.0.0.1", Application.fetch_env!(:graphboard, :alone)[:port], [:binary, active: false])
 
     lines = Enum.map_join(headers, fn {k, v} -> "#{k}: #{v}\r\n" end)
     :ok = :gen_tcp.send(socket, "POST /mcp HTTP/1.1\r\n#{lines}\r\n#{json}")

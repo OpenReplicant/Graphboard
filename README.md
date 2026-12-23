@@ -42,6 +42,8 @@ Programs use the API in `lib/graphboard/web/api.ex`, with the key as a bearer to
     POST /api/view        {"text": "what is X?"}
     GET  /api/changes     ?after=CURSOR&wait=25
 
+In another Elixir program it is one child of a supervisor, with the same settings as options and no container of its own
+(`lib/graphboard.ex`): `{Graphboard, url: fn -> ... end, key: fn -> ... end, port: 8120}`.
 An Elixir program that also runs an agent can put the chat with it beside the graph, and what it has in mind on it as light:
 [docs/spec.md](docs/spec.md#the-page).
 

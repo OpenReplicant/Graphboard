@@ -1,8 +1,8 @@
 defmodule Graphboard.Web.Companion do
   @moduledoc """
-  A page of another program beside the graph, such as a chat with an agent. Whoever runs both joins them, with one setting:
+  A page of another program beside the graph, such as a chat with an agent. Whoever runs both joins them, with one option:
 
-      config :graphboard, companion: &MyHost.companion/1
+      {Graphboard, companion: &MyHost.companion/1, url: ...}
 
   It is a function that is told who looks (`Graphboard.Access.me/1`) and returns `nil`, for nothing beside the graph, or a map:
 

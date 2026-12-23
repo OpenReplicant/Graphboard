@@ -20,7 +20,8 @@ defmodule Graphboard.DB.UUID do
     do: Enum.map_join([a, b, c, d, e], "-", &Base.encode16(&1, case: :lower))
 end
 
-Postgrex.Types.define(Graphboard.DB.Types, [Graphboard.DB.UUID])
+# with Elixir's own JSON, whatever the program that this runs in has set for Postgrex
+Postgrex.Types.define(Graphboard.DB.Types, [Graphboard.DB.UUID], json: JSON)
 
 defmodule Graphboard.DB do
   @moduledoc """
@@ -28,7 +29,7 @@ defmodule Graphboard.DB do
   `graphboard.principal` set, so row security (`priv/sql/001_core.sql`) decides what it sees and may change. Nothing above
   this checks permissions a second time, and nothing above it can forget to.
 
-  The login in `GRAPHBOARD_DATABASE_URL`, a superuser, is used only at the start: for the files of `priv/sql` that this database
+  The login in `:url` (`GRAPHBOARD_DATABASE_URL`), a superuser, is used only at the start: for the files of `priv/sql` that this database
   has not had, run in order, all in a transaction, and to give `graphboard_server` its password. All else is over that login, which by
   itself may do no more than `priv/sql/004_sign_in.sql` says.
   """
@@ -42,15 +43,19 @@ defmodule Graphboard.DB do
 
   @impl true
   def init(opts) do
-    conn = connection(opts[:url])
+    # `:url` and `:key` are functions, called here, so that the reports of this supervisor do not show what they return
+    conn = connection(opts[:url].())
+    key = opts[:key] && opts[:key].()
     # made from the superuser's, so that several servers agree on it and there is no other secret to keep
     password = :crypto.mac(:hmac, :sha256, conn[:password], @login) |> Base.encode16(case: :lower)
-    migrate(conn, opts[:owner], opts[:key], password)
-    conn = Keyword.merge(conn, username: @login, password: password)
+    migrate(conn, opts[:owner], key && Graphboard.Access.hash(key), password)
+    # the same for these two: each connection asks for its password as it is made
+    conn = Keyword.delete(conn, :password)
+    conn = Keyword.merge(conn, username: @login, configure: &Keyword.put(&1, :password, password))
 
     Supervisor.init(
       [
-        {Postgrex, conn ++ [name: @pool, pool_size: 8, types: Graphboard.DB.Types]},
+        {Postgrex, conn ++ [name: @pool, pool_size: 8]},
         %{
           id: :notify,
           start: {Postgrex.Notifications, :start_link, [conn ++ [name: Graphboard.DB.Notify, auto_reconnect: true]]}
@@ -102,21 +107,26 @@ defmodule Graphboard.DB do
   defp reason(%{postgres: %{message: message}}), do: message
   defp reason(e), do: Exception.message(e)
 
+  # what is wrong with it is said without it, since it holds a password
   defp connection(url) do
-    uri = URI.parse(url)
-    [user, password] = uri.userinfo |> String.split(":", parts: 2) |> Enum.map(&URI.decode/1)
-
-    [
-      hostname: uri.host,
-      port: uri.port || 5432,
-      username: user,
-      password: password,
-      database: String.trim_leading(uri.path, "/")
-    ]
+    with %URI{scheme: "postgres" <> _, host: host, userinfo: who, path: "/" <> database} = uri when is_binary(who) <-
+           URI.parse(to_string(url)),
+         [user, password] <- String.split(who, ":", parts: 2) do
+      [
+        hostname: host,
+        port: uri.port || 5432,
+        username: URI.decode(user),
+        password: URI.decode(password),
+        database: database,
+        types: Graphboard.DB.Types
+      ]
+    else
+      _ -> raise ArgumentError, "the database's address is not postgres://USER:PASSWORD@HOST/DATABASE"
+    end
   end
 
   defp migrate(conn, owner, key, password) do
-    {:ok, pid} = Postgrex.start_link((conn ++ [pool_size: 1, name: nil]) |> Keyword.delete(:name))
+    {:ok, pid} = Postgrex.start_link(conn ++ [pool_size: 1])
 
     # one at a time, if two start together
     {:ok, _} =
