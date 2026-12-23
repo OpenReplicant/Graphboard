@@ -166,14 +166,17 @@ When two things are done at almost the same time, what follows is counted for bo
     {"name": "payments come", "of": {"type": "Table", "key": "office/payments.csv#payments"}, "from": {"link": "part_of", "property": "Date"}, "days": 7}
 
 - **`from` and `until`** are each a property, or what is linked to the thing, as here a payment that refers to the invoice. `until` may also be a property that `is` one of
-  some values.
+  some values. That, and a link without a `property`, has no day: when it is so, it counts as done in time.
+- **Only what is on the same board counts**, links too: who may only read it cannot say from a board of their own that something is done.
 - **A property** is what was last observed of the thing (`observe`, above), or else what it says itself. So the same words do for a table of invoices and for a system that runs.
 - **How each thing stands** is worked out each time from what is known now. What is put right is simply so.
-- **A day that may be two**, such as 03/04/2026, is unreadable until `dates` says which. It is told, and never taken for late. Undated is what has no day to begin from.
+- **A day that may be two**, such as 03/04/2026, is unreadable until `dates` says which. It is told in `examples`, and never
+  taken for late; also when one of several days is not understood, since it may be the last. Undated is what has no day to begin from.
 - **What is late or missing** has a `Discrepancy` in the graph (SHACL's validation result), `about` the thing, for as long as it is. So it is on the page, whoever may read the board
   sees it, and a step that `wants` it is told when it comes and when it goes (`docs/steps.md`).
 - **When it is checked**: a second after something changed or was observed on the board, and when another day begins in `GRAPHBOARD_TIME_ZONE` (UTC). With the rights of
-  whoever set it; when they may no longer write there, `error` says so.
+  whoever set it. `error` says when they may no longer write there, or when a table that it names is not there (any more). What went wrong is tried again after five minutes.
+- **Of a `Discrepancy` nothing is expected**, or each would be the cause of the next. A board has at most 200 expectations.
 - **`"try": true`** answers how it would stand, and keeps nothing.
 - **`/api/standing`** says how it stands: how many of each, how many days it usually takes, and the discrepancies, each with how it usually goes for those that are `alike`.
 

@@ -19,11 +19,14 @@ defmodule Graphboard.Expectation do
 
   - `of`: the kind of thing (`type`), if need be a single one (`key`), what it is `part_of`, and values that it has (`where`) or has not (`unless`).
   - `from` and `until`: a property; or what is linked to it, `%{"link" => "refers_to", "way" => "in", "part_of" => ["Table", KEY], "property" => "Date"}`, which
-    is there when a payment refers to the invoice (`way` is `in` when it is not said). `until` may also be a property that `is` one of some values.
+    is there when a payment refers to the invoice (`way` is `in` when it is not said). `until` may also be a property that `is` one of some values. That, and a link
+    without a `property`, has no day: when it is so, it counts as done in time. Only what is on the same board counts, links too.
   - `days`: so many from the day in `from`, of several the last one. For a day that is itself the end, such as `"Due"`, it is 0.
   - `dates`: `"dmy"` or `"mdy"`, how 03/04/2026 is read. Without it such a day is `unreadable`, and nothing is said to be late because of it.
   - `alike`: a property by which things are compared, so that what is late comes with how it usually goes, for this customer.
   - `active`: false ends it.
+
+  When what it names (`key`, `part_of`) is not on the board, `error` says so.
 
   A property is what was last observed of the thing (`Graphboard.World.observe/3`), or what it says itself: in its `cells`, when it is a row, or among its
   properties. How a thing stands is worked out each time from what is known now (`priv/sql/017_expectations.sql`). What is `late` or `missing` has a
@@ -37,6 +40,10 @@ defmodule Graphboard.Expectation do
   # what one answer has at the most of what is late, and how many things are added at once
   @most 200
   @at_once 2_000
+  # how long one check may take, in ms: the first may add some thousands
+  @check 120_000
+  # the most expectations of one board, since they are checked one after another
+  @each_board 200
 
   @doc "Adds an expectation to a board (its id), or changes the one of that name, and checks it: as `standing/4` says it. With `\"try\" => true` nothing is kept."
   def set(by, board, spec) when is_map(spec) do
@@ -49,7 +56,7 @@ defmodule Graphboard.Expectation do
 
   # an error undoes all of it
   defp tried(by, board, row) do
-    case DB.as(by, fn -> {:error, {:tried, board |> save(row) |> standing_of(today())}} end) do
+    case DB.as(by, fn -> with(%{} = e <- save(board, row), do: {:error, {:tried, standing_of(e, today())}}) end) do
       {:error, {:tried, answer}} -> {:ok, answer}
       error -> error
     end
@@ -62,7 +69,24 @@ defmodule Graphboard.Expectation do
     end
   end
 
-  defp save(board, row) do
+  defp save(board, [name | _] = row) do
+    links = for %{"link" => link} <- row, do: link
+    known = for %{"name" => n} <- DB.all("select name from graphboard.term where kind = 'link'"), do: n
+
+    %{"n" => others} =
+      DB.one("select count(*) as n from graphboard.expectation where board = $1::text::uuid and name <> $2", [
+        board,
+        name
+      ])
+
+    cond do
+      links -- known != [] -> {:error, "there is no kind of link called #{Enum.join(links -- known, ", ")}"}
+      others >= @each_board -> {:error, "a board has at most #{@each_board} expectations"}
+      true -> saved(board, row)
+    end
+  end
+
+  defp saved(board, row) do
     DB.one(
       """
       insert into graphboard.expectation (board, name, type, key, part_of, fits, unless, start, days, done, day_order, alike, active)
@@ -70,7 +94,7 @@ defmodule Graphboard.Expectation do
       on conflict (board, name) do update set type = excluded.type, key = excluded.key, part_of = excluded.part_of, fits = excluded.fits, unless = excluded.unless,
         start = excluded.start, days = excluded.days, done = excluded.done, day_order = excluded.day_order, alike = excluded.alike,
         active = excluded.active, by = graphboard.me()
-      returning id, name, active, error, by
+      returning id, name, active, by, type, key, part_of, start, done, board
       """,
       [board | row]
     )
@@ -81,6 +105,9 @@ defmodule Graphboard.Expectation do
 
     with {_, true} <- {"a name of at most 100 characters", text?(s["name"])},
          {_, true} <- {"`of`, with a `type`", is_map(of) and text?(of["type"])},
+         {_, true} <-
+           {"`of` with another `type`: of a Discrepancy nothing is expected, or each would be the cause of the next",
+            of["type"] != "Discrepancy"},
          {_, true} <- {"`part_of` as a kind and a key", pair?(of["part_of"])},
          {_, true} <- {"a `key` as text", of["key"] == nil or is_binary(of["key"])},
          {_, {:ok, fits}} <- {"`where` as properties with their values", values(of["where"])},
@@ -166,7 +193,7 @@ defmodule Graphboard.Expectation do
     DB.as(by, fn ->
       found =
         DB.all(
-          "select id, name, active, error, by from graphboard.expectation where board = $1::text::uuid and ($2::text is null or name = $2) order by name",
+          "select id, name, active, error, by, type, key, part_of, start, done, board from graphboard.expectation where board = $1::text::uuid and ($2::text is null or name = $2) order by name",
           [board, name]
         )
 
@@ -209,7 +236,12 @@ defmodule Graphboard.Expectation do
             if l["alike"], do: %{"alike" => Map.put(usually(alike[l["alike"]]), "is", l["alike"])}, else: %{}
           )
         end,
-      "error" => if(e["by"], do: e["error"], else: "whoever made it is gone, so it is not checked: set it again")
+      "error" =>
+        cond do
+          e["by"] == nil -> "whoever made it is gone, so it is not checked: set it again"
+          e["error"] -> e["error"]
+          true -> absent(e["board"], e)
+        end
     }
   end
 
@@ -227,114 +259,131 @@ defmodule Graphboard.Expectation do
   end
 
   @doc false
-  # `e` has the `id`, the `board` and `by` whose rights it is checked. What is late gets its discrepancy, and what is no longer late loses it.
+  # `e` has the `id`, the `board` and `by` whose rights it is checked with. What is late or missing gets its discrepancy, and what is no longer so loses
+  # it: all in one transaction, and one check of an expectation at a time, so that none writes what another has just taken away.
   def check(%{"id" => id, "board" => board, "by" => by}, today) do
-    looked =
-      DB.as(by, fn ->
-        %{"tx" => tx} = DB.one("select pg_snapshot_xmin(pg_current_snapshot())::text as tx")
-        # before it is worked out, so that what comes meanwhile is looked at the next time
-        %{"seen" => seen} =
-          DB.one("select coalesce(max(id), 0) as seen from graphboard.observation where board = $1::text::uuid", [board])
-
-        case DB.one(
-               "select e.name, e.active, b.name as board from graphboard.expectation e join graphboard.board b on b.id = e.board where e.id = $1::text::uuid",
-               [id]
-             ) do
-          nil ->
-            {:error, :forbidden}
-
-          e ->
-            late =
-              if e["active"],
-                do:
-                  DB.all(
-                    "select type, key, name, started, due from graphboard.expected($1::text::uuid, $2) where state in ('late', 'missing')",
-                    [id, today]
-                  ),
-                else: []
-
-            there =
-              DB.all(
-                "select key, props->>'due' as due from graphboard.node where board = $1::text::uuid and type = 'Discrepancy' and props->>'expectation' = $2",
-                [board, e["name"]]
-              )
-
-            {{tx, seen}, e, late, Map.new(there, &{&1["key"], &1["due"]})}
-        end
-      end)
-
-    case looked do
-      {:ok, {to, e, late, there}} ->
-        late = Map.new(late, &{"expected: #{e["name"]}: #{&1["type"]} #{&1["key"]}", &1})
-        gone = for {key, _} <- there, not is_map_key(late, key), do: ["Discrepancy", key]
-
-        new =
-          for {key, l} <- late,
-              not is_map_key(there, key) or there[key] != (l["due"] && Date.to_iso8601(l["due"])),
-              do: {key, l}
-
-        with {:ok, _} <- if(gone == [], do: {:ok, 0}, else: Graph.forget(by, e["board"], %{"nodes" => gone})),
-             :ok <- add(by, board, e["name"], new),
-             do: checked(id, to, today, nil),
-             else: ({:error, why} -> failed(id, to, today, why))
-
+    case DB.as(by, fn -> checked_now(id, board, today) end, @check) do
+      {:ok, {to, why}} -> mark(id, to, today, why)
       # there is no turn just now, and there will be
-      {:error, :busy} ->
-        {:error, :busy}
+      {:error, :busy} -> {:error, :busy}
+      {:error, why} -> failed(id, today, why)
+    end
+  rescue
+    e in DBConnection.ConnectionError ->
+      failed(id, today, "it took too long, or the database was away: #{Exception.message(e)}")
+  end
 
-      {:error, why} ->
-        failed(id, {nil, nil}, today, why)
+  defp checked_now(id, board, today) do
+    DB.all("select pg_advisory_xact_lock(hashtextextended('expectation ' || $1, 0))::text", [id])
+
+    # before it is worked out, so that what comes meanwhile is looked at the next time
+    to =
+      DB.one(
+        "select pg_snapshot_xmin(pg_current_snapshot())::text as tx, (select coalesce(max(id), 0) from graphboard.observation where board = $1::text::uuid) as seen",
+        [board]
+      )
+
+    e =
+      DB.one(
+        "select name, active, type, key, part_of, start, done from graphboard.expectation where id = $1::text::uuid and board in (select graphboard.may(2))",
+        [id]
+      )
+
+    if e do
+      amiss = if e["active"], do: amiss(id, today, e["name"]), else: %{}
+      there = there(board, e["name"])
+      gone = for {key, _} <- there, not is_map_key(amiss, key), do: key
+      new = for {key, l} <- amiss, there[key] != {:due, l["due"] && Date.to_iso8601(l["due"])}, do: {key, l}
+
+      if gone != [],
+        do:
+          DB.all(
+            "delete from graphboard.node where board = $1::text::uuid and type = 'Discrepancy' and key = any($2)",
+            [board, gone]
+          )
+
+      for some <- new |> Enum.sort() |> Enum.chunk_every(@at_once), do: Graph.put(board, discrepancies(e["name"], some))
+      {to, absent(board, e)}
+    else
+      {:error, :forbidden}
     end
   end
 
-  defp add(by, board, name, new) do
-    new
-    |> Enum.sort()
-    |> Enum.chunk_every(@at_once)
-    |> Enum.reduce_while(:ok, fn some, :ok ->
-      what = %{
-        "origin" => "expectation",
-        "nodes" =>
-          for {key, l} <- some do
-            {called, more} =
-              if l["due"],
-                do: {"late", %{"from" => l["started"], "due" => l["due"], "title" => "was due on #{l["due"]}"}},
-                else: {"not as expected", %{}}
+  defp amiss(id, today, name) do
+    sql =
+      "select type, key, name, started, due from graphboard.expected($1::text::uuid, $2) where state in ('late', 'missing')"
 
-            props = Map.put(more, "expectation", name)
-
-            %{"type" => "Discrepancy", "key" => key, "name" => "#{l["name"]} is #{called}: #{name}", "props" => props}
-          end,
-        "edges" =>
-          for(
-            {key, l} <- some,
-            do: %{"source" => ["Discrepancy", key], "relation" => "about", "target" => [l["type"], l["key"]]}
-          )
-      }
-
-      case Graph.add(by, board, what) do
-        {:ok, _} -> {:cont, :ok}
-        error -> {:halt, error}
-      end
-    end)
+    for l <- DB.all(sql, [id, today]), into: %{}, do: {"expected: #{name}: #{l["type"]} #{short(l["key"])}", l}
   end
 
-  defp failed(_, _, _, :busy), do: {:error, :busy}
+  # an index of Postgres takes no more than some 2,700 bytes
+  defp short(key) when byte_size(key) <= 1_000, do: key
+  defp short(key), do: :sha256 |> :crypto.hash(key) |> Base.encode16(case: :lower)
 
-  defp failed(id, to, today, why) do
+  # those that there are, each with its day; not so one that has lost its link, when its thing was forgotten and has come back
+  defp there(board, name) do
+    sql = """
+    select n.key, n.props->>'due' as due, exists (select from graphboard.edge e where e.source = n.id and e.relation = 'about') as about
+      from graphboard.node n where n.board = $1::text::uuid and n.type = 'Discrepancy' and n.props->>'expectation' = $2
+    """
+
+    for d <- DB.all(sql, [board, name]), into: %{}, do: {d["key"], if(d["about"], do: {:due, d["due"]}, else: :loose)}
+  end
+
+  defp discrepancies(name, some) do
+    %{
+      "origin" => "expectation",
+      "nodes" =>
+        for {key, l} <- some do
+          due = l["due"]
+          # also those that are null, since what a thing had before stays unless it is said
+          props = %{"expectation" => name, "from" => l["started"], "due" => due, "title" => due && "was due on #{due}"}
+          called = if due, do: "late", else: "not as expected"
+
+          %{
+            "type" => "Discrepancy",
+            "key" => key,
+            "name" => "#{String.slice(l["name"], 0, 200)} is #{called}: #{name}",
+            "props" => props
+          }
+        end,
+      "edges" =>
+        for(
+          {key, l} <- some,
+          do: %{"source" => ["Discrepancy", key], "relation" => "about", "target" => [l["type"], l["key"]]}
+        )
+    }
+  end
+
+  # what it names that is not there: then nothing is expected of anything, and nobody would notice
+  defp absent(board, e) do
+    named =
+      [e["key"] && [e["type"], e["key"]], e["part_of"], e["start"]["part_of"], e["done"]["part_of"]]
+      |> Enum.reject(&is_nil/1)
+      |> Enum.uniq()
+
+    known = Graph.ids(board, named)
+
+    case Enum.reject(named, &known[&1]) do
+      [] -> nil
+      none -> "it is of what is not on this board: #{Enum.map_join(none, ", ", &Enum.join(&1, " "))}"
+    end
+  end
+
+  defp failed(id, today, why) do
     said =
       if why == :forbidden,
         do: "whoever made it may no longer write to this board",
         else: if(is_binary(why), do: why, else: inspect(why))
 
-    checked(id, to, today, said)
+    mark(id, %{"tx" => nil, "seen" => nil}, today, said)
     {:error, why}
   end
 
-  defp checked(id, {tx, seen}, today, why) do
+  defp mark(id, to, today, why) do
     DB.system(
       "select graphboard.expectation_checked($1::text::uuid, coalesce($2::text::xid8, pg_snapshot_xmin(pg_current_snapshot())), $3, $4, $5)::text",
-      [id, tx, seen, today, why]
+      [id, to["tx"], to["seen"], today, why]
     )
 
     :ok

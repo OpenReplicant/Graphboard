@@ -267,7 +267,7 @@ defmodule Graphboard.ExpectationTest do
   end
 
   test "what goes on coming: the last one counts, and one that has never come is told", %{ann: ann, board: b} do
-    put(ann, b, "payments", [{"P-1", %{"Date" => ago(30)}}, {"P-2", %{"Date" => ago(9)}}, {"P-3", %{"Date" => "?"}}])
+    put(ann, b, "payments", [{"P-1", %{"Date" => ago(30)}}, {"P-2", %{"Date" => ago(9)}}, {"P-3", %{"Date" => ""}}])
     put(ann, b, "refunds", [{"R-1", %{"Date" => ""}}])
 
     come =
@@ -285,6 +285,160 @@ defmodule Graphboard.ExpectationTest do
     wait_for(fn -> discrepancies(ann, b) == [] end)
     assert {:ok, s} = Expectation.set(ann["id"], b, come.("refunds"))
     assert states(s) == %{"undated" => 1}
+  end
+
+  # what is looked at stays as it is while the runner has the time to change it
+  defp settled(ann, b, keys) do
+    wait_for(fn -> discrepancies(ann, b) == keys end)
+    Process.sleep(1_500)
+    assert discrepancies(ann, b) == keys
+  end
+
+  test "who may only read cannot say from a board of their own that it is done, or what is in the table", %{
+    ann: ann,
+    bob: bob,
+    board: b,
+    bobs: bobs,
+    n: n
+  } do
+    put(ann, b, "invoices", [{"I-1", %{"Issued" => ago(50)}}])
+
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "nodes" => [
+          %{"type" => "Row", "key" => "old", "props" => %{"cells" => %{"Issued" => ago(90), "Date" => ago(45)}}}
+        ]
+      })
+
+    done = paid(%{"until" => %{"link" => "refers_to", "property" => "Date"}})
+    {:ok, _} = Expectation.set(ann["id"], b, done)
+    Access.grant(ann["id"], "anns#{n}", bob["name"], "read")
+    # so that she sees what is on it
+    Access.grant(bob["id"], "bobs#{n}", ann["name"], "read")
+    [invoice, old, table] = for key <- ["invoices!I-1", "old", "invoices"], do: id(ann, b, key)
+
+    {:ok, %{"edges" => 2}} =
+      Graph.add(bob["id"], bobs, %{
+        "edges" => [
+          %{"source" => old, "relation" => "refers_to", "target" => invoice},
+          %{"source" => old, "relation" => "part_of", "target" => table}
+        ]
+      })
+
+    assert {:ok, %{"expectations" => [s]}} = Expectation.standing(ann["id"], b)
+    assert states(s) == %{"late" => 1}
+    settled(ann, b, ["invoices!I-1"])
+  end
+
+  test "what was observed of a row counts before what is in its cells", %{ann: ann, board: b} do
+    put(ann, b, "invoices", [{"I-1", %{"Issued" => ago(50), "Paid on" => "", "Status" => "ok"}}])
+
+    see =
+      &Graphboard.World.observe(ann["id"], b, [%{"thing" => ["Row", "invoices!I-1"], "property" => &1, "value" => &2}])
+
+    {:ok, _} = Expectation.set(ann["id"], b, paid())
+    {:ok, _} = see.("Paid on", ago(40))
+    settled(ann, b, [])
+    ok = %{"name" => "ok", "of" => %{"type" => "Row"}, "until" => %{"property" => "Status", "is" => "ok"}}
+    {:ok, _} = Expectation.set(ann["id"], b, ok)
+    {:ok, _} = see.("Status", "failed")
+    settled(ann, b, ["invoices!I-1"])
+  end
+
+  test "ended while it is being checked, or without being checked: nothing of it stays", %{ann: ann, board: b} do
+    put(ann, b, "invoices", for(i <- 1..1_500, do: {"I-#{i}", %{"Issued" => ago(50)}}))
+    set = Task.async(fn -> Expectation.set(ann["id"], b, paid()) end)
+    Process.sleep(150)
+    {:ok, _} = Expectation.set(ann["id"], b, paid(%{"active" => false}))
+    {:ok, _} = Task.await(set, 30_000)
+    settled(ann, b, [])
+
+    put(ann, b, "quotes", [{"Q-1", %{"Issued" => ago(50)}}])
+    quotes = paid(%{"name" => "quotes", "of" => %{"type" => "Row", "part_of" => ["Table", "quotes"]}})
+    {:ok, _} = Expectation.set(ann["id"], b, quotes)
+    # as when the check that comes with it did not come to its end
+    {:ok, _} =
+      DB.as(ann["id"], fn ->
+        DB.all("update graphboard.expectation set active = false where board = $1::text::uuid returning id", [b])
+      end)
+
+    {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("bell")]})
+    settled(ann, b, [])
+  end
+
+  test "a discrepancy is not the cause of another, nor of its own end", %{ann: ann, board: b} do
+    put(ann, b, "invoices", [{"I-1", %{"Issued" => ago(50)}}])
+    owned = %{"name" => "owned", "of" => %{"type" => "Discrepancy"}, "until" => "owner"}
+    assert {:error, "an expectation has `of` with another `type`" <> _} = Expectation.set(ann["id"], b, owned)
+
+    {:ok, _} =
+      Expectation.set(ann["id"], b, %{
+        "name" => "talked about",
+        "of" => %{"type" => "Row"},
+        "until" => %{"link" => "about"}
+      })
+
+    settled(ann, b, ["invoices!I-1"])
+  end
+
+  test "a newer day that is not understood is told, and not taken for late", %{ann: ann, board: b} do
+    put(ann, b, "payments", [{"P-1", %{"Date" => ago(30)}}, {"P-2", %{"Date" => "03/04/2026"}}])
+
+    come = %{
+      "name" => "come",
+      "of" => %{"type" => "Table", "key" => "payments"},
+      "from" => %{"link" => "part_of", "property" => "Date"},
+      "days" => 7
+    }
+
+    assert {:ok, s} = Expectation.set(ann["id"], b, come)
+    assert {states(s), s["examples"]} == {%{"unreadable" => 1}, ["03/04/2026"]}
+    assert {:ok, s} = Expectation.set(ann["id"], b, %{come | "days" => 60})
+    assert states(s) == %{"waiting" => 1}
+  end
+
+  test "forgotten and there again, a very long key, and a day that no longer counts", %{ann: ann, board: b, n: n} do
+    rows = [{"I-1", %{"Issued" => ago(50)}}, {String.duplicate("x", 2_600), %{"Issued" => ago(50)}}]
+    put(ann, b, "invoices", rows)
+    {:ok, s} = Expectation.set(ann["id"], b, paid())
+    assert states(s) == %{"late" => 2}
+    keys = ["invoices!I-1", "invoices!" <> String.duplicate("x", 2_600)]
+    assert discrepancies(ann, b) == keys
+
+    {:ok, _} = Graph.forget(ann["id"], "anns#{n}", %{"nodes" => [["Row", "invoices!I-1"]]})
+    put(ann, b, "invoices", rows)
+    settled(ann, b, keys)
+
+    {:ok, _} = Expectation.set(ann["id"], b, paid(%{"from" => nil, "days" => nil}))
+
+    sql =
+      "select props->>'due' as due, props->>'title' as title, name from graphboard.node where board = $1::text::uuid and type = 'Discrepancy' order by name limit 1"
+
+    {:ok, d} = DB.as(ann["id"], fn -> DB.one(sql, [b]) end)
+    assert d == %{"due" => nil, "title" => nil, "name" => "I-1 is not as expected: paid within 30 days"}
+  end
+
+  test "what it names and is not there is told", %{ann: ann, board: b, n: n} do
+    put(ann, b, "invoices", [{"I-1", %{"Issued" => ago(50)}}])
+
+    assert {:error, "there is no kind of link called refers"} =
+             Expectation.set(ann["id"], b, paid(%{"until" => %{"link" => "refers"}}))
+
+    assert {:ok, %{"error" => nil}} = Expectation.set(ann["id"], b, paid())
+    wrong = paid(%{"name" => "wrong", "of" => %{"type" => "Row", "part_of" => ["Table", "invoice"]}})
+
+    for more <- [%{"try" => true}, %{}],
+        do:
+          assert(
+            {:ok, %{"error" => "it is of what is not on this board: Table invoice"}} =
+              Expectation.set(ann["id"], b, Map.merge(wrong, more))
+          )
+
+    # the file has another name now
+    {:ok, _} = Graph.forget(ann["id"], "anns#{n}", %{"nodes" => [["Table", "invoices"]]})
+
+    assert {:ok, %{"expectations" => [%{"error" => "it is of what is not on this board: Table invoices"}, _]}} =
+             Expectation.standing(ann["id"], b)
   end
 
   test "days as people write them", %{ann: ann} do

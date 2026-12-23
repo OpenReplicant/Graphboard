@@ -36,18 +36,17 @@ defmodule Graphboard.Graph do
   `confirmed` stays so when it is offered again as `provisional`. The things that a document names, among those known, are
   tied to its passages, and to what the document is `about`.
   """
-  def add(principal, board, what) do
+  # a book of a thousand pages takes half a minute
+  def add(principal, board, what), do: DB.as(principal, fn -> put(board, what) end, 120_000)
+
+  @doc false
+  # as `add/3`, inside `Graphboard.DB.as/2`
+  def put(board, what) do
     origin = what["origin"] || "unknown"
-
-    add = fn ->
-      nodes = nodes(board, List.wrap(what["nodes"]), origin)
-      {edges, missing} = edges(board, List.wrap(what["edges"]), origin)
-      documents = for d <- List.wrap(what["documents"]), do: document(board, d, origin)
-      %{"nodes" => nodes, "edges" => edges, "documents" => Enum.count(documents, & &1), "missing" => missing}
-    end
-
-    # a book of a thousand pages takes half a minute
-    DB.as(principal, add, 120_000)
+    nodes = nodes(board, List.wrap(what["nodes"]), origin)
+    {edges, missing} = edges(board, List.wrap(what["edges"]), origin)
+    documents = for d <- List.wrap(what["documents"]), do: document(board, d, origin)
+    %{"nodes" => nodes, "edges" => edges, "documents" => Enum.count(documents, & &1), "missing" => missing}
   end
 
   defp nodes(_board, [], _origin), do: 0
