@@ -22,6 +22,7 @@ defmodule Graphboard.Web.Router do
   end
 
   get "/health", Graphboard.Web.Health, []
+  forward "/mcp", Graphboard.Web.MCP
 
   scope "/api" do
     pipe_through [:own_writes, :by_key_or_session]

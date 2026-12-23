@@ -521,6 +521,27 @@ defmodule Graphboard.Graph do
     end)
   end
 
+  @doc "Which things each of `words` means, as `%{word => [id]}`: an id, a type and a key (`Decision/S-340`), or else what it names (`Graphboard.Names`)."
+  def find(principal, words) do
+    DB.as(principal, fn ->
+      pairs = for w <- words, [type, key] <- [String.split(w, "/", parts: 2)], do: %{"t" => type, "k" => key, "w" => w}
+
+      exact =
+        DB.all(
+          """
+          select id::text as word, id from graphboard.node where id = any($1::text[]::uuid[])
+          union all select x.w, n.id from jsonb_to_recordset($2) as x(t text, k text, w text) join graphboard.node n on n.type = x.t and n.key = x.k
+          """,
+          [Enum.filter(words, &uuid?/1), pairs]
+        )
+        |> Enum.group_by(& &1["word"], & &1["id"])
+
+      for w <- words,
+          into: %{},
+          do: {w, exact[w] || exact[String.downcase(w)] || Enum.map(Names.in_text(w), & &1["id"])}
+    end)
+  end
+
   @doc "The passages that name a thing, the newest first."
   def said(principal, id, limit \\ 5) do
     DB.as(principal, fn ->

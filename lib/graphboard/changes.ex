@@ -3,7 +3,7 @@ defmodule Graphboard.Changes do
   The change stream. Postgres rings (`NOTIFY`) when changes are committed; this process then reads the new ones in order and
   hands them to whoever subscribed, by board. `since/3` reads them again from any place, for a reader that was away.
 
-  A cursor is text, `"tx-seq"`; `"now"` stands for the end of the stream. The last changes wait for older transactions that are still running, so none is passed over.
+  A cursor is text, `"tx-seq"`, and each change has its own; `"now"` stands for the end of the stream. The last changes wait for older transactions that are still running, so none is passed over.
   """
   use GenServer
   alias Graphboard.DB
@@ -19,8 +19,21 @@ defmodule Graphboard.Changes do
   def since(principal, cursor \\ nil, most \\ 500) do
     with {:ok, {tx, seq}} <- parse(cursor),
          {:ok, rows} <- DB.as(principal, fn -> DB.all(sql(), [tx, seq, min(most, @most)]) end) do
-      {:ok, %{"changes" => Enum.map(rows, &Map.delete(&1, "tx")), "cursor" => cursor(rows, "#{tx}-#{seq}")}}
+      # each has its own cursor, for a reader who takes them one at a time
+      changes = for r <- rows, do: r |> Map.put("cursor", cursor([r], nil)) |> Map.delete("tx")
+      {:ok, %{"changes" => changes, "cursor" => cursor(rows, "#{tx}-#{seq}")}}
     end
+  end
+
+  @doc "The cursor from which `since/3` gives all that `principal` may see of what changed at `time` (a `DateTime`) or later."
+  def cursor_at(principal, time) do
+    # first, so that what is written meanwhile comes after it
+    {:ok, %{"cursor" => now}} = since(principal, "now", 0)
+
+    sql =
+      "select tx::text as tx, seq - 1 as seq from graphboard.change where at >= $1 order by change.tx, change.seq limit 1"
+
+    with {:ok, first} <- DB.as(principal, fn -> DB.one(sql, [time]) end), do: {:ok, cursor(List.wrap(first), now)}
   end
 
   @doc "As `since/3`; when there is nothing, waits up to `ms` for something."
@@ -109,9 +122,10 @@ defmodule Graphboard.Changes do
   end
 
   defp parse(text) do
-    with [tx, seq] <- String.split(to_string(text), "-"),
-         {_, ""} <- Integer.parse(tx),
-         {seq, ""} <- Integer.parse(seq) do
+    with true <- is_binary(text),
+         [tx, seq] <- String.split(text, "-"),
+         {n, ""} when n in 0..0xFFFFFFFFFFFFFFFF <- Integer.parse(tx),
+         {seq, ""} when seq in 0..0x7FFFFFFFFFFFFFFF <- Integer.parse(seq) do
       {:ok, {tx, seq}}
     else
       _ -> {:error, "not a cursor"}
