@@ -24,6 +24,8 @@ defmodule Graphboard.Web.API do
   | `POST /rules` | `board`, `rule` | what follows from a value, over which links, within how many seconds |
   | `POST /expect` | `board`, `thing`, `property`, `value` | what would come of it, each thing with how likely; nothing is written |
   | `POST /learn`, `POST /score` | `board` | links that were missing or promise what never comes; how good the predictions were |
+  | `POST /expectations` | `board`, `expectation` (`Graphboard.Expectation`); with `"try": true` in it nothing is kept | how it stands now, as `/standing` |
+  | `POST /standing` | `board`, and if need be the `name` of one | of each expectation how many things are met, waiting, late, missing or not understood, how long it usually takes, and the `discrepancies` |
   | `GET /vocabularies` | | the sets of kinds that there are |
   | `POST /vocabularies` | `name`, `iri`, `about`, `terms` | adds one or brings it up to date, for an admin (`Graphboard.Vocabulary`) |
   | `POST /keep` | `board`, `vocabularies` (names) | the board takes only what is of these |
@@ -40,7 +42,7 @@ defmodule Graphboard.Web.API do
   """
   use Plug.Router
   require Logger
-  alias Graphboard.{Access, Changes, Graph, Step, Vocabulary, World}
+  alias Graphboard.{Access, Changes, Expectation, Graph, Step, Vocabulary, World}
 
   plug :match
   plug :dispatch
@@ -103,6 +105,9 @@ defmodule Graphboard.Web.API do
     p = conn.body_params
     on(conn, &World.expect(me(conn), &1, p["thing"], p["property"], p["value"]))
   end
+
+  post("/expectations", do: on(conn, &Expectation.set(me(conn), &1, conn.body_params["expectation"])))
+  post("/standing", do: on(conn, &Expectation.standing(me(conn), &1, conn.body_params["name"])))
 
   post("/named",
     do:

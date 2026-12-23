@@ -86,6 +86,20 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: API
 metadata:
+  name: source
+  description: 'given where to read, says what is there; again changes nothing, and what cannot be read changes nothing either'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see lib/graphboard/source.ex
+  morphogen:
+    tests: ./test.sh test/source_test.exs test/folder_test.exs test/sheet_test.exs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
   name: step
   description: 'given changes, answers with what to add; safe to repeat. By HTTP, or as a module'
 spec:
@@ -154,6 +168,20 @@ spec:
   definition: see docs/spec.md
   morphogen:
     tests: ./test.sh test/world_test.exs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: expectations
+  description: 'what should be so and is not is in the graph for as long as it is not, and what is not understood is never taken for late'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh test/expectation_test.exs
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -393,6 +421,7 @@ spec:
   lifecycle: experimental
   owner: group:default/openreplicant
   system: graphboard
+  providesApis: [source]
   consumesApis: [graph-write]
 ---
 apiVersion: backstage.io/v1alpha1
@@ -406,6 +435,7 @@ spec:
   lifecycle: experimental
   owner: group:default/openreplicant
   system: graphboard
+  providesApis: [source]
   consumesApis: [graph-write]
   dependsOn: [resource:default/poppler]
 ---
@@ -420,6 +450,7 @@ spec:
   lifecycle: experimental
   owner: group:default/openreplicant
   system: graphboard
+  providesApis: [source]
   consumesApis: [graph-write]
 ---
 apiVersion: backstage.io/v1alpha1
@@ -433,6 +464,7 @@ spec:
   lifecycle: experimental
   owner: group:default/openreplicant
   system: graphboard
+  providesApis: [source]
   consumesApis: [graph-write]
 ---
 apiVersion: backstage.io/v1alpha1
@@ -446,6 +478,7 @@ spec:
   lifecycle: experimental
   owner: group:default/openreplicant
   system: graphboard
+  providesApis: [source]
   consumesApis: [graph-write]
 ---
 apiVersion: backstage.io/v1alpha1
@@ -478,6 +511,20 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
+  name: expectation
+  description: 'What should be so, checked when something changes or is observed and when a day begins.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/expectation.ex, lib/graphboard/expectation/'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  providesApis: [expectations]
+  consumesApis: [access, graph-write]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
   name: api
   description: 'JSON over HTTP.'
   annotations: {backstage.io/source-location: 'dir:lib/graphboard/web/api.ex'}
@@ -487,7 +534,7 @@ spec:
   owner: group:default/openreplicant
   system: graphboard
   providesApis: [http-api]
-  consumesApis: [graph-write, recall, traverse, view, changes, steps, world]
+  consumesApis: [graph-write, recall, traverse, view, changes, steps, world, expectations]
   dependsOn: [component:default/sessions]
 ---
 apiVersion: backstage.io/v1alpha1

@@ -36,18 +36,17 @@ defmodule Graphboard.Graph do
   `confirmed` stays so when it is offered again as `provisional`. The things that a document names, among those known, are
   tied to its passages, and to what the document is `about`.
   """
-  def add(principal, board, what) do
+  # a book of a thousand pages takes half a minute
+  def add(principal, board, what), do: DB.as(principal, fn -> put(board, what) end, 120_000)
+
+  @doc false
+  # as `add/3`, inside `Graphboard.DB.as/2`
+  def put(board, what) do
     origin = what["origin"] || "unknown"
-
-    add = fn ->
-      nodes = nodes(board, List.wrap(what["nodes"]), origin)
-      {edges, missing} = edges(board, List.wrap(what["edges"]), origin)
-      documents = for d <- List.wrap(what["documents"]), do: document(board, d, origin)
-      %{"nodes" => nodes, "edges" => edges, "documents" => Enum.count(documents, & &1), "missing" => missing}
-    end
-
-    # a book of a thousand pages takes half a minute
-    DB.as(principal, add, 120_000)
+    nodes = nodes(board, List.wrap(what["nodes"]), origin)
+    {edges, missing} = edges(board, List.wrap(what["edges"]), origin)
+    documents = for d <- List.wrap(what["documents"]), do: document(board, d, origin)
+    %{"nodes" => nodes, "edges" => edges, "documents" => Enum.count(documents, & &1), "missing" => missing}
   end
 
   defp nodes(_board, [], _origin), do: 0
@@ -567,6 +566,7 @@ defmodule Graphboard.Graph do
   first five) and tells of each what it is, what it is linked to, the newest first, and what was said of it, each with where that is from:
   first what a source wrote about the thing itself, then the newest that names it. `"boards"` (names) keeps to what is on those. `"max"`
   (4,000) caps the characters: each thing gets an equal part, and what one leaves goes to the next; whole lines are left out, from the end.
+  After a `Discrepancy` comes the thing that it is about.
   """
   def view(principal, name, params)
 
@@ -582,6 +582,7 @@ defmodule Graphboard.Graph do
         (params["ids"] && params["ids"] |> Enum.uniq() |> Enum.take(@viewed)) ||
           params["text"] |> to_string() |> Names.in_text() |> Enum.filter(here?) |> Enum.map(& &1["id"]) |> Enum.take(5)
 
+      ids = with_subjects(ids)
       %{"nodes" => nodes, "edges" => edges} = around(ids, 1, 200)
       by_id = for n <- nodes, here?.(n), n["status"] != "retired", into: %{}, do: {n["id"], n}
       edges = Enum.filter(edges, &(here?.(&1) and by_id[&1["source"]] != nil and by_id[&1["target"]] != nil))
@@ -600,6 +601,19 @@ defmodule Graphboard.Graph do
   end
 
   def view(_principal, name, _params), do: {:error, "there is no view #{name}"}
+
+  # what is not as expected says little without the thing itself, which comes right after it
+  defp with_subjects(ids) do
+    about =
+      """
+      select e.source, e.target from graphboard.edge e join graphboard.node n on n.id = e.source
+       where e.source = any($1::text[]::uuid[]) and e.relation = 'about' and e.status <> 'retired' and n.type = 'Discrepancy' and e.board = n.board
+      """
+      |> DB.all([Enum.filter(ids, &uuid?/1)])
+      |> Map.new(&{&1["source"], &1["target"]})
+
+    ids |> Enum.flat_map(&[&1 | List.wrap(about[String.downcase(to_string(&1))])]) |> Enum.uniq() |> Enum.take(@viewed)
+  end
 
   # the first line says what it is, so without it there is nothing
   defp fit([first | rest], room) do

@@ -5,7 +5,10 @@ defmodule Graphboard.AccessTest do
   setup %{ann: ann, board: b, n: n} do
     {:ok, _} =
       Graph.add(ann["id"], b, %{
-        "nodes" => [thing("secret#{n}", %{"props" => %{"labels" => ["alias#{n}"]}}), thing("other#{n}")],
+        "nodes" => [
+          thing("secret#{n}", %{"props" => %{"labels" => ["alias#{n}"], "began" => "2020-01-01"}}),
+          thing("other#{n}")
+        ],
         "edges" => [link("secret#{n}", "about", "other#{n}")],
         "documents" => [%{"uri" => "u", "text" => "the secret#{n} word"}]
       })
@@ -14,6 +17,8 @@ defmodule Graphboard.AccessTest do
     {:ok, _} = Graphboard.World.rule(ann["id"], b, rule)
     seen = %{"thing" => ["Thing", "secret#{n}"], "property" => "works", "value" => "as the secret#{n} does"}
     {:ok, _} = Graphboard.World.observe(ann["id"], b, [seen])
+    due = %{"name" => "done", "of" => %{"type" => "Thing"}, "from" => "began", "days" => 1, "until" => "ended"}
+    {:ok, _} = Graphboard.Expectation.set(ann["id"], b, due)
     %{id: id(ann, b, "secret#{n}")}
   end
 
@@ -58,6 +63,16 @@ defmodule Graphboard.AccessTest do
         {:error, :not_found} -> nil
       end
 
+    {:ok, standing} = Graphboard.Expectation.standing(bob["id"], board_of(id))
+
+    {:ok, due} =
+      DB.as(bob["id"], fn ->
+        DB.all("select e.name, x.key from graphboard.expectation e, graphboard.expected(e.id, current_date) x")
+      end)
+
+    # each way alone, since any of the others would hide that it shows nothing
+    assert inspect(standing, limit: :infinity) =~ "secret#{n}" == (due != [])
+
     kept = inspect(kept) =~ "anns#{n}" && "secret#{n}"
     {:ok, view} = Graph.view(bob["id"], "about", %{"ids" => [id]})
     {:ok, changes} = Changes.since(bob["id"], nil, 5000)
@@ -77,6 +92,8 @@ defmodule Graphboard.AccessTest do
         kept,
         expected,
         observed,
+        standing,
+        due,
         view,
         changes["changes"],
         last,

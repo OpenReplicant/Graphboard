@@ -53,6 +53,9 @@ A recall asks its `/health` first: when it is away or still starting, words and 
 alone, at once. `GRAPHBOARD_EMBEDDER_WAIT` (5000 ms) is the most that is waited for one that is well but does not answer, and `GRAPHBOARD_PASSAGE_CHARS` (1200)
 about how long a passage is, in what is added from then on.
 
+What should be so is said once and then watched, of anything in the graph: an invoice is paid within 30 days, each part has an owner, what runs works,
+payments go on coming ([docs/spec.md](docs/spec.md#what-should-be-so-and-is-not)). `GRAPHBOARD_TIME_ZONE`, such as `America/Los_Angeles`, says where a day begins (UTC).
+
 Programs use the API in `lib/graphboard/web/api.ex`, with the key as a bearer token:
 
     POST /api/add         {"board": "work", "nodes": [{"type": "Project", "key": "x", "name": "X"}], "edges": [], "documents": []}
