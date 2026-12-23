@@ -38,6 +38,21 @@ defmodule Graphboard.Case do
   def thing(key, more \\ %{}), do: Map.merge(%{"type" => "Thing", "key" => key, "name" => key}, more)
   def link(a, relation, b), do: %{"source" => ["Thing", a], "relation" => relation, "target" => ["Thing", b]}
 
+  @doc "Reads a source into the test's server, as `bin/graphboard-load` does; what it said. `main` takes the key and the board from the environment, which other tests share."
+  def load(key, board, args) do
+    url = "http://127.0.0.1:#{System.get_env("GRAPHBOARD_PORT", "8120")}"
+    elixir = System.find_executable("elixir")
+    paths = Enum.flat_map(:code.get_path(), &["-pa", to_string(&1)])
+    call = ~s|Graphboard.Load.main(System.argv())|
+    env = [{"GRAPHBOARD_KEY", key}, {"GRAPHBOARD_BOARD", board}]
+
+    {said, status} =
+      System.cmd(elixir, paths ++ ["-e", call, "--", url | args], env: env, stderr_to_stdout: true)
+
+    assert status == 0, said
+    said
+  end
+
   @doc "A small HTTP server for this test: `answer` is given each request's JSON and its headers, and returns `{status, what to send as JSON}`. Its URL."
   def serve(answer) do
     server = start_supervised!({Bandit, plug: {Graphboard.Answers, answer}, ip: :loopback, port: 0, startup_log: false})

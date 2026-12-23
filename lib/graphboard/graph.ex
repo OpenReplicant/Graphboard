@@ -12,6 +12,10 @@ defmodule Graphboard.Graph do
   # the most things that are asked for at once, by a walk and by a view
   @starts 5_000
   @viewed 100
+  # the properties that a view shows in a place of their own, or that its sources show
+  @shown ~w(title labels date url)
+  # how many links away a walk along links of one kind may go
+  @far 20
 
   @doc """
   Adds to a board (its id), all or nothing:
@@ -54,11 +58,12 @@ defmodule Graphboard.Graph do
          status = case when n.status = 'confirmed' and excluded.status = 'provisional' then n.status else excluded.status end
        where (n.name, n.props || excluded.props) is distinct from (excluded.name, n.props)
           or (n.status <> excluded.status and not (n.status = 'confirmed' and excluded.status = 'provisional'))
-      returning id, name, xmax = 0 as new
+      returning id, xmax = 0 as new, props ? 'labels' as called
       """,
       [board, nodes, origin]
     )
-    |> tap(fn rows -> rows |> Enum.filter(& &1["new"]) |> Enum.map(& &1["id"]) |> named_before() end)
+    # or one that may be called something new
+    |> tap(fn rows -> rows |> Enum.filter(&(&1["new"] or &1["called"])) |> Enum.map(& &1["id"]) |> named_before() end)
     |> length()
   end
 
@@ -234,7 +239,7 @@ defmodule Graphboard.Graph do
   end
 
   @doc """
-  Forgets things (`"nodes"`: `[type, key]`), with their links, and documents (`"documents"`: their `uri`s) of a board; `"all" => true`
+  Forgets things (`"nodes"`: `[type, key]`), with their links, links alone (`"edges"`: their ids), and documents (`"documents"`: their `uri`s) of a board; `"all" => true`
   forgets the board itself, which takes `manage`. The change log keeps that something of this kind was there and was removed, not what it
   was. A thing that a document is about is another thing: forget it too, if its name should go.
   """
@@ -262,6 +267,13 @@ defmodule Graphboard.Graph do
           unlink(id, List.wrap(what["documents"]))
 
           %{
+            "edges" =>
+              length(
+                DB.all(
+                  "delete from graphboard.edge where board = $1::text::uuid and id = any($2::text[]::uuid[]) returning id",
+                  [id, what["edges"] |> List.wrap() |> Enum.filter(&uuid?/1)]
+                )
+              ),
             "nodes" =>
               length(
                 DB.all(
@@ -380,24 +392,53 @@ defmodule Graphboard.Graph do
   @doc """
   What is linked to the things `ids`, up to `:hops` (1, at most 4) links away and `:limit` (200) things, nearest first, and of those equally near the ones that a link of more `spread` leads to, then the newest:
   `%{"nodes" => [%{..., "distance", "links"}], "edges" => [...]}`; `"links"` is how many a thing has in all. With `hops: 0`, the things alone. What is retired is not led to, but tells its `"status"` to whoever asks for it by its id. `spread` on a link is how much of a thing's activation it passes on.
+
+  `:links` (kinds of links) or `:vocabularies` (all links of those) are the only ones followed, up to 20 links away; without `:hops`
+  they are followed to the end if each of them is transitive (a to b to c is a to c). `:way` is `"out"` (from source to target), `"in"` or `"both"`. So what stops when `x` stops is `links: ["depends_on"], way: "in"`.
   """
   def neighbours(principal, ids, opts \\ []) do
-    DB.as(principal, fn -> around(ids, min(opts[:hops] || 1, 4), min(opts[:limit] || 200, 5_000)) end)
+    DB.as(principal, fn ->
+      with {:ok, links} <- links(opts[:links], opts[:vocabularies]),
+           {:ok, way} <- way(opts[:way]) do
+        # along links that carry on (a depends on b, b on c) the answer is at the end
+        hops = opts[:hops] || if(links != nil and Enum.all?(links, & &1["transitive"]), do: @far, else: 1)
+        most = if links, do: @far, else: 4
+        around(ids, min(hops, most), min(opts[:limit] || 200, 5_000), links && Enum.map(links, & &1["name"]), way)
+      end
+    end)
   end
 
-  defp around(ids, hops, limit) do
+  defp links(nil, nil), do: {:ok, nil}
+
+  defp links(names, vocabularies) do
+    rows = DB.all("select name, vocabulary, transitive from graphboard.term where kind = 'link'")
+    unknown = List.wrap(names) -- Enum.map(rows, & &1["name"])
+    asked = Enum.filter(rows, &(&1["name"] in List.wrap(names) or &1["vocabulary"] in List.wrap(vocabularies)))
+
+    cond do
+      unknown != [] -> {:error, "there is no kind of link called #{Enum.join(unknown, ", ")}"}
+      asked == [] -> {:error, "there are no links in #{Enum.join(List.wrap(vocabularies), ", ")}"}
+      true -> {:ok, asked}
+    end
+  end
+
+  defp way(way) when way in [nil, "both", "out", "in"], do: {:ok, way || "both"}
+  defp way(_), do: {:error, "way is out, in or both"}
+
+  defp around(ids, hops, limit, only \\ nil, way \\ "both") do
     start = for id <- ids |> Enum.uniq() |> Enum.take(@starts), uuid?(id), into: %{}, do: {String.downcase(id), 0}
 
     distance =
       Enum.reduce_while(1..hops//1, {start, Map.keys(start)}, fn hop, {seen, edge} ->
         next =
           """
-          select x.id from (select target as id, relation from graphboard.edge where source = any($1::text[]::uuid[]) and status <> 'retired'
-                            union all select source, relation from graphboard.edge where target = any($1::text[]::uuid[]) and status <> 'retired') x
+          select x.id from (select target as id, relation from graphboard.edge where $4 <> 'in' and source = any($1::text[]::uuid[]) and status <> 'retired'
+                            union all select source, relation from graphboard.edge where $4 <> 'out' and target = any($1::text[]::uuid[]) and status <> 'retired') x
             join graphboard.node n on n.id = x.id and n.status <> 'retired' join graphboard.term t on t.name = x.relation
+           where $3::text[] is null or x.relation = any($3)
            group by x.id order by max(t.spread) desc, max(n.updated_at) desc, x.id limit $2
           """
-          |> DB.all([edge, limit + map_size(seen)])
+          |> DB.all([edge, limit + map_size(seen), only, way])
           |> Enum.map(& &1["id"])
           |> Enum.reject(&is_map_key(seen, &1))
           |> Enum.take(max(limit - map_size(seen), 0))
@@ -422,8 +463,8 @@ defmodule Graphboard.Graph do
 
     edges =
       DB.all(
-        "select e.id, e.source, e.target, e.relation, e.status, e.origin, e.board, t.spread from graphboard.edge e join graphboard.term t on t.name = e.relation where e.source = any($1::text[]::uuid[]) and e.target = any($1::text[]::uuid[]) and e.status <> 'retired'",
-        [all]
+        "select e.id, e.source, e.target, e.relation, e.status, e.origin, e.board, t.spread from graphboard.edge e join graphboard.term t on t.name = e.relation where e.source = any($1::text[]::uuid[]) and e.target = any($1::text[]::uuid[]) and e.status <> 'retired' and ($2::text[] is null or e.relation = any($2))",
+        [all, only]
       )
 
     %{
@@ -518,13 +559,36 @@ defmodule Graphboard.Graph do
         """,
         [n["id"], boards]
       )
+      # what the first line has is not said twice
+      |> Enum.reject(&(&1["text"] == n["props"]["title"]))
       |> Enum.map(fn p ->
         text = p["text"] |> String.replace("**", "") |> line() |> shorten(600)
         "> #{text} (#{from(p)})"
       end)
 
     title = if t = title(n), do: ": " <> line(t), else: ""
-    ["**#{line(n["name"])}** (#{n["type"]})#{title}" | Enum.take(said, 1) ++ links ++ Enum.drop(said, 1)]
+
+    called =
+      case for(l when is_binary(l) <- List.wrap(n["props"]["labels"]), do: line(l)) do
+        [] -> []
+        labels -> ["- also called: #{labels |> Enum.take(8) |> Enum.join("; ") |> shorten(300)}"]
+      end
+
+    facts =
+      case for(
+             {k, v} <- Enum.sort(n["props"]),
+             k not in @shown,
+             is_binary(v) or is_number(v) or is_boolean(v),
+             do: "#{k}: #{v}"
+           ) do
+        [] -> []
+        facts -> ["- #{facts |> Enum.take(12) |> Enum.map_join("; ", &(&1 |> line() |> shorten(200)))}"]
+      end
+
+    [
+      "**#{line(n["name"])}** (#{n["type"]})#{title}"
+      | called ++ facts ++ Enum.take(said, 1) ++ links ++ Enum.drop(said, 1)
+    ]
   end
 
   defp shorten(text, most), do: if(String.length(text) > most, do: String.slice(text, 0, most) <> "…", else: text)
@@ -571,7 +635,7 @@ defmodule Graphboard.Graph do
         "nodes" => nodes,
         "edges" =>
           DB.all(
-            "select id, source, target, relation, status from graphboard.edge where source = any($1::text[]::uuid[]) and target = any($1::text[]::uuid[]) and status <> 'retired'",
+            "select id, source, target, relation, status, origin from graphboard.edge where source = any($1::text[]::uuid[]) and target = any($1::text[]::uuid[]) and status <> 'retired'",
             [ids]
           )
       }
@@ -633,13 +697,15 @@ defmodule Graphboard.Graph do
     end)
   end
 
-  @doc "The kinds of things and links there are."
+  @doc "The kinds of things and links there are; `\"ends\"` is what a link may join, as pairs, where `nil` is anything."
   def terms(principal),
     do:
       DB.as(principal, fn ->
-        DB.all(
-          "select name, kind, parent, source, target, spread::float8 as spread, iri, about from graphboard.term order by kind, name"
-        )
+        DB.all("""
+        select name, vocabulary, kind, parent, spread::float8 as spread, transitive, iri, about,
+               (select coalesce(jsonb_agg(jsonb_build_array(e.source, e.target) order by e.source, e.target), '[]') from graphboard.term_ends e where e.relation = t.name) as ends
+          from graphboard.term t order by kind, name
+        """)
       end)
 
   defp uuid?(id), do: is_binary(id) and id =~ ~r/\A[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\z/

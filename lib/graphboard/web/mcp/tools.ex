@@ -54,11 +54,18 @@ defmodule Graphboard.Web.MCP.Tools do
         [read: true],
         """
         Everything known of one or more things: what each is, what it is linked to, and what was written of it, with sources. Use it when you \
-        know a name or id. Set `hops` to also list the linked things with their ids, and the links between them, as many links away.
+        know a name or id. Set `hops` to also list the linked things with their ids, and the links between them, as many links away. Set `links` \
+        to follow only those: what depends on X, directly or not, is `links` ["depends_on"] with `way` "in".
         """,
         %{
           "things" => list(text(String.capitalize(@reach)), "At most 5", 5),
-          "hops" => number("How many links away to list", 1, 3)
+          "hops" => number("How many links away to list", 1, 20),
+          "links" => list(text("Such as depends_on"), "Follow only these kinds of links"),
+          "way" => %{
+            "type" => "string",
+            "enum" => ["out", "in", "both"],
+            "description" => "out is from the thing, in is to it"
+          }
         },
         ["things"]
       ),
@@ -91,6 +98,7 @@ defmodule Graphboard.Web.MCP.Tools do
                   "description" => "What else is known of it, as short values",
                   "properties" => %{
                     "title" => text("Shown after the name"),
+                    "labels" => list(text("A word or name"), "What else people call it; it is then found by these too"),
                     "date" => text("2026-12-22; the newest are shown first")
                   }
                 },
@@ -252,7 +260,7 @@ defmodule Graphboard.Web.MCP.Tools do
          unknown = Enum.filter(few, &(found[&1] == [])),
          ids = few |> Enum.flat_map(&found[&1]) |> Enum.uniq(),
          {:ok, %{"text" => text}} <- Graph.view(me, "about", %{"ids" => ids, "max" => 6_000}),
-         {:ok, near} <- near(me, ids, args["hops"]) do
+         {:ok, near} <- near(me, ids, args) do
       notes =
         for(w <- unknown, do: "Nothing is known by \"#{w}\". `recall` searches by words.") ++
           for(w <- many, do: "\"#{w}\" names #{length(found[w])} things. Say which, by id or kind/key.")
@@ -324,10 +332,11 @@ defmodule Graphboard.Web.MCP.Tools do
     end
   end
 
-  defp near(_, _, nil), do: {:ok, []}
+  defp near(me, ids, args) do
+    follow = [hops: args["hops"], links: args["links"], way: args["way"], limit: 60]
 
-  defp near(me, ids, hops) do
-    with {:ok, %{"nodes" => nodes, "edges" => edges}} <- Graph.neighbours(me, ids, hops: hops, limit: 60) do
+    with true <- args["hops"] != nil or args["links"] != nil or {:ok, []},
+         {:ok, %{"nodes" => nodes, "edges" => edges}} <- Graph.neighbours(me, ids, follow) do
       name = Map.new(nodes, &{&1["id"], &1["name"]})
 
       things =

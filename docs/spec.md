@@ -18,7 +18,9 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | board | what is shared or kept apart: things, links, documents | dataset |
 | thing, link | a node and an edge, each of a kind that the ontology names, `confirmed` or `provisional`; or `retired`: kept, but in no view, picture, recall by name or neighbourhood | node, edge |
 | document, passage | what somebody wrote, and a piece of it | data, chunk |
-| term | a kind of thing or link; for a link, how much attention it passes on | ontology |
+| term | a kind of thing or link; for a link, what it may join, whether it is transitive, and how much attention it passes on | ontology |
+| vocabulary | the terms that belong together, such as `systems`; a board may keep to some | none |
+| label | a word for a thing: its name, its key, or another that people use | none |
 | principal | a person, an agent or a role | user, agent, role |
 | session | one browser that somebody signed in with, for 30 days | login |
 | view | a question to the graph and the form its answer is written in, for a model's context | search type |
@@ -31,9 +33,10 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | Interface | Promises | Checked by |
 | --- | --- | --- |
 | `add` | things, links and documents in one call, all or nothing; the same call again changes nothing | tests |
-| `forget` | things and documents are gone, with their links and words, also from the change log, which keeps only that something of that kind was there, and who removed it when | tests |
+| `forget` | things, links and documents are gone, with their links and words, also from the change log, which keeps only that something of that kind was there, and who removed it when | tests |
 | `recall` | the passages that fit a question best: by words, by likeness when there is an embedder, by the things it names; each with its document and where it stands in it (`place`: a page, or the headings above it) | tests; the look-up questions, against Cognee |
-| `neighbours` | what is linked to these things, a few links out | tests |
+| `neighbours` | what is linked to these things, a few links out; or along chosen links only, one way, to the end | tests |
+| `vocabularies` | a link joins only what its term allows, and a board that keeps to some vocabularies gets nothing of another | tests |
 | `view` | text for a model, with where each line is from | tests |
 | `changes` | every change, in order, none missed, from any place in the stream | tests, with transactions that overlap |
 | `steps` | each is given every change it wants, in order within a board, again until it has handled it, and never its own; it sees and writes what its own principal may; what it adds is `provisional` | tests, with a server that fails and a runner that is killed |
@@ -95,6 +98,31 @@ Access is kept in Postgres (row security), so no interface can forget it.
 5. A language model, for what is left.
 
 1 is a source (`lib/graphboard/source/`), 2 is part of `add`, and what follows are steps ([steps.md](steps.md)). Each is an operator (Cascode's), so it is logged, checked in use and replaced by something cheaper when that has proved right.
+
+## The ontology
+
+Which kinds there are depends on what is described, so they come in vocabularies (`priv/sql/014_concepts.sql`, `lib/graphboard/vocabulary.ex`), each
+after a published one: `common`, `concepts` (SKOS), `work` (DOAP), `papers` (Dublin Core), `systems` (a small part of SysML v2). A term's `iri` is the
+published term, where there is one that means the same.
+
+- **A board selects.** `POST /api/keep` names the vocabularies of a board, beside `common` and `concepts`; without it, a board may use all.
+- **A question selects.** `neighbours` follows the links it is given, or those of a vocabulary, `out`, `in` or both ways. If all of them are
+  transitive it goes on to the end. What stops when X stops: `{"ids": [X], "links": ["depends_on", "part_of"], "way": "in"}`.
+- **What makes no sense is refused**, and the answer says what would. A `parent` is a wider kind: where the wider one may go, the narrower may.
+- **An admin adds** a vocabulary with `POST /api/vocabularies`.
+
+**Concepts** are things of the kind `Concept`, so they have what every thing has: a board and its access, `provisional` until somebody
+confirms them, a place in the change log. The words for one are its name and its `labels` (a property that any thing may have), and by any of
+them it is found in a text. A thing `is_a` concept; a concept is `broader`, `related`, or the same as one in another vocabulary (`exact_match`,
+`close_match`, `broad_match`). What a match rests on goes in its `props`, named as in SSSOM (`mapping_justification`, `confidence`).
+
+Not there yet: concepts that are learned from what nothing fits, published ontologies loaded as concepts, and export as RDF.
+
+## A system's model
+
+`bin/graphboard-load URL sysml model.json` reads a model in SysML v2 (`lib/graphboard/source/sysml.ex`): parts, choices and their options, flows,
+what depends on what, requirements and what verifies them. OpenSysML checks the model and writes the JSON. A model that is read again takes back
+what it no longer says, and leaves what others have added.
 
 ## A folder of papers
 

@@ -252,8 +252,7 @@ defmodule Graphboard.FolderTest do
   test "loaded again: nothing new, what changed is taken in, what went is forgotten; and where a passage stands", c do
     %{dir: dir, ann: ann, board: board} = c
     name = "anns#{c.n}"
-    url = "http://127.0.0.1:#{System.get_env("GRAPHBOARD_PORT", "8120")}"
-    run = fn -> load(url, ann["key"], name, dir) end
+    run = fn -> load(ann["key"], name, ["folder", dir, "office"]) end
 
     recall = fn q ->
       {:ok, %{"passages" => found}} = Graph.recall(ann["id"], q, boards: [name])
@@ -284,19 +283,5 @@ defmodule Graphboard.FolderTest do
     assert Enum.all?(recall.("zebras"), &(&1["uri"] != "office/a.pdf"))
     assert id(ann, board, "office/a.pdf") == nil
     assert id(ann, board, "office/b.docx")
-  end
-
-  # `main` takes the key and the board from the environment, which other tests share
-  defp load(url, key, board, dir) do
-    elixir = System.find_executable("elixir")
-    paths = Enum.flat_map(:code.get_path(), &["-pa", to_string(&1)])
-    call = ~s|Graphboard.Load.main(System.argv())|
-    env = [{"GRAPHBOARD_KEY", key}, {"GRAPHBOARD_BOARD", board}]
-
-    {said, status} =
-      System.cmd(elixir, paths ++ ["-e", call, "--", url, "folder", dir, "office"], env: env, stderr_to_stdout: true)
-
-    assert status == 0, said
-    said
   end
 end

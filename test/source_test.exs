@@ -106,4 +106,64 @@ defmodule Graphboard.SourceTest do
              )
              |> Enum.map(&String.trim_trailing/1)
   end
+
+  test "SysML: parts, choices, flows, what depends on what and what must hold", %{ann: ann, board: b} do
+    d = Source.SysML.read(["test/fixtures/kettle.json"])
+    kinds = Enum.frequencies_by(d["nodes"], & &1["type"])
+    assert %{"Part" => 3, "Variation" => 2, "Variant" => 4, "Configuration" => 2, "Item" => 1, "Flow" => 1} = kinds
+    assert %{"Requirement" => 1, "Verification" => 1, "Port" => 3} = kinds
+    of = &Enum.find(d["nodes"], fn n -> n["key"] == "Kitchen::" <> &1 end)
+
+    # the number an option gives stands, not what its definition leaves open
+    assert %{"type" => "Attribute", "name" => "coil.watts", "props" => %{"value" => 2000}} =
+             of.("kettle::heater::coil::watts")
+
+    assert %{"name" => "safe", "props" => %{"labels" => ["R1"], "title" => "It stops when it is dry."}} = of.("safe")
+    assert of.("kettle::lid")["props"] == %{"SetIn.place" => "the shop"}
+
+    links = for %{"source" => [_, a], "relation" => r, "target" => [_, b]} <- d["edges"], do: {a, r, b}
+    has = fn a, r, b -> {"Kitchen::" <> a, r, "Kitchen::" <> b} in links end
+    assert has.("kettle::filling", "flows_from", "kettle::jug::spout")
+    assert has.("kettle::filling", "flows_to", "kettle::heater::power")
+    assert has.("kettle::filling", "carries", "Water")
+    assert has.("kettle::heater", "depends_on", "kettle::base") and has.("kettle::jug", "depends_on", "kettle::heater")
+    assert has.("kettle::heater", "satisfies", "safe") and has.("dryRun", "verifies", "safe")
+    # what a configuration does not choose itself it has from the one it is made of
+    assert Enum.sort(for {"Kitchen::mine", "chooses", v} <- links, do: v) ==
+             ["Kitchen::kettle::heater::coil", "Kitchen::kettle::lid::open"]
+
+    assert d["say"] == ["left out: 1 ActionUsage"]
+    given = Map.drop(d, ["say", "under"])
+    links = length(d["edges"])
+    assert {:ok, %{"edges" => ^links, "missing" => []}} = Graph.add(ann["id"], b, given)
+    assert {:ok, %{"nodes" => 0, "edges" => 0, "documents" => 0}} = Graph.add(ann["id"], b, given)
+  end
+
+  test "SysML again: what the model no longer says is forgotten, and what somebody else added stays", c do
+    %{ann: ann, board: b, n: n} = c
+    name = "anns#{n}"
+    elements = "test/fixtures/kettle.json" |> File.read!() |> JSON.decode!()
+    file = Path.join(System.tmp_dir!(), "graphboard-model-#{n}.json")
+    on_exit(fn -> File.rm!(file) end)
+
+    run = fn elements ->
+      File.write!(file, JSON.encode!(elements))
+      load(ann["key"], name, ["sysml", file])
+    end
+
+    assert run.(elements) =~ "0 ends of links missing"
+    [jug, base] = for k <- ["jug", "base"], do: ["Part", "Kitchen::kettle::#{k}"]
+    by_hand = %{"source" => jug, "relation" => "depends_on", "target" => base}
+    {:ok, %{"edges" => 1}} = Graph.add(ann["id"], b, %{"origin" => "hand", "edges" => [by_hand]})
+
+    gone = ["Dependency", "SatisfyRequirementUsage"]
+    said = run.(Enum.reject(elements, &(&1["@type"] in gone or &1["@id"] == "Kitchen__dryRun")))
+    assert said =~ "no longer so, and forgotten: Kitchen::kettle::heater depends_on Kitchen::kettle::base"
+    assert said =~ "gone, and forgotten: Kitchen::dryRun"
+
+    {:ok, %{"text" => view}} = Graph.view(ann["id"], "about", %{"text" => "jug base coil.watts", "boards" => [name]})
+    assert view =~ "- depends on: base" and view =~ "- depends on this: jug\n"
+    assert view =~ "**coil.watts** (Attribute)\n- value: 2000\n"
+    assert run.(elements) =~ "1 things, 4 links"
+  end
 end

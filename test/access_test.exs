@@ -5,7 +5,7 @@ defmodule Graphboard.AccessTest do
   setup %{ann: ann, board: b, n: n} do
     {:ok, _} =
       Graph.add(ann["id"], b, %{
-        "nodes" => [thing("secret#{n}"), thing("other#{n}")],
+        "nodes" => [thing("secret#{n}", %{"props" => %{"labels" => ["alias#{n}"]}}), thing("other#{n}")],
         "edges" => [link("secret#{n}", "about", "other#{n}")],
         "documents" => [%{"uri" => "u", "text" => "the secret#{n} word"}]
       })
@@ -42,6 +42,11 @@ defmodule Graphboard.AccessTest do
   defp seen(bob, id, n) do
     {:ok, recall} = Graph.recall(bob["id"], "secret#{n} word")
     {:ok, near} = Graph.neighbours(bob["id"], [id], hops: 2)
+    {:ok, far} = Graph.neighbours(bob["id"], [id], links: ["about"], way: "out")
+    {:ok, called} = DB.as(bob["id"], fn -> Graphboard.Names.in_text("the alias#{n}") end)
+    {:ok, words} = DB.as(bob["id"], fn -> DB.all("select text from graphboard.label") end)
+    {:ok, kept} = Graphboard.Vocabulary.list(bob["id"])
+    kept = inspect(kept) =~ "anns#{n}" && "secret#{n}"
     {:ok, view} = Graph.view(bob["id"], "about", %{"ids" => [id]})
     {:ok, changes} = Changes.since(bob["id"], nil, 5000)
     {:ok, last} = Changes.last(bob["id"], nil, 5000)
@@ -50,7 +55,22 @@ defmodule Graphboard.AccessTest do
     {:ok, things} = Graph.things(bob["id"], [id], [])
     {:ok, said} = Graph.said(bob["id"], id)
 
-    inspect([recall, near, view, changes["changes"], last, news, picture, things, said | told(bob, id, n)],
+    inspect(
+      [
+        recall,
+        near,
+        far,
+        called,
+        words,
+        kept,
+        view,
+        changes["changes"],
+        last,
+        news,
+        picture,
+        things,
+        said | told(bob, id, n)
+      ],
       limit: :infinity,
       printable_limit: :infinity
     ) =~ "secret#{n}"
