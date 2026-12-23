@@ -93,8 +93,9 @@ defmodule Graphboard.News do
   end
 
   defp said(%{"what" => "document", "op" => op, "data" => d}, things) do
-    title = if d["title"] in [nil, ""], do: d["uri"], else: d["title"]
-    [op, "the text “#{String.slice(title || "", 0, 80)}”"] ++ if(t = things[d["about"]], do: ["about", t], else: [])
+    title = if d["title"] in [nil, ""], do: d["uri"] || "", else: d["title"]
+    title = if String.length(title) > 70, do: String.slice(title, 0, 70) <> "…", else: title
+    [op, "the text “#{title}”"] ++ if(t = things[d["about"]], do: ["about", t], else: [])
   end
 
   defp many("node"), do: "things"

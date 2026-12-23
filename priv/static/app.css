@@ -28,7 +28,7 @@ input::placeholder { color: var(--quiet); }
 
 /* the companion, the edge between, and the graph */
 #top.two { display: grid; grid-template-columns: var(--beside, clamp(300px, 34vw, 460px)) 0 minmax(0, 1fr); }
-[data-closed] #top.two { grid-template-columns: 0 0 minmax(0, 1fr); }
+[data-closed] #top.two { grid-template-columns: minmax(0, 1fr); }
 [data-closed] :is(#beside, #edge), html:not([data-closed]) [data-dock=open] { display: none; }
 #beside { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #0d1219; border-right: 1px solid var(--edge); }
 #beside > header { display: flex; align-items: center; justify-content: space-between; flex: none; height: 54px; padding: 0 10px 0 16px; }
@@ -50,6 +50,10 @@ input::placeholder { color: var(--quiet); }
 #edge:is(:hover, .held, :focus-visible)::after { background: var(--person); }
 #stage { position: relative; min-width: 0; height: 100%; overflow: hidden; container: stage / inline-size; background: radial-gradient(90% 80% at 50% 42%, #111925, var(--ground)); }
 #graph { position: absolute; inset: 0; }
+/* the graph goes out of sight softly under what is written at the top and the foot */
+#stage::before, #stage::after { content: ""; position: absolute; z-index: 1; left: 0; right: 0; height: 72px; pointer-events: none; }
+#stage::before { top: 0; background: linear-gradient(var(--ground) 30%, transparent); }
+#stage::after { bottom: 0; background: linear-gradient(transparent, var(--ground) 70%); }
 #graph:focus-visible { outline-offset: -3px; }
 .hint { max-width: 300px; white-space: normal; }
 .float-tooltip-kap { padding: 6px 10px !important; border: 1px solid var(--edge); border-radius: 8px !important; background: var(--raised) !important; font: 13px/1.4 system-ui, sans-serif !important; }
@@ -115,9 +119,9 @@ article .from { font-size: 12.5px; color: var(--quiet); }
 #told { position: absolute; right: 12px; bottom: 58px; z-index: 2; display: grid; gap: 6px; justify-items: end; max-width: min(400px, 100% - 24px); }
 #told li { max-width: 100%; padding: 6px 12px; border-radius: 9px; background: #121a25ee; font-size: 13.5px; animation: told 12s var(--soft) forwards; }
 #told li:hover, #told li:focus-within { animation-play-state: paused; }
-#light { position: absolute; left: 12px; bottom: 54px; z-index: 2; display: flex; align-items: center; gap: 4px; padding-left: 11px; border-radius: 9px; font-size: 13px; }
+#light { position: absolute; left: 12px; bottom: 54px; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 2px 2px 2px 12px; border-radius: 9px; background: #121a25ee; font-size: 13px; }
 #light:empty { display: none; }
-#light p { color: #c8d1de; text-shadow: 0 0 6px var(--ground), 0 0 2px var(--ground); }
+#light p { color: #c8d1de; }
 #light p:is(.agent, .person)::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 9px; border-radius: 50%; background: var(--person); box-shadow: 0 0 10px 2px color-mix(in srgb, var(--person) 60%, transparent); vertical-align: 0; }
 #light p.agent.agent::before { border-radius: 0; transform: rotate(45deg); background: var(--agent); box-shadow: 0 0 10px 2px color-mix(in srgb, var(--agent) 60%, transparent); }
 #light .plain { height: 28px; padding: 0 9px; }
@@ -152,6 +156,7 @@ footer.bar > .plain { margin-left: auto; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 @keyframes told { 0% { opacity: 0; transform: translateY(8px); } 4%, 88% { opacity: 1; transform: none; visibility: visible; } 100% { opacity: 0; visibility: hidden; } }
 @container stage (min-width: 860px) { .legend { display: flex; } }
+@container stage (max-width: 780px) { #stage .found:has(~ .side) { display: none; } }
 @container stage (max-width: 700px) { #stage > header h1 { position: absolute; clip-path: inset(50%); } #ask kbd { display: none; } .found { max-height: 46%; } }
 @container stage (max-width: 520px) {
   .side { top: auto; bottom: 54px; right: 12px; left: 12px; width: auto; max-height: 52%; }

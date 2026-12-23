@@ -35,7 +35,7 @@
         .onNodeClick(n => this.pushEvent("open", { id: n.id })).onBackgroundClick(() => this.focus && this.pushEvent("close", {}))
         .onNodeHover(n => { this.over = n?.id; this.el.style.cursor = n ? "pointer" : ""; this.wake(); })
         .onRenderFramePre(() => this.warmUp()).onRenderFramePost((c, k) => this.after(c, k))
-        .warmupTicks(30).cooldownTime(8000);
+        .warmupTicks(30).cooldownTime(6000).onEngineStop(() => this.rest());
       g.d3Force("charge").strength(-42).distanceMax(460);
       g.d3Force("link").distance(l => (l.relation === "part_of" ? 74 : 34)).strength(l => 1 / Math.min(this.degree(l.source), this.degree(l.target), 30));
 
@@ -76,12 +76,17 @@
         for (const [a, b] of [[e.source, e.target], [e.target, e.source]]) this.near.has(a) ? this.near.get(a).push([b, e]) : this.near.set(a, [[b, e]]);
       }
     },
-    show() { this.g.graphData({ nodes: [...this.nodes.values()], links: [...this.links.values()] }); },
+    // Once the graph has come to rest, what is there stays where it is while something new finds its place, so that nothing swims about.
+    show() {
+      if (this.rested) for (const n of this.nodes.values()) if (n.x != null && !n.free) { n.fx = n.x; n.fy = n.y; }
+      this.g.graphData({ nodes: [...this.nodes.values()], links: [...this.links.values()] });
+    },
+    rest() { this.rested = true; for (const n of this.nodes.values()) { delete n.fx; delete n.fy; delete n.free; } },
     // something new appears beside what it is linked to
     settle(ids) {
       for (const id of ids) {
         const n = this.nodes.get(id), by = n && n.x == null && (this.near.get(id) ?? []).map(([b]) => this.nodes.get(b)).find(b => b?.x != null);
-        if (by) { const a = Math.random() * 7; n.x = by.x + Math.cos(a) * 26; n.y = by.y + Math.sin(a) * 26; }
+        if (by) { const a = Math.random() * 7; n.x = by.x + Math.cos(a) * 26; n.y = by.y + Math.sin(a) * 26; n.free = true; }
       }
     },
     changed(d) {
@@ -147,7 +152,8 @@
           for (const [b, h] of front) this.asked.set(b, Math.max(this.asked.get(b) ?? 0, h));
         }
         const named = ids.filter(id => this.asked.has(id)).slice(0, 12);
-        if (named.length && !this.focus) this.frame(named);
+        // once what was found is there, and takes its room
+        if (named.length && !this.focus) requestAnimationFrame(() => this.frame(named, 900, 1.7));
       }
       this.spread(before); this.caption();
     },
@@ -199,11 +205,12 @@
       const ns = [...ids].map(id => this.nodes.get(id)).filter(n => n?.x != null && this.seen(n));
       if (!ns.length) return;
       const [x0, x1, y0, y1] = [Math.min(...ns.map(n => n.x)), Math.max(...ns.map(n => n.x)), Math.min(...ns.map(n => n.y)), Math.max(...ns.map(n => n.y))];
-      const W = this.el.clientWidth, H = this.el.clientHeight, side = q(".side")?.getBoundingClientRect();
-      const right = side && side.width < W * 0.7 ? side.width + 12 : 0, below = side && !right ? side.height : 0, top = 60, foot = 90, edge = 60;
-      const w = Math.max(W - right - 2 * edge, 80), h = Math.max(H - below - top - foot, 80);
+      const W = this.el.clientWidth, H = this.el.clientHeight, side = q(".side")?.getBoundingClientRect(), found = q(".found")?.getBoundingClientRect();
+      const right = side && side.width < W * 0.7 ? side.width + 12 : 0, below = side && !right ? side.height : 0;
+      const left = found?.width && found.width < W * 0.5 ? found.width + 12 : 0, top = 64 + (found?.width && !left ? found.height : 0), foot = 96, edge = 56;
+      const w = Math.max(W - right - left - 2 * edge, 80), h = Math.max(H - below - top - foot, 80);
       const k = clamp(Math.min(w / (x1 - x0 || 1), h / (y1 - y0 || 1)), 0.08, closest), t = still.matches ? 0 : ms;
-      this.g.zoom(k, t).centerAt((x0 + x1) / 2 + right / 2 / k, (y0 + y1) / 2 + (foot + below - top) / 2 / k, t);
+      this.g.zoom(k, t).centerAt((x0 + x1) / 2 + (right - left) / 2 / k, (y0 + y1) / 2 + (foot + below - top) / 2 / k, t);
       this.wake();
     },
     led(yes) { if (this.follow === yes) return; this.follow = yes; this.caption(); if (yes) this.frame(this.lit().size ? this.lit().keys() : this.nodes.keys()); },
@@ -249,11 +256,11 @@
     },
     async start() {
       if (this.time) return;
+      this.frame(this.nodes.keys(), 700);
       const t = this.time = { rows: [], life: new Map(), people: [], ghosts: [], cursor: null, at: 0, plays: false };
       q("#time").hidden = false; q("#stage").classList.add("then"); this.caption();
       await this.more();
       if (this.time !== t) return;
-      this.frame(this.nodes.keys(), 700);
       this.to(0); this.play(); q("#time [data-time=play]").focus();
     },
     finish() {
@@ -309,8 +316,8 @@
       if (!n) return;
       if (t.at >= n) this.to(0);
       t.plays = true; this.playing();
-      // the whole of it in 8 to 30 seconds, however much there is
-      const rate = n / clamp(n / 150, 8, 30) / 1000;
+      // the whole of it in 8 to 24 seconds, however much there is
+      const rate = n / clamp(n / 200, 8, 24) / 1000;
       let last = performance.now(), due = 0;
       const tick = now => {
         if (!t.plays) return;
@@ -351,14 +358,16 @@
       if (this.focus) return !this.beside.has(n.id) && n.heat < 0.04;
       return this.lit().size > 0 && n.heat < 0.03 && n.id !== this.over;
     },
+    // an agent nearly always has something in mind, so the rest stays well in sight beside it
+    faint() { return this.only || this.asked || this.focus ? 0.14 : 0.42; },
     linkColour(l) {
       const new_ = this.fresh(l);
       if (new_) return `rgba(${hand(l.kind)},${0.25 + 0.75 * new_})`;
-      if (this.only) return this.only.has(l.id) ? `rgba(${INK},.5)` : "rgba(0,0,0,0)";
+      if (this.only) return this.only.has(l.id) ? `rgba(${INK},${clamp(60 / this.only.size, 0.1, 0.55)})` : "rgba(0,0,0,0)";
       if (this.touches(l)) return `rgba(${INK},.6)`;
       const h = Math.min(this.nodes.get(end(l.source))?.heat ?? 0, this.nodes.get(end(l.target))?.heat ?? 0);
       if (h > 0.03) return `rgba(${this.asked ? PERSON : AGENT},${0.2 + h * 0.6})`;
-      return `rgba(140,160,190,${this.lit().size || this.focus ? 0.045 : l.status === "provisional" ? 0.07 : 0.15})`;
+      return `rgba(140,160,190,${this.asked || this.focus ? 0.045 : this.lit().size ? 0.085 : l.status === "provisional" ? 0.07 : 0.15})`;
     },
     label(n) { const d = el("div", { className: "hint" }); d.textContent = n.title ? `${n.name}: ${n.title}` : n.name; return d; },
     draw(n, c, k) {
@@ -370,7 +379,7 @@
         c.fillStyle = glow; c.beginPath(); c.arc(n.x, n.y, R, 0, 7); c.fill();
       }
       if (this.time && now - n.at < 700) { c.fillStyle = `rgba(${hand(n.kind)},${0.5 * (1 - (now - n.at) / 700)})`; c.beginPath(); c.arc(n.x, n.y, r + 4, 0, 7); c.fill(); }
-      c.globalAlpha = dim ? 0.13 : n.status === "provisional" ? 0.6 : 0.95;
+      c.globalAlpha = dim ? this.faint() : n.status === "provisional" ? 0.6 : 0.95;
       shape(c, n.type, n.x, n.y, r);
       if (n.type === "PullRequest") { c.strokeStyle = colour(n.type); c.lineWidth = r * 0.55; c.stroke(); } else { c.fillStyle = colour(n.type); c.fill(); }
       if (n.id === this.focus) { c.strokeStyle = `rgb(${INK})`; c.lineWidth = 1.5 / k; c.beginPath(); c.arc(n.x, n.y, r + 5 / k, 0, 7); c.stroke(); }
@@ -403,17 +412,23 @@
     // Names come in as they fit: what matters now first, each below, above or beside its thing, and none over another. One that was
     // shown keeps its place before a new one that matters as much, so that they do not flicker.
     words(c, k, tags) {
+      const now = performance.now();
       const W = this.el.clientWidth, H = this.el.clientHeight, a = this.g.screen2GraphCoords(0, 0), b = this.g.screen2GraphCoords(W, H);
       const lit = this.lit().size > 0, rung = new Set(this.rings.map(r => r.id)), want = [];
       for (const n of this.nodes.values()) {
         if (n.x == null || n.x < a.x || n.x > b.x || n.y < a.y || n.y > b.y || !this.seen(n)) continue;
         const r = this.size(n) * k, dim = this.dim(n), held = this.named.has(n.id) ? 1 : 0;
         const worth = n.id === this.focus || n.id === this.over ? 1e4 : dim ? (n.type === "Project" && !this.only ? 1 : 0) : rung.has(n.id) && this.rings.length < 40 ? 5e3 : n.heat > 0.06 ? 1e3 * (1 + n.heat)
-          : this.focus ? (k > 1.1 ? 400 : 0) : this.only ? 300 : n.type === "Project" ? 500 : r > (held ? 7.5 : 8.5) && !lit ? r * 10 : 0;
+          : this.focus ? (k > 1.1 ? 400 : 0) : this.only && this.only.size < 80 ? 300 : n.type === "Project" ? 500 : r > (held ? 7.5 : 8.5) && !lit ? r * 10 : 0;
         if (worth) want.push([worth * (1 + held * 0.25) + Math.min(r, 20) / 100, n, dim]);
       }
       want.sort((x, y) => y[0] - x[0]);
-      const boxes = [], free = (x, y, w, h) => { for (const o of boxes) if (x < o[2] && x + w > o[0] && y < o[3] && y + h > o[1]) return false; boxes.push([x, y, x + w, y + h]); return true; };
+      // nor under what floats over the canvas
+      if (!(now < this.looked + 300)) {
+        const o = this.el.getBoundingClientRect();
+        this.looked = now; this.covers = [...document.querySelectorAll("#stage > .bar, #light, #told li, #time, .side, .found")].map(e => e.getBoundingClientRect()).filter(b => b.width).map(b => [b.left - o.left, b.top - o.top, b.right - o.left, b.bottom - o.top]);
+      }
+      const boxes = [...this.covers], free = (x, y, w, h) => { for (const o of boxes) if (x < o[2] && x + w > o[0] && y < o[3] && y + h > o[1]) return false; boxes.push([x, y, x + w, y + h]); return true; };
       const wide = (font, text) => { const key = font + text; let w = this.widths.get(key); if (w == null) { c.font = font; this.widths.set(key, w = c.measureText(text).width); } return w; };
       // in the pixels of the screen, so that a font has one size however near one is
       c.save(); const m = c.getTransform(), dpr = devicePixelRatio || 1; c.setTransform(dpr, 0, 0, dpr, 0, 0);
