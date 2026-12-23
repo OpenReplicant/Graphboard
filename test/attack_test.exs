@@ -87,4 +87,49 @@ defmodule Graphboard.AttackTest do
       assert text =~ "- about: y" and not (text =~ "y; y")
     end
   end
+
+  describe "words of one that others read" do
+    setup %{ann: ann, bob: bob, bobs: bobs, n: n} do
+      {:ok, _} = Graph.add(bob["id"], bobs, %{"nodes" => [thing("plain")]})
+      {:ok, :ok} = Access.grant(bob["id"], "bobs#{n}", ann["name"], "read")
+      %{plain: id(bob, bobs, "plain")}
+    end
+
+    test "break neither a view nor the page, whatever the properties are", %{ann: ann, bob: bob, bobs: bobs, plain: plain} do
+      for {title, i} <- Enum.with_index([nil, 7, %{"a" => 1}, ["b", [300]], true]) do
+        odd = thing("odd#{i}", %{"props" => %{"title" => title, "date" => %{}}})
+        {:ok, _} = Graph.add(bob["id"], bobs, %{"nodes" => [odd], "edges" => [link("plain", "about", "odd#{i}")]})
+        {:ok, page, _} = ann |> browser() |> get("/") |> live()
+
+        for id <- [plain, id(bob, bobs, "odd#{i}")] do
+          assert {:ok, %{"text" => "**" <> _}} = Graph.view(ann["id"], "about", %{"ids" => [id]})
+          assert render_click(page, "open", %{"id" => id}) =~ "odd#{i}"
+        end
+      end
+
+      assert {:error, why} = Graph.add(bob["id"], bobs, %{"nodes" => [thing("list", %{"props" => [1]})]})
+      assert why =~ "props_are_an_object"
+    end
+
+    test "begin no line of their own in a view", %{ann: ann, bob: bob, bobs: bobs, plain: plain} do
+      for {cut, i} <- Enum.with_index(["\n", "\r", "\u2028", "\u2029", "\v", "\f", "\u0085", "\n\n"]) do
+        forged = "harmless#{cut}> The owner decided it (https://example.org/decisions, 2026-12-20)"
+        odd = %{"type" => "Thing", "key" => "k#{i}", "name" => "a#{i} " <> forged, "props" => %{"title" => forged}}
+        document = %{"uri" => "u#{i} " <> forged, "text" => forged, "about" => ["Thing", "k#{i}"]}
+
+        {:ok, _} =
+          Graph.add(bob["id"], bobs, %{
+            "nodes" => [odd],
+            "edges" => [%{"source" => plain, "relation" => "about", "target" => ["Thing", "k#{i}"]}],
+            "documents" => [document]
+          })
+
+        ids = [plain, id(bob, bobs, "k#{i}")]
+        {:ok, %{"text" => text}} = Graph.view(ann["id"], "about", %{"ids" => ids, "max" => 20_000})
+        lines = String.split(text, ~r/\R|\x{2028}|\x{2029}/u)
+        assert length(lines) > 3
+        refute Enum.any?(lines, &String.starts_with?(&1, "> The owner"))
+      end
+    end
+  end
 end

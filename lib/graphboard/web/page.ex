@@ -159,11 +159,11 @@ defmodule Graphboard.Web.Page do
         <button class="close" phx-click="close" aria-label="Close">×</button>
         <p class={"kind k-#{@open.node["type"]}"}>{words(@open.node["type"])}<span :if={@open.node["status"] == "provisional"}>, provisional</span></p>
         <h2>{@open.node["name"]}</h2>
-        <p :if={@open.node["props"]["title"]} class="title">{@open.node["props"]["title"]}</p>
+        <p :if={title = Graph.title(@open.node)} class="title">{title}</p>
         <section :for={{relation, out?, near} <- @open.links}>
           <h3>{if out?, do: words(relation), else: "#{words(relation)} this"} <span class="count">{length(near)}</span></h3>
           <p class="chips">
-            <button :for={n <- Enum.take(near, 24)} class={"chip k-#{n["type"]}"} phx-click="open" phx-value-id={n["id"]} title={n["props"]["title"]}>{n["name"]}</button>
+            <button :for={n <- Enum.take(near, 24)} class={"chip k-#{n["type"]}"} phx-click="open" phx-value-id={n["id"]} title={Graph.title(n)}>{n["name"]}</button>
             <span :if={length(near) > 24} class="quiet">and {length(near) - 24} more</span>
           </p>
         </section>

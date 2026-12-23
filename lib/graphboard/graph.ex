@@ -448,25 +448,24 @@ defmodule Graphboard.Graph do
         [n["id"], boards]
       )
       |> Enum.map(fn p ->
-        text =
-          p["text"]
-          |> String.replace(["**", "\n"], fn
-            "\n" -> " "
-            _ -> ""
-          end)
-          |> shorten(600)
-
-        "> #{text} (#{p["uri"]}#{if p["said_at"], do: ", " <> Calendar.strftime(p["said_at"], "%Y-%m-%d")})"
+        text = p["text"] |> String.replace("**", "") |> line() |> shorten(600)
+        "> #{text} (#{line(p["uri"])}#{if p["said_at"], do: ", " <> Calendar.strftime(p["said_at"], "%Y-%m-%d")})"
       end)
 
-    title = if n["props"]["title"], do: ": " <> n["props"]["title"], else: ""
-    ["**#{n["name"]}** (#{n["type"]})#{title}" | Enum.take(said, 1) ++ links ++ Enum.drop(said, 1)]
+    title = if t = title(n), do: ": " <> line(t), else: ""
+    ["**#{line(n["name"])}** (#{n["type"]})#{title}" | Enum.take(said, 1) ++ links ++ Enum.drop(said, 1)]
   end
 
   defp shorten(text, most), do: if(String.length(text) > most, do: String.slice(text, 0, most) <> "…", else: text)
 
-  defp label(%{"name" => name, "props" => %{"title" => title}}), do: "#{name} (#{shorten(title, 90)})"
-  defp label(%{"name" => name}), do: name
+  defp label(n), do: line(n["name"]) <> if(t = title(n), do: " (#{t |> line() |> shorten(90)})", else: "")
+
+  # Whoever may write to one board chooses these words. A view is read line by line, so none of them may begin a line of its own.
+  defp line(text), do: String.replace(text, ~r/[\s\p{Cc}\p{Z}\x{202A}-\x{202E}\x{2066}-\x{2069}]+/u, " ")
+
+  @doc "The title among a thing's properties, if it is a text: whoever writes there may put anything."
+  def title(%{"props" => %{"title" => title}}) when is_binary(title), do: title
+  def title(_), do: nil
 
   @doc "A graph query in pgGraph's part of GQL, over an index that follows the tables by some seconds (`Graphboard.Index`). Start from an `id`: a name is looked for in every thing."
   def gql(principal, query, params \\ %{}) do
