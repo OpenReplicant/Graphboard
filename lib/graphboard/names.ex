@@ -34,8 +34,10 @@ defmodule Graphboard.Names do
           DB.all(
             """
             select n.id, n.type, n.key, n.name, n.props->>'title' as title, n.board, b.name as on, x.said
-              from unnest($1::text[]) x(said) join graphboard.node n on lower(n.name) = x.said or lower(n.key) = x.said
-              join graphboard.board b on b.id = n.board
+              -- two joins, not one with an `or`: that compared every word with every thing there is
+              from (select x.said, n.id from unnest($1::text[]) x(said) join graphboard.node n on lower(n.name) = x.said
+                    union select x.said, n.id from unnest($1::text[]) x(said) join graphboard.node n on lower(n.key) = x.said) x
+              join graphboard.node n on n.id = x.id join graphboard.board b on b.id = n.board
              where n.status <> 'retired' order by length(n.name) desc, n.name, n.id limit 500
             """,
             [names]

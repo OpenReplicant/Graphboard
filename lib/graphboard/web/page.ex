@@ -150,7 +150,7 @@ defmodule Graphboard.Web.Page do
           <article :for={p <- @found["passages"]}>
             <h3>{p["title"]}</h3>
             <p>{short(p["text"], 260)}</p>
-            <.from uri={p["uri"]} at={p["said_at"]} />
+            <.from uri={p["uri"]} place={p["place"]} at={p["said_at"]} />
           </article>
         </div>
       </section>
@@ -171,7 +171,7 @@ defmodule Graphboard.Web.Page do
           <h3>In words</h3>
           <article :for={p <- @open.said}>
             <p>{short(p["text"], 420)}</p>
-            <.from uri={p["uri"]} at={p["said_at"]} />
+            <.from uri={p["uri"]} place={p["place"]} at={p["said_at"]} />
           </article>
         </section>
       </aside>
@@ -192,6 +192,7 @@ defmodule Graphboard.Web.Page do
   end
 
   attr :uri, :string, required: true
+  attr :place, :string, required: true
   attr :at, :any, required: true
 
   defp from(assigns) do
@@ -199,6 +200,7 @@ defmodule Graphboard.Web.Page do
     <p class="from">
       <a :if={String.starts_with?(@uri, "https://")} href={@uri} target="_blank" rel="noreferrer">{String.replace(@uri, ~r{^https://github.com/}, "")}</a>
       <span :if={not String.starts_with?(@uri, "https://")}>{@uri}</span>
+      <span :if={@place != ""}>{@place}</span>
       <time :if={@at}>{Calendar.strftime(@at, "%-d %b %Y")}</time>
     </p>
     """

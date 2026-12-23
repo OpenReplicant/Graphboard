@@ -22,12 +22,15 @@ defmodule Graphboard.Graph do
   def add(principal, board, what) do
     origin = what["origin"] || "unknown"
 
-    DB.as(principal, fn ->
+    add = fn ->
       nodes = nodes(board, List.wrap(what["nodes"]), origin)
       {edges, missing} = edges(board, List.wrap(what["edges"]), origin)
       documents = for d <- List.wrap(what["documents"]), do: document(board, d, origin)
       %{"nodes" => nodes, "edges" => edges, "documents" => Enum.count(documents, & &1), "missing" => missing}
-    end)
+    end
+
+    # a book of a thousand pages takes half a minute
+    DB.as(principal, add, 120_000)
   end
 
   defp nodes(_board, [], _origin), do: 0
@@ -141,11 +144,11 @@ defmodule Graphboard.Graph do
     with %{"id" => id} <- changed do
       DB.all("delete from graphboard.passage where document = $1::text::uuid", [id])
 
-      for {{above, piece}, n} <- text |> passages() |> Enum.with_index() do
+      for {{above, piece, place}, n} <- text |> passages() |> Enum.with_index() do
         %{"id" => passage} =
           DB.one(
-            "insert into graphboard.passage (board, document, n, head, text) values ($1::text::uuid, $2::text::uuid, $3, $4, $5) returning id",
-            [board, id, n, Enum.join([d["title"] || "", above], " "), piece]
+            "insert into graphboard.passage (board, document, n, head, text, place) values ($1::text::uuid, $2::text::uuid, $3, $4, $5, $6) returning id",
+            [board, id, n, Enum.join([d["title"] || "", above], " "), piece, place]
           )
 
         named = piece |> Names.in_text() |> Enum.map(& &1["id"]) |> Enum.reject(&(&1 == about))
@@ -176,9 +179,20 @@ defmodule Graphboard.Graph do
   end
 
   @doc false
-  # A text in pieces of about 1,200 characters, each `{the headings above it, the piece}`. A heading begins a new piece; else a
-  # piece ends where a paragraph does, or, in a long one, a line, or in a long line a sentence.
+  # A text in pieces of about 1,200 characters, each `{the headings above it, the piece, where it stands}`. A form feed begins a new
+  # page, as programs that write pages have it; where a text has pages, a piece stands on a page, else below its headings. A heading
+  # begins a new piece; else a piece ends where a paragraph does, or, in a long one, a line, or in a long line a sentence.
   def passages(text) do
+    case String.split(text, "\f") do
+      [text] ->
+        for {above, piece} <- sections(text), do: {above, piece, above}
+
+      pages ->
+        for {page, n} <- Enum.with_index(pages, 1), {above, piece} <- sections(page), do: {above, piece, "page #{n}"}
+    end
+  end
+
+  defp sections(text) do
     text
     |> String.split(~r/\n(?=\#{1,6} )/)
     |> Enum.flat_map_reduce([], fn section, above ->
@@ -302,7 +316,7 @@ defmodule Graphboard.Graph do
                     where d.about = any($2::text[]::uuid[]) and p.n < 3 limit 60),
           best as (select id, sum(1.0 / (20 + r)) as score from (select * from words union all select * from things union all select * from ours
                      union all select p.id, a.r from unnest($5::text[]) with ordinality a(id, r) join p on p.id = a.id::uuid) x group by id order by 2 desc, 1 limit $4)
-          select p.id, p.text, d.title, d.uri, d.said_at, b.name as board, best.score::float8 as score
+          select p.id, p.text, d.title, d.uri, p.place, d.said_at, b.name as board, best.score::float8 as score
             from best join graphboard.passage p on p.id = best.id join graphboard.document d on d.id = p.document join graphboard.board b on b.id = p.board
            order by best.score desc, p.id
           """,
@@ -479,7 +493,7 @@ defmodule Graphboard.Graph do
     said =
       DB.all(
         """
-        select p.text, d.uri, d.said_at from graphboard.passage p join graphboard.document d on d.id = p.document
+        select p.text, d.uri, p.place, d.said_at from graphboard.passage p join graphboard.document d on d.id = p.document
          where (d.about = $1::text::uuid or p.id in (select passage from graphboard.mention where node = $1::text::uuid))
            and ($2::text[] is null or p.board = any($2::text[]::uuid[]))
          order by d.about is not distinct from $1::text::uuid desc, case when d.about = $1::text::uuid then p.n end, d.said_at desc nulls last, p.n limit 3
@@ -495,7 +509,8 @@ defmodule Graphboard.Graph do
           end)
           |> shorten(600)
 
-        "> #{text} (#{p["uri"]}#{if p["said_at"], do: ", " <> Calendar.strftime(p["said_at"], "%Y-%m-%d")})"
+        date = p["said_at"] && Calendar.strftime(p["said_at"], "%Y-%m-%d")
+        "> #{text} (#{[p["uri"], p["place"], date] |> Enum.reject(&(&1 in [nil, ""])) |> Enum.join(", ")})"
       end)
 
     title = if n["props"]["title"], do: ": " <> n["props"]["title"], else: ""
@@ -567,7 +582,7 @@ defmodule Graphboard.Graph do
     DB.as(principal, fn ->
       DB.all(
         """
-        select p.text, d.uri, d.title, d.said_at from graphboard.mention m join graphboard.passage p on p.id = m.passage
+        select p.text, d.uri, p.place, d.title, d.said_at from graphboard.mention m join graphboard.passage p on p.id = m.passage
           join graphboard.document d on d.id = p.document where m.node = $1::text::uuid order by d.said_at desc nulls last, p.n limit $2
         """,
         [id, limit]

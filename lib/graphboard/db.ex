@@ -36,26 +36,30 @@ defmodule Graphboard.DB do
     )
   end
 
-  @doc "Runs `fun` for principal `id`, all or nothing: `{:ok, result}` or `{:error, reason}`."
-  def as(id, fun) when is_binary(id) do
-    Postgrex.transaction(@pool, fn conn ->
-      Postgrex.query!(
-        conn,
-        "select set_config('graphboard.principal', $1, true), set_config('role', 'graphboard_app', true)",
-        [id]
-      )
+  @doc "Runs `fun` for principal `id`, all or nothing: `{:ok, result}` or `{:error, reason}`. It has `ms` for all of it."
+  def as(id, fun, ms \\ 15_000) when is_binary(id) do
+    Postgrex.transaction(
+      @pool,
+      fn conn ->
+        Postgrex.query!(
+          conn,
+          "select set_config('graphboard.principal', $1, true), set_config('role', 'graphboard_app', true)",
+          [id]
+        )
 
-      Process.put(@pool, conn)
+        Process.put(@pool, conn)
 
-      try do
-        case fun.() do
-          {:error, reason} -> Postgrex.rollback(conn, reason)
-          result -> result
+        try do
+          case fun.() do
+            {:error, reason} -> Postgrex.rollback(conn, reason)
+            result -> result
+          end
+        after
+          Process.delete(@pool)
         end
-      after
-        Process.delete(@pool)
-      end
-    end)
+      end,
+      timeout: ms
+    )
   rescue
     e in Postgrex.Error -> {:error, reason(e)}
   end
