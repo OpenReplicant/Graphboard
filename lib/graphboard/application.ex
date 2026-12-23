@@ -28,7 +28,8 @@ defmodule Graphboard.Application do
           embedder_url: alone[:embedder_url],
           embedder_model: alone[:embedder_model],
           embedder_wait: alone[:embedder_wait],
-          passage_chars: alone[:passage_chars]
+          passage_chars: alone[:passage_chars],
+          time_zone: alone[:time_zone]
         )
     end
   end

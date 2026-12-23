@@ -15,6 +15,7 @@ defmodule Graphboard do
   - `:embedder_url`, a server with OpenAI's `/v1/embeddings`, for recall by likeness, and `:embedder_model` (`Graphboard.Embedder`);
     `:embedder_wait` (5,000 ms), how long a recall waits at the most for one that says it is well; without one it goes by words and names alone;
   - `:passage_chars` (1,200), about how long the passages of a document are that is added from now on;
+  - `:time_zone` ("UTC"), such as "Europe/Berlin": where a day begins and ends, for what is due (`Graphboard.Expectation`);
   - `:companion`, what is beside the graph on the page (`Graphboard.Web.Companion`).
 
   Give `:url` and `:key` as functions of no arguments, which are called where they are used, so no child specification,
@@ -45,7 +46,8 @@ defmodule Graphboard do
         embedder_url: nil,
         embedder_model: "qwen3-embedding-0.6b",
         embedder_wait: 5_000,
-        passage_chars: 1_200
+        passage_chars: 1_200,
+        time_zone: "UTC"
       ])
 
     opts[:url] || raise ArgumentError, "Graphboard needs the :url of its database"
@@ -64,6 +66,7 @@ defmodule Graphboard do
 
     Graphboard.Embedder.set(opts[:embedder_url], opts[:embedder_model], opts[:embedder_wait])
     Application.put_env(:graphboard, :passage_chars, opts[:passage_chars])
+    Application.put_env(:graphboard, :time_zone, opts[:time_zone])
 
     Supervisor.init(
       [
@@ -74,6 +77,7 @@ defmodule Graphboard do
         Graphboard.Glow,
         Graphboard.Index,
         Graphboard.Step.Runner.supervisor(),
+        Graphboard.Expectation.Runner,
         Graphboard.Web.Endpoint.child(opts[:port], opts[:bind])
       ],
       strategy: :rest_for_one

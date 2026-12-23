@@ -158,6 +158,20 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: API
 metadata:
+  name: expectations
+  description: 'what should have happened by a day and has not is in the graph for as long as it has not, and what is not understood is never taken for late'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh test/expectation_test.exs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
   name: http-api
   description: 'the interfaces above as JSON over HTTP, with a key'
 spec:
@@ -478,6 +492,20 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
+  name: expectation
+  description: 'What should have happened by a day, checked when something changes and when a day begins.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/expectation.ex, lib/graphboard/expectation/'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  providesApis: [expectations]
+  consumesApis: [access, graph-write]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
   name: api
   description: 'JSON over HTTP.'
   annotations: {backstage.io/source-location: 'dir:lib/graphboard/web/api.ex'}
@@ -487,7 +515,7 @@ spec:
   owner: group:default/openreplicant
   system: graphboard
   providesApis: [http-api]
-  consumesApis: [graph-write, recall, traverse, view, changes, steps, world]
+  consumesApis: [graph-write, recall, traverse, view, changes, steps, world, expectations]
   dependsOn: [component:default/sessions]
 ---
 apiVersion: backstage.io/v1alpha1

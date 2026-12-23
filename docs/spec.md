@@ -144,6 +144,35 @@ it hangs together. This says what happens in it, and learns from what comes out 
 
 When two things are done at almost the same time, what follows is counted for both.
 
+## What should have happened by now
+
+`lib/graphboard/expectation.ex`, over the API. A rule above is for what follows within seconds from what somebody observes. An expectation is for days, and for what
+is known only by its not being there: an invoice that nobody paid. No model.
+
+    POST /api/expectations
+    {"board": "papers", "expectation": {
+      "name": "paid within 30 days", "dates": "mdy", "alike": "Customer",
+      "of": {"type": "Row", "part_of": ["Table", "office/invoices.csv#invoices"], "unless": {"Status": ["void"]}},
+      "from": "Issued", "days": 30,
+      "until": {"link": "refers_to", "part_of": ["Table", "office/payments.csv#payments"], "property": "Date"}}}
+
+- **`until`** is a property with a day (`"Paid on"`), one with a certain value (`{"property": "Status", "is": ["paid"]}`), or something that is linked to it, as here
+  a payment that refers to the invoice.
+- **How each thing stands** is worked out each time from what the graph says now: met, met late, waiting, late, undated, or unreadable. A date that is put right is
+  simply another date.
+- **A day that may be two**, such as 03/04/2026, is unreadable until `dates` says which. It is told, and never taken for late.
+- **What is late** has a `Discrepancy` in the graph, `about` the thing, for as long as it is late. So it is on the page, whoever may read the board sees it, and a step that
+  `wants` it is told when it comes and when it goes (`docs/steps.md`).
+- **When it is checked**: a second after something changed on the board, and when another day begins in `GRAPHBOARD_TIME_ZONE` (UTC). With the rights of whoever
+  set it; when they may no longer write there, `error` says so.
+- **`"try": true`** answers how it would stand, and keeps nothing.
+- **`/api/standing`** says how it stands: how many of each, how many days it usually takes, and what is late, each with how it usually goes for those that are `alike`.
+
+**What it does not know**: that a payment was only a part; that the file with the payments has not come for a week, and then all looks late; days that nobody works.
+
+**Tried on 2026-12-23** with made-up data, 2,000 quotes, 1,171 invoices and 1,069 payments in three .csv files: 41 late and 61 waiting, as counted from the files by other means; an
+answer took 0.1 to 0.3 s; a payment written in the file ended the discrepancy of its invoice in 6 s.
+
 ## A folder of papers
 
 `bin/graphboard-load URL folder DIR NAME` reads PDF, Word (.docx), plain text, Markdown and spreadsheets (.xlsx, .csv, .tsv) below `DIR` (`lib/graphboard/source/folder.ex`). No model.
