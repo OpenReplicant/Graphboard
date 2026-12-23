@@ -16,7 +16,10 @@ defmodule Graphboard.AttackTest do
       {status, answer}
     end
 
-    test "holds no key and no text of a request that has not the right form, which is answered with 400", %{ann: ann, n: n} do
+    test "holds no key and no text of a request that has not the right form, which is answered with 400", %{
+      ann: ann,
+      n: n
+    } do
       wrong = [
         {"/api/add", %{"board" => %{"a" => "private words"}}},
         {"/api/add", %{"board" => "anns#{n}", "documents" => [%{"text" => "private words"}]}},
@@ -95,7 +98,12 @@ defmodule Graphboard.AttackTest do
       %{plain: id(bob, bobs, "plain")}
     end
 
-    test "break neither a view nor the page, whatever the properties are", %{ann: ann, bob: bob, bobs: bobs, plain: plain} do
+    test "break neither a view nor the page, whatever the properties are", %{
+      ann: ann,
+      bob: bob,
+      bobs: bobs,
+      plain: plain
+    } do
       for {title, i} <- Enum.with_index([nil, 7, %{"a" => 1}, ["b", [300]], true]) do
         odd = thing("odd#{i}", %{"props" => %{"title" => title, "date" => %{}}})
         {:ok, _} = Graph.add(bob["id"], bobs, %{"nodes" => [odd], "edges" => [link("plain", "about", "odd#{i}")]})
@@ -137,7 +145,10 @@ defmodule Graphboard.AttackTest do
   defp root(sqls) do
     uri = URI.parse(System.fetch_env!("GRAPHBOARD_DATABASE_URL"))
     [user, password] = String.split(uri.userinfo, ":")
-    {:ok, pid} = Postgrex.start_link(hostname: uri.host, port: uri.port, username: user, password: password, database: "postgres")
+
+    {:ok, pid} =
+      Postgrex.start_link(hostname: uri.host, port: uri.port, username: user, password: password, database: "postgres")
+
     rows = for sql <- sqls, do: Postgrex.query!(pid, sql, []).rows
     GenServer.stop(pid)
     rows
@@ -145,24 +156,40 @@ defmodule Graphboard.AttackTest do
 
   # every row of every table, as text
   defp everything do
-    [tables] = root(["select format('%I.%I', schemaname, tablename) from pg_tables where schemaname in ('graphboard', 'graph', 'public')"])
+    [tables] =
+      root([
+        "select format('%I.%I', schemaname, tablename) from pg_tables where schemaname in ('graphboard', 'graph', 'public')"
+      ])
+
     tables = List.flatten(tables)
     rows = root(for t <- tables, do: "select t::text from #{t} t")
-    tables |> Enum.zip(rows) |> Map.new(fn {t, rows} -> {t, inspect(rows, limit: :infinity, printable_limit: :infinity)} end)
+
+    tables
+    |> Enum.zip(rows)
+    |> Map.new(fn {t, rows} -> {t, inspect(rows, limit: :infinity, printable_limit: :infinity)} end)
   end
 
   test "changing one thing again and again does not fill the disk with indexes", %{ann: ann, board: b} do
-    for i <- 1..20 do
+    for i <- 1..30 do
       {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("same", %{"name" => "same #{i}"})]})
       assert %{"nodes" => _} = Graphboard.Index.make()
     end
 
-    [files] = root(["select f from pg_ls_dir('graph', true, false) d, pg_ls_dir('graph/' || d) e, pg_ls_dir('graph/' || d || '/' || e) f where f like '%base.pggraph'"])
-    # the two that pgGraph keeps, and the one that each of the server's connections last read
-    assert length(files) in 1..15
+    [files] =
+      root([
+        "select f from pg_ls_dir('graph', true, false) d, pg_ls_dir('graph/' || d) e, pg_ls_dir('graph/' || d || '/' || e) f where f like '%base.pggraph'"
+      ])
+
+    made = files |> Enum.map(fn [f] -> ~r/\d{10,}/ |> Regex.run(f) |> hd() |> String.to_integer() end) |> Enum.max()
+    # pgGraph keeps two, and for some minutes those that a connection has read, which other tests do meanwhile
+    assert made >= 30 and length(files) * 2 < made
   end
 
-  test "what is forgotten is in no table any more, and whoever follows is told that it went", %{ann: ann, board: b, n: n} do
+  test "what is forgotten is in no table any more, and whoever follows is told that it went", %{
+    ann: ann,
+    board: b,
+    n: n
+  } do
     who = "Zebedee#{n}"
 
     {:ok, _} =
@@ -171,12 +198,32 @@ defmodule Graphboard.AttackTest do
           %{"type" => "Turn", "key" => "t-#{who}", "name" => "Call #{who}", "props" => %{"phone" => "of #{who}"}},
           thing("dentist")
         ],
-        "documents" => [%{"uri" => "ledger:#{who}", "title" => who, "text" => "Call #{who}, the dentist", "about" => ["Turn", "t-#{who}"]}]
+        "documents" => [
+          %{
+            "uri" => "ledger:#{who}",
+            "title" => who,
+            "text" => "Call #{who}, the dentist",
+            "about" => ["Turn", "t-#{who}"]
+          }
+        ]
       })
 
     # it was changed too, and linked
-    {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [%{"type" => "Turn", "key" => "t-#{who}", "name" => "Ring #{who}"}]})
-    {:ok, _} = Graph.add(ann["id"], b, %{"edges" => [%{"source" => ["Turn", "t-#{who}"], "relation" => "about", "target" => ["Thing", "dentist"], "props" => %{"why" => who}}]})
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{"nodes" => [%{"type" => "Turn", "key" => "t-#{who}", "name" => "Ring #{who}"}]})
+
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "edges" => [
+          %{
+            "source" => ["Turn", "t-#{who}"],
+            "relation" => "about",
+            "target" => ["Thing", "dentist"],
+            "props" => %{"why" => who}
+          }
+        ]
+      })
+
     assert Enum.count(everything(), fn {_, rows} -> rows =~ who end) >= 4
     turn = id(ann, b, "t-#{who}")
     {:ok, %{"cursor" => before}} = Changes.since(ann["id"], nil, 5000)
@@ -223,7 +270,11 @@ defmodule Graphboard.AttackTest do
   test "a document is about nothing that its writer does not see", %{ann: ann, bob: bob, board: b, bobs: bobs, n: n} do
     {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("hers")]})
     hers = id(ann, b, "hers")
-    about = fn uri, id -> Graph.add(bob["id"], bobs, %{"documents" => [%{"uri" => uri, "text" => "", "about" => id}]}) end
+
+    about = fn uri, id ->
+      Graph.add(bob["id"], bobs, %{"documents" => [%{"uri" => uri, "text" => "", "about" => id}]})
+    end
+
     assert {:error, why} = about.("u", hers)
     # and that it is hidden is not told from that there is none
     assert {:error, ^why} = about.("u", "00000000-0000-0000-0000-000000000000")
@@ -246,8 +297,12 @@ defmodule Graphboard.AttackTest do
       {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => for(i <- 1..5_000, do: thing("k#{n}x#{i}"))})
       long = Enum.map_join(1..4_000, " ", &"w#{&1}") <> " k#{n}x77"
       # every word with every thing would take longer than Postgres is given for one question
-      assert {:ok, [%{"key" => key}]} = DB.as(ann["id"], fn -> Graphboard.Names.in_text(String.slice(long, -19_000, 19_000)) end)
+      assert {:ok, [%{"key" => key}]} =
+               DB.as(ann["id"], fn -> Graphboard.Names.in_text(String.slice(long, -19_000, 19_000)) end)
+
       assert key == "k#{n}x77"
+      # not left for the tests that are repeated after this
+      {:ok, :ok} = Graph.forget(ann["id"], "anns#{n}", %{"all" => true})
     end
 
     test "leave room for everybody else, for signing in and for the change stream", %{ann: ann, bob: bob, bobs: bobs} do
@@ -278,11 +333,18 @@ defmodule Graphboard.AttackTest do
       assert Enum.count(answers, &match?({:ok, _}, &1)) == 50
     end
 
-    test "cost what they are worth: a heading is not kept whole with every line under it, a thing is viewed once", ctx do
+    test "cost what they are worth: a heading is not kept whole with every line under it, a thing is viewed once",
+         ctx do
       %{ann: ann, board: b, n: n} = ctx
       text = "# " <> String.duplicate("heading ", 20_000) <> "\n" <> Enum.map_join(1..50, "\n", &"## part #{&1}\nx")
       title = String.duplicate("title ", 20_000)
-      {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("one#{n}")], "documents" => [%{"uri" => "u", "title" => title, "text" => text}]})
+
+      {:ok, _} =
+        Graph.add(ann["id"], b, %{
+          "nodes" => [thing("one#{n}")],
+          "documents" => [%{"uri" => "u", "title" => title, "text" => text}]
+        })
+
       heads = "select max(length(head)) as most, count(*) as n from graphboard.passage where board = $1::text::uuid"
       assert {:ok, %{"most" => most, "n" => passages}} = DB.as(ann["id"], fn -> DB.one(heads, [b]) end)
       assert most < 1_000 and passages > 50
@@ -296,7 +358,10 @@ defmodule Graphboard.AttackTest do
   describe "the web server" do
     defp send_as(headers, path, type, body) do
       port = Application.fetch_env!(:graphboard, :port)
-      {:ok, {{_, status, _}, answered, _}} = :httpc.request(:post, {~c"http://127.0.0.1:#{port}#{path}", headers, type, body}, [], [])
+
+      {:ok, {{_, status, _}, answered, _}} =
+        :httpc.request(:post, {~c"http://127.0.0.1:#{port}#{path}", headers, type, body}, [], [])
+
       {status, answered}
     end
 
@@ -312,5 +377,20 @@ defmodule Graphboard.AttackTest do
       assert {~c"cross-origin-resource-policy", ~c"same-origin"} in headers
       assert {~c"x-content-type-options", ~c"nosniff"} in headers
     end
+  end
+
+  test "an open page and a waiting reader are told nothing once access is taken", %{ann: ann, bob: bob, board: b, n: n} do
+    {:ok, :ok} = Access.grant(ann["id"], "anns#{n}", bob["name"], "read")
+    {:ok, page, _} = bob |> browser() |> get("/") |> live()
+    {:ok, %{"cursor" => now}} = Changes.since(bob["id"], "now")
+    waiting = Task.async(fn -> Changes.wait(bob["id"], now, 10, 1_500) end)
+    Process.sleep(200)
+    {:ok, :ok} = Access.grant(ann["id"], "anns#{n}", bob["name"], nil)
+    Changes.subscribe(b)
+    {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("later#{n}")]})
+    assert_receive {Changes, ^b, [%{"id" => later}]}, 2_000
+    refute render(page) =~ "later#{n}"
+    refute render_click(page, "open", %{"id" => later}) =~ "later#{n}"
+    assert {:ok, %{"changes" => []}} = Task.await(waiting)
   end
 end

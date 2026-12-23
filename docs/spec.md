@@ -55,6 +55,9 @@ Access is kept in Postgres (row security), so no interface can forget it.
   A name that nobody has is treated the same and takes as long.
 - A new password ends that person's other sessions. A new key ends all of them, and the password with them. A session lasts 30 days, also
   over a restart of the server.
+- One principal has at most 4 requests in the database at once, each for at most 15 seconds, and 50 that wait for changes; more are told 429.
+  The server's own reading, and signing in, do not wait behind them.
+- What crashes leaves in the log where it was and the kind of error, never the values (`Graphboard.Reports`).
 - The cookie is sent only by pages of the same site (`SameSite=Strict`), and what writes must come from this very page: another port of the
   same machine is the same site to a browser. Such a port may show the page in a frame if it is on 127.0.0.1.
 

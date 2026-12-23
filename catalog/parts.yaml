@@ -161,7 +161,7 @@ kind: Component
 metadata:
   name: store
   description: 'Runs each request as the one who asks.'
-  annotations: {backstage.io/source-location: 'dir:lib/graphboard/db.ex, lib/graphboard/access.ex'}
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/db.ex, lib/graphboard/access.ex, lib/graphboard/reports.ex'}
 spec:
   type: library
   lifecycle: experimental

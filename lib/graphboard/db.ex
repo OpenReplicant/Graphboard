@@ -39,7 +39,11 @@ defmodule Graphboard.DB do
           id: :notify,
           start: {Postgrex.Notifications, :start_link, [conn ++ [name: Graphboard.DB.Notify, auto_reconnect: true]]}
         }
-      ] ++ for({name, size} <- @sizes, do: Supervisor.child_spec({Postgrex, conn ++ [name: name, pool_size: size]}, id: name)),
+      ] ++
+        for(
+          {name, size} <- @sizes,
+          do: Supervisor.child_spec({Postgrex, conn ++ [name: name, pool_size: size]}, id: name)
+        ),
       strategy: :one_for_one
     )
   end
@@ -115,7 +119,9 @@ defmodule Graphboard.DB do
 
       {query, %{columns: columns, rows: rows}} ->
         columns = Enum.zip(columns, query.result_oids)
-        for row <- rows, do: columns |> Enum.zip(row) |> Map.new(fn {{name, type}, value} -> {name, value(type, value)} end)
+
+        for row <- rows,
+            do: columns |> Enum.zip(row) |> Map.new(fn {{name, type}, value} -> {name, value(type, value)} end)
     end
   end
 

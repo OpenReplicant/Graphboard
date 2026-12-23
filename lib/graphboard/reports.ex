@@ -21,7 +21,10 @@ defmodule Graphboard.Reports do
 
   # these say what Postgres refused or that it is away, in words of their own
   defp kind(%Postgrex.Error{postgres: %{code: code}}), do: "Postgrex.Error #{code}"
-  defp kind(%DBConnection.ConnectionError{} = e), do: "DBConnection.ConnectionError " <> hd(String.split(e.message, "\n"))
+
+  defp kind(%DBConnection.ConnectionError{} = e),
+    do: "DBConnection.ConnectionError " <> hd(String.split(e.message, "\n"))
+
   defp kind(%{__exception__: true, __struct__: name}), do: inspect(name)
   defp kind({:nocatch, _}), do: "a throw"
   defp kind(why) when is_atom(why), do: inspect(why)

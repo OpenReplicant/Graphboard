@@ -230,7 +230,7 @@ defmodule Graphboard.GraphTest do
     refute view.(%{"boards" => ["anns#{n}"]}) |> Enum.any?(&(&1 =~ "secret"))
     assert view.(%{"boards" => ["more#{n}"]}) == [""]
     # what does not fit is left out by the line
-    assert ["**sluice" <> _, "- depends on this" <> _] = view.(%{"max" => 56})
+    assert ["**sluice" <> _, "- depends on this" <> _] = view.(%{"max" => 44 + 2 * String.length("#{n}")})
   end
 
   test "names: a part counts when the whole is not known, and a name of many things names none", %{
@@ -314,18 +314,24 @@ defmodule Graphboard.GraphTest do
 
     {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("old", %{"status" => "retired"})]})
     [one, old] = for k <- ["one", "old"], do: id(ann, b, k)
-    assert {:ok, %{"text" => "**one** (Thing)\n- about: two", "ids" => [^one]}} = Graph.view(ann["id"], "about", %{"ids" => [one, old]})
+
+    assert {:ok, %{"text" => "**one** (Thing)\n- about: two", "ids" => [^one]}} =
+             Graph.view(ann["id"], "about", %{"ids" => [one, old]})
+
     assert {:ok, %{"nodes" => near}} = Graph.neighbours(ann["id"], [one], hops: 3)
     assert Enum.map(near, & &1["key"]) == ["one", "two"]
     assert {:ok, %{"nodes" => [%{"status" => "retired"}]}} = Graph.neighbours(ann["id"], [old], hops: 0)
   end
 
-  test "an id is an id also when its bytes are letters, and a text of 16 bytes is a text", %{ann: ann, board: b} do
-    id = "41424344-4546-4748-494a-4b4c4d4e4f50"
+  test "an id is an id also when its bytes are letters, and a text of 16 bytes is a text", %{ann: ann, board: b, n: n} do
+    id = n |> to_string() |> String.pad_leading(16, "A") |> DB.uuid()
 
     {:ok, _} =
       DB.as(ann["id"], fn ->
-        DB.all("insert into graphboard.node (id, board, type, key, name, origin) values ($1::text::uuid, $2::text::uuid, 'Thing', 'k', $3, 't')", [id, b, <<1, "fifteen letters">>])
+        DB.all(
+          "insert into graphboard.node (id, board, type, key, name, origin) values ($1::text::uuid, $2::text::uuid, 'Thing', 'k', $3, 't')",
+          [id, b, <<1, "fifteen letters">>]
+        )
       end)
 
     assert {:ok, %{"nodes" => [%{"id" => ^id, "name" => <<1, "fifteen letters">>}]}} = Graph.neighbours(ann["id"], [id])
