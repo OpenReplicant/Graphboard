@@ -686,6 +686,18 @@ defmodule Graphboard.Graph do
     end)
   end
 
+  @doc "The kinds that the things on the boards named are of, in order of name."
+  def kinds(principal, boards) do
+    DB.as(principal, fn ->
+      """
+      select distinct n.type from graphboard.node n join graphboard.board b on b.id = n.board
+       where n.status <> 'retired' and b.name = any($1) order by n.type
+      """
+      |> DB.all([boards])
+      |> Enum.map(& &1["type"])
+    end)
+  end
+
   @doc "These things and links, by id, as `picture/2` gives them: what a page adds when they change. Those that are gone are absent."
   def things(principal, nodes, edges) do
     DB.as(principal, fn ->
