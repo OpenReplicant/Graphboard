@@ -219,4 +219,25 @@ defmodule Graphboard.AttackTest do
     {:ok, _} = Graph.forget(ann["id"], "anns#{n}", %{"documents" => ["a"]})
     assert linked.() == ~w(stated talk weather)
   end
+
+  test "a document is about nothing that its writer does not see", %{ann: ann, bob: bob, board: b, bobs: bobs, n: n} do
+    {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("hers")]})
+    hers = id(ann, b, "hers")
+    about = fn uri, id -> Graph.add(bob["id"], bobs, %{"documents" => [%{"uri" => uri, "text" => "", "about" => id}]}) end
+    assert {:error, why} = about.("u", hers)
+    # and that it is hidden is not told from that there is none
+    assert {:error, ^why} = about.("u", "00000000-0000-0000-0000-000000000000")
+    {:ok, :ok} = Access.grant(ann["id"], "anns#{n}", bob["name"], "read")
+    assert {:ok, %{"documents" => 1}} = about.("u", hers)
+  end
+
+  test "nobody writes to the change log, also not by a trigger on a table of their own", %{bob: bob, board: b} do
+    forge = fn ->
+      DB.all("create temp table node (id uuid, board uuid, name text) on commit drop")
+      DB.all("create trigger forge after insert on node for each row execute function graphboard.record_change()")
+      DB.all("insert into node values (gen_random_uuid(), $1::text::uuid, 'forged')", [b])
+    end
+
+    assert {:error, :forbidden} = DB.as(bob["id"], forge)
+  end
 end
