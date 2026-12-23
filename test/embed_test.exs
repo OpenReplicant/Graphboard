@@ -119,11 +119,43 @@ defmodule Graphboard.EmbedTest do
     end
   end
 
-  defp serve_slow do
-    plug = fn conn, _ -> Process.sleep(4_000) && Plug.Conn.send_resp(conn, 200, "{}") end
+  test "one that is still starting is not asked, and one that is well is waited for while it wakes", c do
+    put(c, [{"sofa", "The sofa is red."}])
+    embedder()
+    step(c)
+    embedded(c, 1)
+    test = self()
 
+    server = fn health ->
+      serve_plug(fn
+        %{method: "GET", request_path: "/health"} = conn, _ ->
+          Plug.Conn.send_resp(conn, health, "{}")
+
+        conn, _ ->
+          {:ok, body, conn} = Plug.Conn.read_body(conn)
+          send(test, {:asked, health})
+          Process.sleep(1_500)
+          {200, answer} = body |> JSON.decode!() |> vectors()
+          Plug.Conn.send_resp(conn, 200, JSON.encode!(answer))
+      end)
+    end
+
+    Embedder.set(server.(503), "m")
+    assert uris(c.ann, "couch") == []
+    refute_received {:asked, 503}
+    # there is no such address: it is taken to be well
+    for health <- [200, 404] do
+      Embedder.set(server.(health), "m")
+      assert uris(c.ann, "couch") == ["sofa"]
+      assert_received {:asked, ^health}
+    end
+  end
+
+  defp serve_slow, do: serve_plug(fn conn, _ -> Process.sleep(4_000) && Plug.Conn.send_resp(conn, 200, "{}") end)
+
+  defp serve_plug(plug) do
     server =
-      start_supervised!({Bandit, plug: plug, ip: :loopback, port: 0, startup_log: false}, id: :slow, shutdown: 100)
+      start_supervised!({Bandit, plug: plug, ip: :loopback, port: 0, startup_log: false}, id: make_ref(), shutdown: 100)
 
     {:ok, {_, port}} = ThousandIsland.listener_info(server)
     "http://127.0.0.1:#{port}"

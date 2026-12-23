@@ -210,9 +210,9 @@ defmodule Graphboard.GraphTest do
     assert {:ok, %{"nodes" => 1, "documents" => 1}} =
              Graph.forget(bob["id"], board, %{"nodes" => [["Thing", "urn#{n}"]], "documents" => ["d"]})
 
-    # what was added may come first, by itself
+    # what was added may come first, by itself; and nothing comes while an older transaction is open, such as those that another test holds
     assert Enum.any?(1..3, fn _ ->
-             assert_receive {Changes, ^b, changes}, 2000
+             assert_receive {Changes, ^b, changes}, 10_000
              Enum.any?(changes, &(&1["op"] == "removed" and &1["what"] == "edge"))
            end)
 

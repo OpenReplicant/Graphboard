@@ -13,7 +13,7 @@ defmodule Graphboard do
   - `:key`, the key of the owner. Without one the owner is as the database has them;
   - `:owner` ("owner"), `:port` (8120) and `:bind` (`{127, 0, 0, 1}`);
   - `:embedder_url`, a server with OpenAI's `/v1/embeddings`, for recall by likeness, and `:embedder_model` (`Graphboard.Embedder`);
-    `:embedder_wait` (1,000 ms), how long a recall waits for it before it goes by words and names alone;
+    `:embedder_wait` (5,000 ms), how long a recall waits at the most for one that says it is well; without one it goes by words and names alone;
   - `:passage_chars` (1,200), about how long the passages of a document are that is added from now on;
   - `:companion`, what is beside the graph on the page (`Graphboard.Web.Companion`).
 
@@ -44,7 +44,7 @@ defmodule Graphboard do
         companion: nil,
         embedder_url: nil,
         embedder_model: "qwen3-embedding-0.6b",
-        embedder_wait: 1_000,
+        embedder_wait: 5_000,
         passage_chars: 1_200
       ])
 

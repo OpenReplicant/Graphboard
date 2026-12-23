@@ -167,8 +167,8 @@ of the user who loads against a fault in `pdftotext` that lets a paper run code:
 
 ## Likeness
 
-The step `embed` gives each passage a vector, one at a time, on the boards where it may write. A recall asks the embedder for the question's vector and
-waits 1 s at most; without it, words and names answer alone. The 60 nearest passages are a third ranking beside those two, joined by reciprocal rank.
+The step `embed` gives each passage a vector, one at a time, on the boards where it may write. A recall asks the embedder for the question's vector, if
+its `/health` says that it is there, and waits 5 s at most (it may have to wake); without it, words and names answer alone. The 60 nearest passages are a third ranking beside those two, joined by reciprocal rank.
 Whoever may read fewer than 20,000 passages has each of them compared (0.05 s for 6,600). Above that the index (HNSW) is used, which holds everyone's passages
 and drops afterwards what may not be read; it goes on looking until it has 60, but a few that lie far from all others may be missed.
 

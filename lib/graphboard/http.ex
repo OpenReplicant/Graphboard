@@ -14,6 +14,20 @@ defmodule Graphboard.HTTP do
     end
   end
 
+  @doc """
+  Whether a server that others wait for is there: it answers at `url`, its health address, within a second, and does not say 503 (it is still
+  starting). One that has no such address is there too.
+  """
+  def up?(url) do
+    http = [timeout: 1_000, connect_timeout: 1_000, autoredirect: false]
+    http = if String.starts_with?(url, "https:"), do: [{:ssl, :httpc.ssl_verify_host_options(true)} | http], else: http
+
+    case :httpc.request(:get, {to_charlist(url), []}, http, []) do
+      {:ok, {{_, status, _}, _, _}} -> status != 503
+      _ -> false
+    end
+  end
+
   defp send_and_read(url, body, key) do
     headers = if key, do: [{~c"authorization", ~c"Bearer #{key}"}], else: []
     http = [connect_timeout: 5_000, autoredirect: false]
