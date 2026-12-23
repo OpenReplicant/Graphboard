@@ -249,5 +249,33 @@ defmodule Graphboard.AttackTest do
       assert {:ok, %{"named" => [%{"key" => key}]}} = Graph.recall(ann["id"], String.slice(long, -19_000, 19_000))
       assert key == "k#{n}x77"
     end
+
+    test "leave room for everybody else, for signing in and for the change stream", %{ann: ann, bob: bob, bobs: bobs} do
+      stream = Process.whereis(Changes)
+      slow = for _ <- 1..12, do: Task.async(fn -> DB.as(ann["id"], fn -> DB.all("select pg_sleep(1)") && :ok end) end)
+      Process.sleep(100)
+      Changes.subscribe(bobs)
+
+      {took, _} =
+        :timer.tc(fn ->
+          assert %{"name" => _} = Access.me(bob["id"])
+          assert {:ok, _} = Graphboard.SignIn.sign_in(bob["name"], bob["key"])
+          assert {:ok, _} = Graph.add(bob["id"], bobs, %{"nodes" => [thing("quick")]})
+          assert_receive {Changes, ^bobs, [_]}, 1_000
+        end)
+
+      assert took < 1_000_000
+      # hers are answered too, in turn
+      assert Enum.all?(Task.await_many(slow, 15_000), &(&1 == {:ok, :ok}))
+      assert Process.whereis(Changes) == stream
+    end
+
+    test "do not wait for changes without end", %{ann: ann} do
+      {:ok, %{"cursor" => now}} = Changes.since(ann["id"], "now")
+      waiting = for _ <- 1..60, do: Task.async(fn -> Changes.wait(ann["id"], now, 10, 1_000) end)
+      answers = Task.await_many(waiting, 15_000)
+      assert Enum.count(answers, &(&1 == {:error, :busy})) == 10
+      assert Enum.count(answers, &match?({:ok, _}, &1)) == 50
+    end
   end
 end

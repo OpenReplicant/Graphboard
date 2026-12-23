@@ -6,9 +6,12 @@ defmodule Graphboard.Changes do
   A cursor is text, `"tx-seq"`; `"now"` stands for the end of the stream. The last changes wait for older transactions that are still running, so none is passed over.
   """
   use GenServer
+  require Logger
   alias Graphboard.DB
 
   @most 5_000
+  # how many readers of one principal wait at once: each looks when something changes
+  @waiting 50
 
   def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
 
@@ -30,8 +33,12 @@ defmodule Graphboard.Changes do
     # in a process of its own, so that whoever asks is left with no subscription and no message
     Task.await(
       Task.async(fn ->
-        for board <- Graphboard.Access.boards(principal), do: subscribe(board["id"])
-        wait_until(principal, cursor, most, System.monotonic_time(:millisecond) + ms)
+        if DB.turn({:wait, principal}, @waiting, 0) do
+          for board <- Graphboard.Access.boards(principal), do: subscribe(board["id"])
+          wait_until(principal, cursor, most, System.monotonic_time(:millisecond) + ms)
+        else
+          {:error, :busy}
+        end
       end),
       ms + 30_000
     )
@@ -71,7 +78,16 @@ defmodule Graphboard.Changes do
 
   def handle_info({:notification, _, _, _, _}, s), do: {:noreply, s}
 
-  def handle_info(:read, %{at: {tx, seq}} = s) do
+  def handle_info(:read, s) do
+    read(s)
+  rescue
+    # Postgres is away for a moment: those who follow are not told that all is over
+    e in [DBConnection.ConnectionError, Postgrex.Error] ->
+      Logger.warning("changes are read later: #{Exception.message(e)}")
+      {:noreply, %{s | timer: Process.send_after(self(), :read, 1000)}}
+  end
+
+  defp read(%{at: {tx, seq}} = s) do
     rows = DB.system(sql(), [tx, seq, @most])
 
     for {board, changes} <- Enum.group_by(rows, & &1["board"]),
