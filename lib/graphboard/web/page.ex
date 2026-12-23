@@ -372,7 +372,7 @@ defmodule Graphboard.Web.Page do
     ~H"""
     <p class={["by", @line.by.kind]}>
       <b>{if @line.by.me, do: "You", else: @line.by.name}</b>
-      <%= for part <- @line.said do %>
+      <%= for part <- @line.said do %>{" "}
         <%= case part do %>
           <% %{relation: r} -> %>
             <span class="quiet">({words(r)})</span>

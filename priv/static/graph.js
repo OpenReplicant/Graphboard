@@ -39,7 +39,7 @@
       g.d3Force("charge").strength(-42).distanceMax(460);
       g.d3Force("link").distance(l => (l.relation === "part_of" ? 74 : 34)).strength(l => 1 / Math.min(this.degree(l.source), this.degree(l.target), 30));
 
-      this.sized = new ResizeObserver(() => { g.width(this.el.clientWidth).height(this.el.clientHeight); if (this.time) this.strip(); this.wake(); });
+      this.sized = new ResizeObserver(() => { g.width(this.el.clientWidth).height(this.el.clientHeight); if (this.time) this.strip(); this.again(); this.wake(); });
       this.sized.observe(this.el);
       // whoever moves the canvas by hand is not led away from there
       for (const e of ["wheel", "pointerdown"]) this.el.addEventListener(e, () => this.led(false), { passive: true });
@@ -63,7 +63,7 @@
       const d = await r.json(), first = this.nodes.size === 0, have = new Set([...d.nodes, ...d.edges].map(x => x.id));
       for (const id of [...this.links.keys(), ...this.nodes.keys()]) if (!have.has(id)) this.drop(id);
       this.merge(d); this.show();
-      if (first) for (const ms of [60, 1500, 4000]) setTimeout(() => { if (this.follow && !this.focus && !this.lit().size) this.frame(this.nodes.keys(), ms > 60 ? 900 : 0); }, ms);
+      if (first) for (const ms of [60, 1500, 4000]) setTimeout(() => { if (this.follow && !this.focus && !this.asked && !this.time) this.frame(this.nodes.keys(), ms > 60 ? 900 : 0); this.begun = ms > 3000; }, ms);
       this.caption();
     },
     merge(d) {
@@ -94,7 +94,7 @@
       this.merge(d); this.settle(fresh);
       for (const id of d.gone) this.drop(id);
       if (fresh.length || links.length || d.gone.length) this.show();
-      const now = performance.now();
+      const now = this.news = performance.now();
       for (const { name, kind, ids } of d.by) {
         // the ends of a link that was made are marked with it
         const marks = new Map();
@@ -106,7 +106,7 @@
         const tags = [...marks].filter(([, own]) => own).length || 1;
         let i = 0;
         for (const [id, own] of marks) this.rings.push({ id, kind, at: now + (still.matches ? 0 : Math.min(i++ * 60, 900)), name: (own || tags === 1 && i === 1) && marks.size <= 24 ? name : null });
-        if (kind === "agent" && this.follow && !this.focus && !this.asked && !this.time && marks.size && marks.size < 40) this.frame(new Set([...marks.keys(), ...this.lit().keys()]));
+        if (kind === "agent" && this.follow && !this.focus && !this.asked && !this.time && marks.size && marks.size < 40) requestAnimationFrame(() => this.frame(new Set([...marks.keys(), ...this.top()])));
       }
       if (this.only) { for (const { ids } of d.by) for (const id of ids) this.keepOne(id); }
       if (this.time) this.more();
@@ -129,12 +129,13 @@
       this.told = new Map(d.things.filter(([id]) => this.nodes.has(id)));
       if (!this.asked) {
         this.spread(before);
-        // the strongest, as many as fit together
-        const top = [...this.told].sort((a, b) => b[1] - a[1]).filter(([, a], i, all) => a > 0.1 && a > all[0][1] * 0.3).slice(0, 12).map(([id]) => id);
-        if (this.follow && !this.focus && top.length && top.some(id => !before.has(id))) this.frame(top);
+        const top = this.top();
+        if (this.begun && this.follow && !this.focus && top.some(id => !before.has(id))) this.frame(top);
       }
       this.caption();
     },
+    // what is lit most strongly
+    top() { return [...this.told].sort((a, b) => b[1] - a[1]).filter(([, a], i, all) => a > 0.1 && a > all[0][1] * 0.4).slice(0, 8).map(([id]) => id); },
     // two links out; a thing with many links passes little to each
     ask(ids) {
       const before = this.lit();
@@ -198,22 +199,27 @@
     look(id) {
       this.focus = id; this.beside = new Set(id ? [id, ...(this.near.get(id) ?? []).map(([b]) => b)] : []);
       if (id) requestAnimationFrame(() => this.frame([id], 600, Math.max(this.g.zoom(), 2)));
+      else requestAnimationFrame(() => this.again());
       this.wake();
     },
     // brings these into the part of the canvas that no panel covers
     frame(ids, ms = 900, closest = 2.2) {
       const ns = [...ids].map(id => this.nodes.get(id)).filter(n => n?.x != null && this.seen(n));
       if (!ns.length) return;
-      const [x0, x1, y0, y1] = [Math.min(...ns.map(n => n.x)), Math.max(...ns.map(n => n.x)), Math.min(...ns.map(n => n.y)), Math.max(...ns.map(n => n.y))];
+      if (!this.focus) this.framed = [ns.map(n => n.id), closest];
+      let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+      for (const n of ns) { const r = this.size(n); x0 = Math.min(x0, n.x - r); x1 = Math.max(x1, n.x + r); y0 = Math.min(y0, n.y - r); y1 = Math.max(y1, n.y + r); }
       const W = this.el.clientWidth, H = this.el.clientHeight, side = q(".side")?.getBoundingClientRect(), found = q(".found")?.getBoundingClientRect();
       const right = side && side.width < W * 0.7 ? side.width + 12 : 0, below = side && !right ? side.height : 0;
-      const left = found?.width && found.width < W * 0.5 ? found.width + 12 : 0, top = 64 + (found?.width && !left ? found.height : 0), foot = 96, edge = 56;
+      const left = found?.width && found.width < W * 0.5 ? found.width + 12 : 0, top = 64 + (found?.width && !left ? found.height : 0), foot = 70 + clamp(performance.now() - this.news < 11000 ? q("#told")?.offsetHeight ?? 0 : 0, 26, H * 0.3), edge = 56;
       const w = Math.max(W - right - left - 2 * edge, 80), h = Math.max(H - below - top - foot, 80);
       const k = clamp(Math.min(w / (x1 - x0 || 1), h / (y1 - y0 || 1)), 0.08, closest), t = still.matches ? 0 : ms;
       this.g.zoom(k, t).centerAt((x0 + x1) / 2 + (right - left) / 2 / k, (y0 + y1) / 2 + (foot + below - top) / 2 / k, t);
       this.wake();
     },
-    led(yes) { if (this.follow === yes) return; this.follow = yes; this.caption(); if (yes) this.frame(this.lit().size ? this.lit().keys() : this.nodes.keys()); },
+    // the same in another room: the canvas has another size, or a panel came or went
+    again() { if (this.framed && this.follow && !this.focus) { const [ids, closest] = this.framed; this.frame(ids, 500, closest); } },
+    led(yes) { if (this.follow === yes) return; this.follow = yes; this.caption(); if (yes) this.frame(this.told.size ? this.top() : this.nodes.keys()); },
     key(e) {
       const g = this.g, { x, y } = g.centerAt(), step = 80 / g.zoom(), go = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
       if (go) g.centerAt(x + go[0], y + go[1], still.matches ? 0 : 150);
@@ -268,7 +274,7 @@
       for (const id of this.time.ghosts) this.drop(id);
       if (this.time.ghosts.length) this.show();
       this.time = null; q("#time").hidden = true; q("#stage").classList.remove("then"); q("[data-time=open]")?.focus();
-      this.caption(); this.wake();
+      this.spread(new Map()); this.caption();
     },
     // reads on in the log from where it was
     async more() {

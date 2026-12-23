@@ -37,7 +37,7 @@ input::placeholder { color: var(--quiet); }
 #beside > header button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--quiet); }
 #beside > header button:hover { color: var(--text); background: #1b2431; }
 #beside > [data-phx-session] { flex: 1; min-height: 0; }
-#beside > .phx-server-error::before { content: "It is not answering. The graph goes on without it."; display: block; padding: 16px; color: var(--quiet); }
+#beside > .phx-server-error::before { content: "It is not answering. The graph goes on without it; load the page again to try once more."; display: block; padding: 16px; color: var(--quiet); }
 /* the names are the MCP Apps standard's: what is shown here takes its colours from them */
 #beside {
   --color-background-primary: #0d1219; --color-background-secondary: #151c27; --color-background-info: #17293a; --color-background-warning: #332812;
@@ -77,7 +77,7 @@ input::placeholder { color: var(--quiet); }
 #me .panel :is(a, button):hover { background: #1f2937; }
 .found, .side { position: absolute; top: 54px; z-index: 3; overflow-y: auto; animation: rise .28s var(--soft); }
 .found { left: 12px; width: min(380px, 100% - 24px); max-height: calc(100% - 150px); padding: 14px 16px 2px; }
-.side { right: 12px; width: min(348px, 100% - 24px); max-height: calc(100% - 112px); padding: 16px 18px; }
+.side { right: 12px; width: min(348px, 100% - 24px); max-height: calc(100% - 154px); padding: 16px 18px; }
 .side h2 { font-size: 20px; font-weight: 650; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; padding-right: 26px; }
 .side .title { margin-top: 6px; color: #c8d1de; }
 .side > section { margin-top: 18px; }
@@ -142,7 +142,7 @@ footer.bar > .plain { margin-left: auto; }
 .k-Turn { --k: var(--Turn); }
 
 /* the board as it was */
-.then :is(footer.bar, #told) { visibility: hidden; }
+.then :is(footer.bar, #told) { display: none; }
 #time { position: absolute; left: 12px; right: 12px; bottom: 10px; z-index: 2; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 6px; border: 1px solid var(--edge); border-radius: 12px; background: var(--panel); backdrop-filter: blur(14px); animation: rise .28s var(--soft); }
 #time [data-time=play] { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--text); color: var(--ground); }
 #time [data-time=play] .icon { fill: currentColor; }

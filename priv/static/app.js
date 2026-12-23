@@ -18,7 +18,7 @@
   addEventListener("resize", put);
   addEventListener("click", e => {
     const b = e.target.closest?.("[data-dock]");
-    if (b) { dock.closed = b.dataset.dock === "close"; put(); save(dock); (dock.closed ? q("[data-dock=open]") : q("#beside textarea, #beside input"))?.focus(); }
+    if (b) { dock.closed = b.dataset.dock === "close"; put(); save(dock); (dock.closed ? q("[data-dock=open]") : q("#beside textarea") ?? q("#beside button"))?.focus(); }
     const me = q("#me[open]"); // a menu shuts when something else is clicked
     if (me && !me.contains(e.target)) me.open = false;
   });
