@@ -15,7 +15,7 @@ and a live page.
   wants. [docs/steps.md](docs/steps.md) has one in 25 lines.
 - **People, agents, roles and keys.** What each may see and change is kept by Postgres itself (row security), so no interface can forget it.
   So are passwords and sessions, for signing in to the page.
-- **No model is needed.** Git, decisions and an agent's ledger state their own links; known names are looked up.
+- **No model is needed.** Git, decisions, a folder of papers and an agent's ledger state their own links; known names are looked up.
 
 It is new (2026-12-22). [docs/spec.md](docs/spec.md) says what each interface promises and what comes next, and
 [catalog-info.yaml](catalog-info.yaml) is the map of its parts.
@@ -32,6 +32,15 @@ the key of `owner` (`GRAPHBOARD_OWNER`), who sees everything. The superuser is u
 a login of its own that may do little by itself. Open http://127.0.0.1:8120 and sign in with that name and key. Under your name there
 (`/people`) you choose a password, give others access to your boards, and add people, agents and roles.
 Then read something in; `bin/graphboard-load` says how (`lib/graphboard/load.ex`), and needs Elixir here.
+
+A folder of papers (PDF, Word, text, Markdown) is best read through the image, which has what that needs and sees nothing but the folder. With
+the key of somebody who may write to the board `papers` in `GRAPHBOARD_KEY`:
+
+    podman run --rm --userns=keep-id:uid=1000,gid=1000 --network graphboard -v ~/Documents:/papers:ro -e GRAPHBOARD_KEY \
+      graphboard /app/bin/graphboard eval 'Graphboard.Load.main(~w(http://graphboard:8120 folder /papers office))'
+
+`office` is the name that the folder has in the graph. Again, it takes in what changed and forgets what is gone. It says which files it could not read,
+and why ([docs/spec.md](docs/spec.md#a-folder-of-papers)).
 
 With `GRAPHBOARD_EMBEDDER_URL` (a server with OpenAI's `/v1/embeddings` and vectors of 1,024 numbers, such as llama.cpp with
 Qwen3-Embedding-0.6B) there is a step `embed`; give it `write` on the boards that recall should search by likeness.

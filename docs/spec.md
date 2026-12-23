@@ -32,7 +32,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | --- | --- | --- |
 | `add` | things, links and documents in one call, all or nothing; the same call again changes nothing | tests |
 | `forget` | things and documents are gone, with their links and words | tests |
-| `recall` | the passages that fit a question best: by words, by likeness when there is an embedder, by the things it names | tests; the look-up questions, against Cognee |
+| `recall` | the passages that fit a question best: by words, by likeness when there is an embedder, by the things it names; each with its document and where it stands in it (`place`: a page, or the headings above it) | tests; the look-up questions, against Cognee |
 | `neighbours` | what is linked to these things, a few links out | tests |
 | `view` | text for a model, with where each line is from | tests |
 | `changes` | every change, in order, none missed, from any place in the stream | tests, with transactions that overlap |
@@ -71,6 +71,27 @@ Access is kept in Postgres (row security), so no interface can forget it.
 
 1 is a source (`lib/graphboard/source/`), 2 is part of `add`, and what follows are steps ([steps.md](steps.md)). Each is an operator (Cascode's), so it is logged, checked in use and replaced by something cheaper when that has proved right.
 
+## A folder of papers
+
+`bin/graphboard-load URL folder DIR NAME` reads PDF, Word (.docx), plain text and Markdown below `DIR` (`lib/graphboard/source/folder.ex`). No model.
+
+- Each file is a `Paper`, part of its `Folder`. Its key is `NAME/` and where it lies, so two folders on one board need two names.
+- **Again** changes nothing if no file changed. A file that changed is taken in again; one that is gone is forgotten, with its links and words. One
+  that was moved or renamed is, to the graph, gone in one place and new in another. A folder that is empty or not there changes nothing.
+- **Not read, and why**: scanned, locked, broken, a link, larger than 100 MB, more than 3 MB of text, or a kind that is not read. The load prints each, and
+  the paper is in the graph with the reason in `read`, in words that a question finds. A PDF with some pages that have no text says which.
+- **What a file says of itself** is often a template's. A title and a date are taken only where the paper's own text or name says the same, a
+  person or an organisation as its author only where the text names them, and then `provisional`. A paper that names another by its file's name is linked to
+  it (`mentions`, `provisional`). Numbers such as "PPN 02/18" are not followed: each office writes them in its own way.
+- **Lost**: pictures and what is written in them; a PDF's tables come cell by cell, not always along the row; in Word files the numbers that Word itself
+  gives to clauses, comments, and the heads and feet of pages.
+
+Strangers write papers, so what reads them is kept apart. `pdftotext`, `pdfinfo` and `unzip` each run as a process of their own, on a copy named `in` in
+an empty directory, with 60 s, 1 GB of memory, 50 MB to write and none of the server's environment; no shell sees a file's name. They have no
+network where the system lets an ordinary user take it away: in the image under Podman it does, on Ubuntu itself it does not, and the load says so. The XML in a Word
+file is read here, by Erlang's parser, which fetches nothing and refuses entities. Links are not followed. This does not guard the files
+of the user who loads against a fault in `pdftotext` that lets a paper run code: load strangers' papers through the image, which sees only their folder.
+
 ## Likeness
 
 The step `embed` gives each passage a vector, one at a time, on the boards where it may write. A recall asks the embedder for the question's vector and
@@ -94,4 +115,7 @@ and drops afterwards what may not be read; it goes on looking until it has 60, b
 - 1,201 things and 3,730 links from the five repositories, Substrate's decisions and the assistant's ledger, with no model, in 17 s.
 - Recall on 28 look-up questions over the projects' files (752 files): a passage that answers is among the first ten for 21, and is
   the first for 11, by words and names alone. These are the practice questions; Cognee has not been asked them in the same conditions.
-- The server's image is 45 MB, and it takes about 100 MB of memory with an empty graph.
+- 117 public office papers (58 PDF, 59 Word, 35 MB): 110 read, 4 in part, 3 scanned and not read, in 5 s; 46 s with writing them to the graph, and 5 s
+  to find that nothing changed. On 30 questions put in other words than the papers', a passage that answers is among the first ten for 16 by words and names, and for
+  24 with likeness; it is the first for 7 and 13. All 30 answers are in a passage, so the rest is ranking.
+- The server's image is 67 MB, of which 21 are for reading PDF, and it takes about 100 MB of memory with an empty graph.
