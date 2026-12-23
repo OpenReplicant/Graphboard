@@ -7,11 +7,13 @@ defmodule Graphboard.Load do
       bin/graphboard-load http://127.0.0.1:8120 ledger FILE assistant Pete
       bin/graphboard-load http://127.0.0.1:8120 folder DIR office
       bin/graphboard-load http://127.0.0.1:8120 sysml model.json
+      bin/graphboard-load http://127.0.0.1:8120 watch folder DIR office
 
   The key is in `GRAPHBOARD_KEY`. `git` and `decisions` go to the board `projects`, `ledger` to `conversations`, `folder` to `papers`,
   `sysml` to `systems`;
   `GRAPHBOARD_BOARD` names another. Read again as often as you like: only what is new changes anything. What has gone from a folder or
-  a model is forgotten, and so is an answer in a ledger that was called bad.
+  a model is forgotten, and so is an answer in a ledger that was called bad. With `watch` it goes on, and takes in what changes
+  (`Graphboard.Watch`).
   """
   alias Graphboard.Source
 
@@ -24,25 +26,55 @@ defmodule Graphboard.Load do
     "sysml" => Source.SysML
   }
 
+  # the most things of a board that are looked through for what has gone
+  @most 100_000
+
+  def main([url, "watch", name | args]) do
+    source = Map.fetch!(@sources, name)
+    Graphboard.Watch.run(source, args, &give(to(url, source), name, &1, &2))
+  end
+
   def main([url, name | args]) do
     source = Map.fetch!(@sources, name)
-    key = System.fetch_env!("GRAPHBOARD_KEY")
-    board = System.get_env("GRAPHBOARD_BOARD", source.board())
-    {more, data} = args |> source.read() |> Map.put("board", board) |> Map.split(["say", "under", "forget"])
+    give(to(url, source), name, source.read(args))
+  end
+
+  defp to(url, source) do
     {:ok, _} = Application.ensure_all_started(:inets)
+    {url, System.fetch_env!("GRAPHBOARD_KEY"), System.get_env("GRAPHBOARD_BOARD", source.board())}
+  end
+
+  @doc """
+  Gives what a source stated to the graph. With what it stated `before`, when all of that is in the graph, only what is another now is sent,
+  and what has gone is known without asking.
+  """
+  def give({url, key, board}, name, stated, before \\ nil) do
+    {more, data} = stated |> Map.put("board", board) |> Map.split(["say", "under", "forget"])
+
+    sent =
+      if before,
+        do: Map.new(data, fn {k, v} -> {k, if(is_list(v), do: other(v, before[k] || []), else: v)} end),
+        else: data
 
     # things first, then the links between them, then the words
-    for part <- parts(data), reduce: %{"nodes" => 0, "edges" => 0, "documents" => 0, "missing" => []} do
+    for part <- parts(sent), reduce: %{"nodes" => 0, "edges" => 0, "documents" => 0, "missing" => []} do
       sum ->
         Map.merge(sum, ask(url, key, "/api/add", part), fn _, a, b -> if is_integer(a), do: a + b, else: a ++ b end)
     end
-    |> then(
-      &IO.puts(
-        "#{name}: #{&1["nodes"]} things, #{&1["edges"]} links, #{&1["documents"]} documents new or changed; #{length(&1["missing"])} ends of links missing"
-      )
-    )
+    |> then(fn sum ->
+      # one that is watched is quiet when nothing is new
+      if before == nil or Enum.any?(~w(nodes edges documents), &(sum[&1] > 0)),
+        do:
+          IO.puts(
+            "#{name}: #{sum["nodes"]} things, #{sum["edges"]} links, #{sum["documents"]} documents new or changed; #{length(sum["missing"])} ends of links missing"
+          )
+    end)
 
-    if more["under"], do: forget(url, key, board, more["under"], data)
+    cond do
+      before -> forget_since(url, key, board, before, data)
+      more["under"] -> forget(url, key, board, more["under"], data)
+      true -> :ok
+    end
 
     # what a source names itself: a ledger says that an answer was bad, and what it leaves out may be from elsewhere
     if (more["forget"] || %{})["documents"] not in [nil, []],
@@ -51,16 +83,52 @@ defmodule Graphboard.Load do
     Enum.each(more["say"] || [], &IO.puts/1)
   end
 
+  defp other(now, before) do
+    before = MapSet.new(before)
+    Enum.reject(now, &(&1 in before))
+  end
+
+  defp forget_since(url, key, board, before, data) do
+    names = &MapSet.new(&1["nodes"], fn n -> [n["type"], n["key"]] end)
+    here = names.(data)
+    # an author is not under the folder's name, and somebody else may have named the same one
+    gone = for [t, k] <- names.(before), [t, k] not in here, String.starts_with?(k, before["under"] || ""), do: [t, k]
+    linked = MapSet.new(data["edges"], &{&1["source"], &1["relation"], &1["target"]})
+
+    loose =
+      for %{"source" => a, "relation" => r, "target" => b} <- before["edges"],
+          {a, r, b} not in linked and a not in gone and b not in gone,
+          do: {a, r, b}
+
+    if loose != [] do
+      # a link is forgotten by its id
+      %{"nodes" => there, "edges" => links} =
+        ask(url, key, "/api/graph?limit=#{@most}&boards=#{URI.encode_www_form(board)}")
+
+      known = for %{"id" => id, "type" => t, "key" => k} <- there, into: %{}, do: {id, [t, k]}
+      loose = MapSet.new(loose)
+
+      ids =
+        for l <- links,
+            l["origin"] == data["origin"],
+            {known[l["source"]], l["relation"], known[l["target"]]} in loose,
+            do: l["id"]
+
+      if ids != [], do: ask(url, key, "/api/forget", %{"board" => board, "edges" => ids})
+    end
+
+    gone(url, key, board, gone)
+  end
+
   # what this source gave before, under this name, and no longer gives
   defp forget(url, key, board, under, data) do
     here = MapSet.new(data["nodes"], &[&1["type"], &1["key"]])
     linked = MapSet.new(data["edges"], &{&1["source"], &1["relation"], &1["target"]})
-    most = 20_000
 
     %{"nodes" => there, "edges" => links} =
-      ask(url, key, "/api/graph?limit=#{most}&boards=#{URI.encode_www_form(board)}")
+      ask(url, key, "/api/graph?limit=#{@most}&boards=#{URI.encode_www_form(board)}")
 
-    if length(there) == most, do: raise("there are too many things on #{board} to see what has gone")
+    if length(there) == @most, do: raise("there are too many things on #{board} to see what has gone")
 
     gone = for %{"type" => t, "key" => k} <- there, String.starts_with?(k, under), [t, k] not in here, do: [t, k]
 
@@ -86,10 +154,16 @@ defmodule Graphboard.Load do
             )
     end
 
-    if gone != [] do
-      ask(url, key, "/api/forget", %{"board" => board, "nodes" => gone, "documents" => Enum.map(gone, &List.last/1)})
-      for [_, k] <- gone, do: IO.puts("gone, and forgotten: #{k}")
-    end
+    gone(url, key, board, gone)
+  end
+
+  defp gone(_, _, _, []), do: :ok
+
+  defp gone(url, key, board, gone) do
+    ask(url, key, "/api/forget", %{"board" => board, "nodes" => gone, "documents" => Enum.map(gone, &List.last/1)})
+    {rows, rest} = Enum.split_with(gone, &match?(["Row", _], &1))
+    for [_, k] <- rest, do: IO.puts("gone, and forgotten: #{k}")
+    if rows != [], do: IO.puts("gone, and forgotten: #{length(rows)} rows")
   end
 
   defp parts(data) do

@@ -146,7 +146,7 @@ When two things are done at almost the same time, what follows is counted for bo
 
 ## A folder of papers
 
-`bin/graphboard-load URL folder DIR NAME` reads PDF, Word (.docx), plain text and Markdown below `DIR` (`lib/graphboard/source/folder.ex`). No model.
+`bin/graphboard-load URL folder DIR NAME` reads PDF, Word (.docx), plain text, Markdown and spreadsheets (.xlsx, .csv, .tsv) below `DIR` (`lib/graphboard/source/folder.ex`). No model.
 
 - Each file is a `Paper`, part of its `Folder`. Its key is `NAME/` and where it lies, so two folders on one board need two names.
 - **Again** changes nothing if no file changed. A file that changed is taken in again; one that is gone is forgotten, with its links and words. One
@@ -162,8 +162,34 @@ When two things are done at almost the same time, what follows is counted for bo
 Strangers write papers, so what reads them is kept apart. `pdftotext`, `pdfinfo` and `unzip` each run as a process of their own, on a copy named `in` in
 an empty directory, with 60 s, 1 GB of memory, 50 MB to write and none of the server's environment; no shell sees a file's name. They have no
 network where the system lets an ordinary user take it away: in the image under Podman it does, on Ubuntu itself it does not, and the load says so. The XML in a Word
-file is read here, by Erlang's parser, which fetches nothing and refuses entities. Links are not followed. This does not guard the files
+or Excel file is read here, by Erlang's parser, which fetches nothing and refuses entities. Links are not followed. This does not guard the files
 of the user who loads against a fault in `pdftotext` that lets a paper run code: load strangers' papers through the image, which sees only their folder.
+
+### Spreadsheets
+
+A file is a `Paper`, each table in it a `Table` (part of the paper), and each row a `Row` (part of the table) with its values in `cells`, by the names of
+the columns (`lib/graphboard/source/folder/table.ex`; the kinds are those of the W3C's CSV on the Web). No model.
+
+- **The columns' names** are in the first row that is nearly full, all words, and none twice. Where there is no such row they are A, B, C.
+- **A row is known by** a column that numbers the rows ("Invoice No", "ID"), or else by the first column if its words are each there once. Without either
+  it is known by its place, and then a row put in above it makes all below it other rows. `known_by` of the table says which.
+- **Between tables**: an invoice whose "Quote No" is that of a row in the quotes `refers_to` it. This is found, not stated: `provisional`. Where two tables have
+  the number, no link is made.
+- **As text** a table is a document of its own, twenty rows to a heading, so an answer can say "Rows 682 to 701".
+- **Days** from Excel are written 2026-12-23. In a .csv a value stays as it is written, since 03/04 may be either day.
+- **At most** 5,000 rows of a table (`GRAPHBOARD_ROWS`); `read` says when there were more.
+- **Lost**: formulas (their saved results are read), colours, comments, merged cells but for the first, and charts. Two tables side by side on one sheet are
+  read as one. Not read: .xls, .xlsb and .ods.
+
+### Watching
+
+`bin/graphboard-load URL watch folder DIR NAME` goes on (`lib/graphboard/watch.ex`). It looks every 2 seconds (`GRAPHBOARD_WATCH_SECONDS`) at the names,
+sizes and dates of all below `DIR`, which works on every disk, waits until a file is no longer being written, reads only the files that changed,
+and sends only what is new. Steps are then told as of any other change. If the folder is away or the server does not answer, it says so once, keeps what
+it has and tries again. Another source can be watched when it has `look/1` and `read/2` (`Graphboard.Source`).
+
+**Tried on 2026-12-23** with made-up data, 4,900 rows in three tables: taken in after 18 s; a changed cell, a new folder and a removed one were each in the graph
+after 3 to 5 s; with the server stopped, a change was in the graph 7 s after the server was started again.
 
 ## Likeness
 
