@@ -65,7 +65,8 @@ defmodule Graphboard.Web.MCP.Tools do
       tool(
         "remember",
         "Add to the memory",
-        [],
+        # a document of the same source is replaced
+        [destructive: true],
         """
         Add things, links and documents to a board, all or nothing. For what will matter later: a decision and its reasons, a result, \
         who or what depends on what. Look with `recall` first, and use the kind and key of what is there already: it is then brought up to \

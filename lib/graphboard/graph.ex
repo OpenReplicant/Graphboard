@@ -457,13 +457,15 @@ defmodule Graphboard.Graph do
         "> #{text} (#{p["uri"]}#{if p["said_at"], do: ", " <> Calendar.strftime(p["said_at"], "%Y-%m-%d")})"
       end)
 
-    title = if n["props"]["title"], do: ": " <> n["props"]["title"], else: ""
+    title = if is_binary(n["props"]["title"]), do: ": " <> n["props"]["title"], else: ""
     ["**#{n["name"]}** (#{n["type"]})#{title}" | Enum.take(said, 1) ++ links ++ Enum.drop(said, 1)]
   end
 
   defp shorten(text, most), do: if(String.length(text) > most, do: String.slice(text, 0, most) <> "…", else: text)
 
-  defp label(%{"name" => name, "props" => %{"title" => title}}), do: "#{name} (#{shorten(title, 90)})"
+  defp label(%{"name" => name, "props" => %{"title" => title}}) when is_binary(title),
+    do: "#{name} (#{shorten(title, 90)})"
+
   defp label(%{"name" => name}), do: name
 
   @doc "A graph query in pgGraph's part of GQL, over an index that follows the tables by some seconds (`Graphboard.Index`). Start from an `id`: a name is looked for in every thing."

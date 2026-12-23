@@ -318,4 +318,11 @@ defmodule Graphboard.GraphTest do
     assert [{"", "First."}, {"A", "# A\nx"}, {"A > B", "## B\ny"}, {"C", "# C\nz"}] =
              Graph.passages("First.\n\n# A\nx\n## B\ny\n\n# C\nz")
   end
+
+  test "a title that is not text is left out of a view, which does not fail", %{ann: ann, board: b} do
+    nodes = [thing("odd", %{"props" => %{"title" => 7}}), thing("odder", %{"props" => %{"title" => %{"a" => 1}}})]
+    {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => nodes, "edges" => [link("odd", "depends_on", "odder")]})
+    {:ok, %{"text" => text}} = Graph.view(ann["id"], "about", %{"ids" => [id(ann, b, "odd")]})
+    assert text =~ "**odd** (Thing)" and text =~ "odder"
+  end
 end
