@@ -33,6 +33,7 @@ defmodule Graphboard do
   def init(opts) do
     opts = Keyword.validate!(opts, [:url, key: nil, owner: "owner", port: 8120, bind: {127, 0, 0, 1}, companion: nil])
     opts[:url] || raise ArgumentError, "Graphboard needs the :url of its database"
+    Graphboard.Reports.start(if Application.get_env(:graphboard, :alone), do: :all, else: :own)
     # as Phoenix wants them to exist; a host that has set the first keeps its own
     if Application.get_env(:phoenix, :json_library) == nil, do: Application.put_env(:phoenix, :json_library, JSON)
 

@@ -60,7 +60,8 @@ defmodule Graphboard.Web.MCP.Resources do
         {:ok, %{"nodes" => nodes}} = Graph.picture(me, boards: [b["name"]], limit: 30)
 
         lines =
-          for n <- nodes, do: "- #{n["name"]}#{titled(n["title"])} (#{n["type"]}, #{n["links"]} links, id #{n["id"]})"
+          for n <- nodes,
+              do: Graph.line("- #{n["name"]}#{titled(n["title"])} (#{n["type"]}, #{n["links"]} links, id #{n["id"]})")
 
         about = if b["about"] == "", do: "", else: b["about"] <> "\n"
 
@@ -231,6 +232,16 @@ defmodule Graphboard.Web.MCP.Resources do
 
       said =
         case c["what"] do
+          # of what was removed the log keeps only the kind
+          "node" when not is_map_key(d, "key") ->
+            "a #{d["type"]}"
+
+          "edge" when not is_map_key(d, "source") ->
+            "a link: #{words(d["relation"] || "")}"
+
+          "document" when not is_map_key(d, "uri") ->
+            "a document"
+
           "node" ->
             "#{d["type"]}/#{d["key"]}#{if d["name"] != d["key"], do: " \"#{d["name"]}\""}#{unsure(d)}"
 
@@ -248,7 +259,7 @@ defmodule Graphboard.Web.MCP.Resources do
         "at" => c["at"],
         "by" => people[c["by"]] || "somebody",
         "op" => c["op"],
-        "said" => said,
+        "said" => Graph.line(said),
         "board" => boards[c["board"]],
         "id" => c["id"],
         "what" => c["what"]

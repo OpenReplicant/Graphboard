@@ -244,7 +244,7 @@ defmodule Graphboard.GraphTest do
     refute view.(%{"boards" => ["anns#{n}"]}) |> Enum.any?(&(&1 =~ "secret"))
     assert view.(%{"boards" => ["more#{n}"]}) == [""]
     # what does not fit is left out by the line
-    assert ["**sluice" <> _, "- depends on this" <> _] = view.(%{"max" => 56})
+    assert ["**sluice" <> _, "- depends on this" <> _] = view.(%{"max" => 44 + 2 * String.length("#{n}")})
   end
 
   test "names: a part counts when the whole is not known, and a name of many things names none", %{
@@ -324,5 +324,23 @@ defmodule Graphboard.GraphTest do
     {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => nodes, "edges" => [link("odd", "depends_on", "odder")]})
     {:ok, %{"text" => text}} = Graph.view(ann["id"], "about", %{"ids" => [id(ann, b, "odd")]})
     assert text =~ "**odd** (Thing)" and text =~ "odder"
+  end
+
+  test "what is retired is in no view and next to nothing, and says so to whoever has its id", %{ann: ann, board: b} do
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "nodes" => [thing("one"), thing("two"), thing("old"), thing("behind")],
+        "edges" => [link("one", "about", "two"), link("one", "about", "old"), link("old", "about", "behind")]
+      })
+
+    {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("old", %{"status" => "retired"})]})
+    [one, old] = for k <- ["one", "old"], do: id(ann, b, k)
+
+    assert {:ok, %{"text" => "**one** (Thing)\n- about: two", "ids" => [^one]}} =
+             Graph.view(ann["id"], "about", %{"ids" => [one, old]})
+
+    assert {:ok, %{"nodes" => near}} = Graph.neighbours(ann["id"], [one], hops: 3)
+    assert Enum.map(near, & &1["key"]) == ["one", "two"]
+    assert {:ok, %{"nodes" => [%{"status" => "retired"}]}} = Graph.neighbours(ann["id"], [old], hops: 0)
   end
 end

@@ -36,7 +36,15 @@ defmodule Graphboard.DB do
   use Supervisor
   require Logger
 
+  # what is asked for principals; what the server itself needs, which must not wait behind them; and signing in, where a password is
+  # slow to check on purpose and anybody may try, so that only others who sign in wait behind that
   @pool __MODULE__.Pool
+  @own __MODULE__.Own
+  @door __MODULE__.Door
+  @sizes [{@pool, 8}, {@own, 3}, {@door, 2}]
+  # half, so that one who asks much at once leaves room for the others
+  @each 4
+  @turns __MODULE__.Turns
   @login "graphboard_server"
 
   def start_link(opts), do: Supervisor.start_link(__MODULE__, opts, name: __MODULE__)
@@ -55,18 +63,48 @@ defmodule Graphboard.DB do
 
     Supervisor.init(
       [
-        {Postgrex, conn ++ [name: @pool, pool_size: 8]},
+        {Registry, keys: :unique, name: @turns},
         %{
           id: :notify,
           start: {Postgrex.Notifications, :start_link, [conn ++ [name: Graphboard.DB.Notify, auto_reconnect: true]]}
         }
-      ],
+      ] ++
+        for(
+          {name, size} <- @sizes,
+          do: Supervisor.child_spec({Postgrex, conn ++ [name: name, pool_size: size]}, id: name)
+        ),
       strategy: :one_for_one
     )
   end
 
-  @doc "Runs `fun` for principal `id`, all or nothing: `{:ok, result}` or `{:error, reason}`."
+  @doc """
+  Runs `fun` for principal `id`, all or nothing: `{:ok, result}` or `{:error, reason}`. It has 15 seconds. One principal has 4 of these at
+  once, and more wait their turn, for as long; then the reason is `:busy`.
+  """
   def as(id, fun) when is_binary(id) do
+    case turn({:ask, id}, @each, 15_000) do
+      nil ->
+        {:error, :busy}
+
+      turn ->
+        try do
+          transaction(id, fun)
+        after
+          Registry.unregister(@turns, turn)
+        end
+    end
+  end
+
+  @doc "One of `most` places for what `key` names, or `nil` if none comes free in `ms`. The process that took it has it until it ends."
+  def turn(key, most, ms) do
+    case Enum.find(1..most, &match?({:ok, _}, Registry.register(@turns, {key, &1}, nil))) do
+      nil when ms <= 0 -> nil
+      nil -> Process.sleep(20) && turn(key, most, ms - 20)
+      n -> {key, n}
+    end
+  end
+
+  defp transaction(id, fun) do
     Postgrex.transaction(@pool, fn conn ->
       Postgrex.query!(
         conn,
@@ -92,16 +130,21 @@ defmodule Graphboard.DB do
   @doc "Rows as maps, inside `as/2`."
   def all(sql, params \\ []) do
     conn = Process.get(@pool) || raise "a query outside Graphboard.DB.as/2"
-    rows(Postgrex.query!(conn, sql, params))
+    query(conn, sql, params)
   end
 
   def one(sql, params \\ []), do: sql |> all(params) |> List.first()
 
-  @doc "For this program itself, not for a principal, as `graphboard_server`: signing in, the change stream and pgGraph's index."
-  def system(sql, params \\ []), do: @pool |> Postgrex.query!(sql, params) |> rows()
+  @doc "For this program itself, not for a principal, as `graphboard_server`: whose a key or session is, the change stream and pgGraph's index."
+  def system(sql, params \\ []), do: query(@own, sql, params)
 
-  defp rows(%{rows: nil}), do: []
-  defp rows(%{columns: columns, rows: rows}), do: for(row <- rows, do: columns |> Enum.zip(row) |> Map.new())
+  @doc "As `system/2`, for what checks a password."
+  def door(sql, params), do: query(@door, sql, params)
+
+  defp query(conn, sql, params) do
+    %{columns: columns, rows: rows} = Postgrex.query!(conn, sql, params)
+    for row <- rows || [], do: columns |> Enum.zip(row) |> Map.new()
+  end
 
   defp reason(%{postgres: %{code: :insufficient_privilege}}), do: :forbidden
   defp reason(%{postgres: %{message: message}}), do: message

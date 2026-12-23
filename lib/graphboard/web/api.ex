@@ -23,13 +23,33 @@ defmodule Graphboard.Web.API do
   | `POST /access` | `board`, `principal` (names), `level` (`read`, `write`, `manage` or null) | |
   | `POST /principals` | `name`, `kind` (`person`, `agent`, `role`) | the new one and its `key`, this once |
 
-  400 says what was wrong, 403 that it is not allowed, 404 that it is not there or not yours to see.
+  400 says what was wrong, 403 that it is not allowed, 404 that it is not there or not yours to see,
+  429 that this key asks too much at once.
   """
   use Plug.Router
+  require Logger
   alias Graphboard.{Access, Changes, Graph}
 
   plug :match
   plug :dispatch
+
+  # what comes of a number where a text should be, and the like: nothing was done, since a transaction is all or nothing
+  @wrong_form [ArgumentError, BadMapError, DBConnection.EncodeError, FunctionClauseError, Protocol.UndefinedError]
+
+  @impl Plug
+  def call(conn, opts) do
+    super(conn, opts)
+  rescue
+    e in Plug.Conn.WrapperError ->
+      why = Exception.normalize(:error, e.reason, e.stack)
+
+      if why.__struct__ in @wrong_form and e.conn.state == :unset do
+        Logger.warning("a request of the wrong form", crash_reason: {why, e.stack})
+        answer(e.conn, {:error, "something in it is not of the right form"})
+      else
+        reraise e, __STACKTRACE__
+      end
+  end
 
   post "/add" do
     p = conn.body_params
@@ -119,6 +139,7 @@ defmodule Graphboard.Web.API do
   defp answer(conn, {:ok, :ok}), do: json(conn, 200, %{"ok" => true})
   defp answer(conn, {:ok, value}), do: json(conn, 200, value)
   defp answer(conn, {:error, :forbidden}), do: json(conn, 403, %{"error" => "not allowed"})
+  defp answer(conn, {:error, :busy}), do: json(conn, 429, %{"error" => "too much at once with this key"})
   defp answer(conn, {:error, :not_found}), do: json(conn, 404, %{"error" => "not there"})
   defp answer(conn, {:error, why}), do: json(conn, 400, %{"error" => if(is_binary(why), do: why, else: inspect(why))})
 

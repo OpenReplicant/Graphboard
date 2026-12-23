@@ -35,6 +35,8 @@ defmodule Graphboard.Web.MCP do
   @event_not_found -32_023
   @event_forbidden -32_024
 
+  @parsers Plug.Parsers.init(parsers: [:json], pass: ["*/*"], json_decoder: JSON, length: 20_000_000)
+
   @impl true
   def init(opts), do: opts
 
@@ -42,7 +44,8 @@ defmodule Graphboard.Web.MCP do
   def call(%{path_info: [_ | _]} = conn, _), do: conn |> send_resp(404, "not there") |> halt()
 
   def call(conn, _) do
-    with :ok <- origin(conn), {:ok, me, key} <- who(conn), :ok <- posted(conn) do
+    # what is sent is read when it is known who sends it
+    with :ok <- origin(conn), {:ok, me, key} <- who(conn), :ok <- posted(conn), conn = parsed(conn) do
       request(conn, conn.body_params, %{id: me, holds?: fn -> Access.whose(key) == me end})
     else
       {status, headers, message} ->
@@ -78,6 +81,12 @@ defmodule Graphboard.Web.MCP do
 
   defp posted(%{method: "POST"}), do: :ok
   defp posted(_), do: {405, [{"allow", "POST"}], "only POST: there are no sessions and no stream to GET"}
+
+  defp parsed(conn) do
+    Plug.Parsers.call(conn, @parsers)
+  rescue
+    Plug.Parsers.ParseError -> conn
+  end
 
   # a notification: there is none that anything must be done for
   defp request(conn, %{"jsonrpc" => "2.0", "method" => method} = r, _)
@@ -415,7 +424,11 @@ defmodule Graphboard.Web.MCP do
 
   ## Answers
 
-  defp answer(conn, id, _, {:stream, s}), do: stream(conn, id, s)
+  defp answer(conn, id, _, {:stream, s}) do
+    if Changes.place(s.me.id),
+      do: stream(conn, id, s),
+      else: failed(conn, 429, id, @invalid_request, "this key has too many streams open", nil)
+  end
 
   # an older client may refuse a result with fields that its revision does not have
   defp answer(conn, id, :legacy, {:ok, result}), do: succeeded(conn, id, Map.drop(result, ["ttlMs", "cacheScope"]))

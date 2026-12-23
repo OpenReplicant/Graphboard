@@ -11,7 +11,7 @@ defmodule Graphboard.SignIn do
   @doc "`{:ok, token}`, or `{:error, why}`: `:wrong`, or `:wait` after too many failures in this name."
   def sign_in(name, secret, device \\ "") do
     if text?(name) and text?(secret) do
-      case DB.system("select token, why from graphboard.sign_in($1, $2, $3)", [name, secret, printable(device)]) do
+      case DB.door("select token, why from graphboard.sign_in($1, $2, $3)", [name, secret, printable(device)]) do
         [%{"why" => nil, "token" => token}] -> {:ok, token}
         [%{"why" => why}] -> {:error, why(why)}
       end
@@ -31,7 +31,7 @@ defmodule Graphboard.SignIn do
   """
   def set_password(hash, secret, new) do
     if text?(secret) and text?(new) do
-      case DB.system("select graphboard.set_password($1, $2, $3) as why", [hash, secret, new]) do
+      case DB.door("select graphboard.set_password($1, $2, $3) as why", [hash, secret, new]) do
         [%{"why" => nil}] -> :ok
         [%{"why" => why}] -> {:error, why(why)}
       end

@@ -79,8 +79,16 @@ defmodule Graphboard.News do
     {Map.new(nodes, &{&1["id"], %{id: &1["id"], name: &1["name"], type: &1["type"]}}), people(me, changes)}
   end
 
+  # of what was removed the log keeps only the kind
+  defp said(%{"what" => "node", "op" => "removed", "data" => d}, _), do: ["removed a", words(d["type"] || "thing")]
+  defp said(%{"what" => "edge", "op" => "removed", "data" => d}, _), do: ["removed a link", %{relation: d["relation"]}]
+  defp said(%{"what" => "document", "op" => "removed"}, _), do: ["removed a text"]
+
   defp said(%{"what" => "node", "op" => op, "id" => id, "data" => d}, things),
-    do: [op, things[id] || %{id: nil, name: d["name"], type: d["type"]}]
+    do: [
+      op,
+      things[id] || if(d["name"], do: %{id: nil, name: d["name"], type: d["type"]}, else: "something that is gone")
+    ]
 
   defp said(%{"what" => "edge", "op" => op, "data" => d}, things) do
     [a, b] = for k <- ["source", "target"], do: things[d[k]] || "something that is gone or not yours to see"
@@ -88,7 +96,6 @@ defmodule Graphboard.News do
     case op do
       "added" -> ["linked", a, "to", b]
       "changed" -> ["changed the link of", a, "to", b]
-      "removed" -> ["unlinked", a, "from", b]
     end ++ [%{relation: d["relation"]}]
   end
 
@@ -97,6 +104,9 @@ defmodule Graphboard.News do
     title = if String.length(title) > 70, do: String.slice(title, 0, 70) <> "…", else: title
     [op, "the text “#{title}”"] ++ if(t = things[d["about"]], do: ["about", t], else: [])
   end
+
+  # "PullRequest" is a pull request
+  defp words(kind), do: kind |> String.replace(~r/(?<=[a-z])(?=[A-Z])/, " ") |> String.downcase()
 
   defp many("node"), do: "things"
   defp many("edge"), do: "links"

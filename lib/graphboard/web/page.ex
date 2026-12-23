@@ -88,8 +88,7 @@ defmodule Graphboard.Web.Page do
     end
   end
 
-  # The whole of the change log that this person may see, in parts, for playing it: `[seconds, op, what, id, who]`, and what a thing or link
-  # was when it is gone. `who` counts in `people`.
+  # The whole of the change log that this person may see, in parts, for playing it: `[seconds, op, what, id, who]`. `who` counts in `people`.
   def handle_event("history", params, s) do
     me = s.assigns.me["id"]
     {:ok, %{"changes" => changes, "cursor" => cursor}} = Changes.since(me, params["after"], 5_000)
@@ -99,14 +98,10 @@ defmodule Graphboard.Web.Page do
 
     rows =
       for %{"what" => what} = c when what in ["node", "edge"] <- changes,
-          do: [DateTime.to_unix(c["at"]), c["op"], what, c["id"], at[c["by"]] | was(c)]
+          do: [DateTime.to_unix(c["at"]), c["op"], what, c["id"], at[c["by"]]]
 
     {:reply, %{rows: rows, people: for(id <- who, do: News.whose(people, id)), cursor: cursor, more: changes != []}, s}
   end
-
-  defp was(%{"op" => "removed", "what" => "node", "data" => d}), do: [d["type"], d["name"]]
-  defp was(%{"op" => "removed", "data" => d}), do: [d["source"], d["target"], d["relation"]]
-  defp was(_), do: []
 
   @impl true
   def handle_info(:companion, s), do: {:noreply, assign(s, beside?: true)}
@@ -120,7 +115,24 @@ defmodule Graphboard.Web.Page do
     {:noreply, s |> assign(glow: glow) |> push_event("glow", %{things: things, nodes: nodes})}
   end
 
-  def handle_info({Changes, _board, changes}, s) do
+  def handle_info({Changes, board, changes}, s) do
+    # access may have been taken since the page began to listen
+    if Enum.any?(Access.boards(s.assigns.me["id"]), &(&1["id"] == board)),
+      do: changed(changes, s),
+      else: {:noreply, s}
+  end
+
+  def handle_info(:changed, s) do
+    boards = Access.boards(s.assigns.me["id"])
+    new = Enum.map(boards, & &1["id"]) -- Enum.map(s.assigns.boards, & &1["id"])
+    Enum.each(new, &Changes.subscribe/1)
+    s = assign(s, boards: boards)
+    {:noreply, if(new == [], do: s, else: push_event(s, "again", %{}))}
+  end
+
+  def handle_info(_, s), do: {:noreply, s}
+
+  defp changed(changes, s) do
     me = s.assigns.me["id"]
 
     ids = fn what, ops ->
@@ -152,16 +164,6 @@ defmodule Graphboard.Web.Page do
     open = s.assigns.open
     {:noreply, if(open && Enum.any?(changes, &(&1["id"] == open.node["id"])), do: open(s, open.node["id"]), else: s)}
   end
-
-  def handle_info(:changed, s) do
-    boards = Access.boards(s.assigns.me["id"])
-    new = Enum.map(boards, & &1["id"]) -- Enum.map(s.assigns.boards, & &1["id"])
-    Enum.each(new, &Changes.subscribe/1)
-    s = assign(s, boards: boards)
-    {:noreply, if(new == [], do: s, else: push_event(s, "again", %{}))}
-  end
-
-  def handle_info(_, s), do: {:noreply, s}
 
   defp last(s, from, most) do
     {:ok, changes} = Changes.last(s.assigns.me["id"], from, most)
@@ -208,7 +210,9 @@ defmodule Graphboard.Web.Page do
         |> Enum.group_by(&{&1["relation"], &1["source"] == id})
         |> Enum.map(fn {{relation, out?}, es} ->
           {relation, out?,
-           for(e <- es, do: by_id[if(out?, do: e["target"], else: e["source"])]) |> Enum.reject(&is_nil/1)}
+           for(e <- es, do: by_id[if(out?, do: e["target"], else: e["source"])])
+           |> Enum.reject(&is_nil/1)
+           |> Enum.uniq()}
         end)
         |> Enum.sort_by(fn {_, _, ns} -> length(ns) end)
 
@@ -322,11 +326,11 @@ defmodule Graphboard.Web.Page do
           <button class="close" phx-click="close" aria-label="Close"><.icon name="close" /></button>
           <p class={"kind k-#{@open.node["type"]}"}>{words(@open.node["type"])}<span :if={@open.node["status"] == "provisional"}>, provisional</span></p>
           <h2>{@open.node["name"]}</h2>
-          <p :if={@open.node["props"]["title"]} class="title">{@open.node["props"]["title"]}</p>
+          <p :if={title = Graph.title(@open.node)} class="title">{title}</p>
           <section :for={{relation, out?, near} <- @open.links}>
             <h3>{if out?, do: words(relation), else: "#{words(relation)} this"} <span class="count">{length(near)}</span></h3>
             <p class="chips">
-              <.thing :for={n <- Enum.take(near, 24)} id={n["id"]} type={n["type"]} name={n["name"]} title={n["props"]["title"]} />
+              <.thing :for={n <- Enum.take(near, 24)} id={n["id"]} type={n["type"]} name={n["name"]} title={Graph.title(n)} />
               <span :if={length(near) > 24} class="quiet">and {length(near) - 24} more</span>
             </p>
           </section>

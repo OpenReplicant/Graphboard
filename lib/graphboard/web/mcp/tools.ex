@@ -214,6 +214,10 @@ defmodule Graphboard.Web.MCP.Tools do
   defp said({:ok, text}), do: {:ok, text}
   defp said({:error, :forbidden}), do: {:error, "That is not allowed to you."}
   defp said({:error, :not_found}), do: {:error, "That is not there."}
+
+  defp said({:error, :busy}),
+    do: {:error, "This key asks too much at once. Wait a little, and ask one thing after another."}
+
   defp said({:error, why}), do: {:error, to_string(why)}
 
   defp run("recall", me, args) do
@@ -225,12 +229,12 @@ defmodule Graphboard.Web.MCP.Tools do
       known =
         named
         |> Enum.take(10)
-        |> Enum.map(&"- #{&1["name"]}#{titled(&1["title"])} (#{&1["type"]} on #{&1["on"]}, id #{&1["id"]})")
+        |> Enum.map(&Graph.line("- #{&1["name"]}#{titled(&1["title"])} (#{&1["type"]} on #{&1["on"]}, id #{&1["id"]})"))
 
       found =
         for {p, i} <- Enum.with_index(passages, 1),
             do:
-              "[#{i}] #{Enum.join(["#{p["board"]}: #{p["uri"]}" | for(at <- [p["said_at"]], at, do: Calendar.strftime(at, "%Y-%m-%d"))], ", ")}\n#{p["text"]}"
+              "[#{i}] #{Enum.join(["#{p["board"]}: #{Graph.line(p["uri"])}" | for(at <- [p["said_at"]], at, do: Calendar.strftime(at, "%Y-%m-%d"))], ", ")}\n#{p["text"]}"
 
       parts = [if(known != [], do: "Things that the question names:\n" <> Enum.join(known, "\n")) | found]
       parts = Enum.reject(parts, &is_nil/1)
@@ -330,11 +334,14 @@ defmodule Graphboard.Web.MCP.Tools do
       things =
         for n <- nodes,
             n["distance"] > 0,
-            do: "- #{n["name"]}#{titled(n["props"]["title"])} (#{n["type"]}, #{n["distance"]} away, id #{n["id"]})"
+            do:
+              Graph.line(
+                "- #{n["name"]}#{titled(n["props"]["title"])} (#{n["type"]}, #{n["distance"]} away, id #{n["id"]})"
+              )
 
       links =
         for e <- Enum.take(edges, 120),
-            do: "- #{name[e["source"]]} #{words(e["relation"])} #{name[e["target"]]}#{unsure(e)}"
+            do: Graph.line("- #{name[e["source"]]} #{words(e["relation"])} #{name[e["target"]]}#{unsure(e)}")
 
       {:ok,
        if(things == [],

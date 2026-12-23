@@ -16,7 +16,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | Word | Is | Cognee's |
 | --- | --- | --- |
 | board | what is shared or kept apart: things, links, documents | dataset |
-| thing, link | a node and an edge, each of a kind that the ontology names, `confirmed` or `provisional` | node, edge |
+| thing, link | a node and an edge, each of a kind that the ontology names, `confirmed` or `provisional`; or `retired`: kept, but in no view, picture, recall by name or neighbourhood | node, edge |
 | document, passage | what somebody wrote, and a piece of it | data, chunk |
 | term | a kind of thing or link; for a link, how much attention it passes on | ontology |
 | principal | a person, an agent or a role | user, agent, role |
@@ -29,7 +29,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | Interface | Promises | Checked by |
 | --- | --- | --- |
 | `add` | things, links and documents in one call, all or nothing; the same call again changes nothing | tests |
-| `forget` | things and documents are gone, with their links and words | tests |
+| `forget` | things and documents are gone, with their links and words, also from the change log, which keeps only that something of that kind was there, and who removed it when | tests |
 | `recall` | the passages that fit a question best: by words, by likeness when there is an embedder, by the things it names | tests; the look-up questions, against Cognee |
 | `neighbours` | what is linked to these things, a few links out | tests |
 | `view` | text for a model, with where each line is from | tests |
@@ -59,6 +59,9 @@ Access is kept in Postgres (row security), so no interface can forget it.
   A name that nobody has is treated the same and takes as long.
 - A new password ends that person's other sessions. A new key ends all of them, and the password with them. A session lasts 30 days, also
   over a restart of the server.
+- One principal has at most 4 requests in the database at once, each for at most 15 seconds, and 50 that wait for changes; more are told 429.
+  The server's own reading, and signing in, do not wait behind them.
+- What crashes leaves in the log where it was and the kind of error, never the values (`Graphboard.Reports`).
 - The cookie is sent only by pages of the same site (`SameSite=Strict`), and what writes must come from this very page: another port of the
   same machine is the same site to a browser. Such a port may show the page in a frame if it is on 127.0.0.1.
 
@@ -72,7 +75,7 @@ Access is kept in Postgres (row security), so no interface can forget it.
 - **What changed** comes in words ("assistant linked S-340 to Cascode"), and the names in it open the things. The list, and the canvas with
   it, can be kept to what changed from now on, or in the last ten minutes, hour or day.
 - **From the start:** the slider plays the change log, as far as this person may see it, over the things where they are now. Its steps are the
-  changes, not the time between them. The page draws the 3,000 things with the most links, and what has gone since.
+  changes, not the time between them. The page draws the 3,000 things with the most links. What was removed is not shown again.
 - **A companion** is a LiveView of another program in a panel beside the graph. The program that runs both gives it with one setting,
   `{Graphboard, companion: &MyHost.companion/1, ...}` (`lib/graphboard/web/companion.ex`): it is told who looks, and gives the page or `nil`.
   Neither program knows the other. A conversation is private, so the host says for each person whether there is one.

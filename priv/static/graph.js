@@ -263,7 +263,7 @@
     async start() {
       if (this.time) return;
       this.frame(this.nodes.keys(), 700);
-      const t = this.time = { rows: [], life: new Map(), people: [], ghosts: [], cursor: null, at: 0, plays: false };
+      const t = this.time = { rows: [], life: new Map(), people: [], cursor: null, at: 0, plays: false };
       q("#time").hidden = false; q("#stage").classList.add("then"); this.caption();
       await this.more();
       if (this.time !== t) return;
@@ -271,8 +271,6 @@
     },
     finish() {
       this.stop();
-      for (const id of this.time.ghosts) this.drop(id);
-      if (this.time.ghosts.length) this.show();
       this.time = null; q("#time").hidden = true; q("#stage").classList.remove("then"); q("[data-time=open]")?.focus();
       this.spread(new Map()); this.caption();
     },
@@ -287,22 +285,16 @@
           const d = await new Promise(done => this.pushEvent("history", { after: t.cursor }, done));
           const from = t.people.length;
           t.people.push(...d.people); t.cursor = d.cursor; more = d.more;
-          for (const [at, op, what, id, who, ...was] of d.rows) {
+          for (const [at, op, , id, who] of d.rows) {
             const i = t.rows.push({ at, op, id, who: who + from }), l = t.life.get(id) ?? { born: 0, gone: Infinity };
             if (op === "added") l.born = i;
-            if (op === "removed") { l.gone = i; l.was = [what, was]; }
+            if (op === "removed") l.gone = i;
             t.life.set(id, l);
           }
         }
       } while (t.again);
       t.reading = false;
       if (this.time !== t) return;
-      // what is gone now, but was there then
-      const lost = [...t.life].filter(([id, l]) => l.was && !this.nodes.has(id) && !this.links.has(id));
-      const nodes = lost.filter(([, l]) => l.was[0] === "node").map(([id, l]) => ({ id, type: l.was[1][0], name: l.was[1][1] }));
-      this.merge({ nodes });
-      this.merge({ nodes: [], edges: lost.filter(([, l]) => l.was[0] === "edge").map(([id, l]) => ({ id, source: l.was[1][0], target: l.was[1][1], relation: l.was[1][2] })) });
-      if (lost.length) { this.settle(nodes.map(n => n.id)); t.ghosts.push(...lost.map(([id]) => id).reverse()); this.show(); }
       q("#time input").max = t.rows.length; this.strip();
       if (atEnd && t.rows.length && t.at) this.to(t.rows.length);
     },

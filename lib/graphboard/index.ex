@@ -4,6 +4,7 @@ defmodule Graphboard.Index do
   changed. pgGraph refuses while something is being written; then it is tried again.
   """
   use GenServer
+  require Logger
   alias Graphboard.DB
 
   @after_change 3_000
@@ -24,7 +25,11 @@ defmodule Graphboard.Index do
   def handle_info(:changed, timer), do: {:noreply, timer}
 
   def handle_info(:make, _) do
-    if build() == :busy, do: {:noreply, Process.send_after(self(), :make, 500)}, else: {:noreply, nil}
+    case build() do
+      :busy -> {:noreply, Process.send_after(self(), :make, 500)}
+      :failed -> {:noreply, Process.send_after(self(), :make, 30_000)}
+      _ -> {:noreply, nil}
+    end
   end
 
   @impl true
@@ -35,8 +40,21 @@ defmodule Graphboard.Index do
 
   defp build do
     [built] = DB.system("select nodes_loaded as nodes, edges_loaded as edges, build_time_ms as ms from graph.build()")
+    # the files of those before, which nothing reads any more
+    DB.system("select graphboard.index_tidied()")
     built
   rescue
-    e in Postgrex.Error -> if e.postgres.code == :lock_not_available, do: :busy, else: reraise(e, __STACKTRACE__)
+    e in Postgrex.Error ->
+      if e.postgres[:code] == :lock_not_available do
+        :busy
+      else
+        # without its index `gql` answers from the one before, and all else goes on
+        Logger.error("the index of pgGraph was not made: #{Exception.message(e)}")
+        :failed
+      end
+
+    # Postgres is away for a moment
+    _ in DBConnection.ConnectionError ->
+      :busy
   end
 end

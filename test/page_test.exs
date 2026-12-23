@@ -181,8 +181,8 @@ defmodule Graphboard.PageTest do
     assert [[_, "added", "node", _, 0], [_, "added", "node", _, 0], [_, "added", "edge", edge, 0] | gone] = rows
 
     assert Enum.sort(gone |> Enum.map(&Enum.drop(&1, 1))) == [
-             ["removed", "edge", edge, 0, oak, elm, "depends_on"],
-             ["removed", "node", elm, 0, "Thing", "elm#{n}"]
+             ["removed", "edge", edge, 0],
+             ["removed", "node", elm, 0]
            ]
 
     assert [%{me: true, kind: "person"}] = people
