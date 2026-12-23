@@ -191,7 +191,7 @@ payment written in the file ended the discrepancy of its invoice in 6 s. 5,000 i
 
 ## What may be done about it
 
-An **action** (`lib/graphboard/action.ex`, `priv/sql/018_actions.sql`) is of a kind of thing, or of a wider kind and then of all that are narrower. It is said once, by
+An **action** (`lib/graphboard/action.ex`, `priv/sql/018_actions.sql`, `020_action_changed.sql`) is of a kind of thing, or of a wider kind and then of all that are narrower. It is said once, by
 an admin: what it is given, when it fits, and what it does. **A board turns on those it wants.** The same action is a button on the page and a tool for an agent
 (`act` over MCP, or `POST /api/act`), with the same rules.
 
@@ -203,7 +203,7 @@ an admin: what it is given, when it fits, and what it does. **A board turns on t
 - **Who asks.** What an agent does waits for the yes of a person (`ask`: `agents`), or what everyone does waits for that of another person (`everyone`). A
   board may let those who only read propose (`propose`: `read`), so an agent needs no right to change anything.
 - **A yes** takes `write` and is a person's. What is done is done with that person's rights, all or nothing, and only if it still fits: what was paid meanwhile is
-  not late any more. The words may be changed before the yes, and what was proposed is kept beside them.
+  not late any more. Nor is a yes taken when the action itself was changed after it was proposed. The words may be changed before the yes, and what was proposed is kept beside them.
 - **An agent is told** what may be done with what `about` tells of a thing, over MCP always and from `POST /api/view` with `"actions": true`: only what this agent may do or
   propose, and what each is given. So a new action needs no change in the agent. To name the invoice is enough where one thing about it is not as expected.
 - **What is kept.** `GET /api/acts` has each with who, when, why and how it was decided, also a no. What was done is an `Action` in the graph too (PROV's activity),
@@ -245,7 +245,7 @@ UTF-8 as in RFC 6532). No model.
   that a question finds a mail by any of them. Then comes what it says: the plain text where a mail has it in two forms, else the words of the HTML
   (`source/folder/html.ex`). What a reply quotes is part of what it says.
 - **Not read, and said**: attachments, attached and forwarded mails too (they are named); what is encrypted; text in a character set other than UTF-8,
-  US-ASCII, ISO-8859-1 and -15, Windows-1252 and UTF-16; a date that is not understood; more than 200 of those it is to.
+  US-ASCII, ISO-8859-1 and -15, Windows-1252 and UTF-16; a date that is not understood; more than 200 of those it is to, or from.
 - **Not read, and not said**: the other headers (Reply-To, Sender, In-Reply-To, mailing lists); pictures that the HTML shows; the addresses of links;
   what HTML hides is read like the rest. Signatures are not checked. A reply is not linked to what it answers.
 - Somebody who is in mails stays on the board when those mails are gone, as the author of any paper does; only the links and the texts go.
@@ -263,7 +263,7 @@ the columns (`lib/graphboard/source/folder/table.ex`; the kinds are those of the
   the number, no link is made.
 - **As text** a table is a document of its own, twenty rows to a heading, so an answer can say "Rows 682 to 701".
 - **What is told of one thing** (`about`, and beside it on the page) has of a table only the lines that name it, and of a row its own cells: the rows beside it
-  may be another customer's. A question (`recall`) still finds the whole passage.
+  may be another customer's. What another table says by a number that rows of two tables have is left out, since nobody can say whose it is. A question (`recall`) still finds the whole passage.
 - **Days** from Excel are written 2026-12-23. In a .csv a value stays as it is written, since 03/04 may be either day.
 - **At most** 5,000 rows of a table (`GRAPHBOARD_ROWS`); `read` says when there were more.
 - **Lost**: formulas (their saved results are read), colours, comments, merged cells but for the first, and charts. Two tables side by side on one sheet are

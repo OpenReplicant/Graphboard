@@ -505,7 +505,10 @@ defmodule Graphboard.Web.Page do
       {String.replace(i["name"], "_", " ")}<span :if={i["required"] == false} class="quiet"> if need be</span>
       <%= cond do %>
         <% i["kind"] == "choice" -> %>
-          <select name={"inputs[#{i["name"]}]"}><option :for={c <- i["choices"]} selected={@given[i["name"]] == c}>{c}</option></select>
+          <select name={"inputs[#{i["name"]}]"} title={i["about"]} required={i["required"] != false}><option
+              :if={@given[i["name"]] == nil or i["required"] == false}
+              value=""
+            ></option><option :for={c <- i["choices"]} selected={@given[i["name"]] == c}>{c}</option></select>
         <% i["kind"] == "text" -> %>
           <textarea name={"inputs[#{i["name"]}]"} rows="1" title={i["about"]} required={i["required"] != false}>{@given[i["name"]]}</textarea>
         <% true -> %>

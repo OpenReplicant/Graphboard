@@ -385,4 +385,20 @@ defmodule Graphboard.MailTest do
     assert linked.(ada, "sent_to") == [a]
     assert linked.(zed, "written_by") == [a]
   end
+
+  test "a broken From with no angle brackets does not make up an address" do
+    {:mail, m} = Mail.read("From: Jane jane@corp.test\n\nhi\n")
+    assert [%{address: a}] = m.from
+    assert a in [nil, "jane@corp.test"]
+  end
+
+  test "the senders of one mail have a limit too, as those it is to have" do
+    from = Enum.map_join(1..5_000, ",", &"p#{&1}@x.test")
+    {:mail, m} = Mail.read("From: #{from}\n\nhi\n")
+    assert length(m.from) <= 200
+  end
+
+  test "an apostrophe in an attribute without quotes does not swallow the rest of the mail" do
+    assert Html.text("<p title=Joe's>Do not pay</p><p>the old account</p>") =~ "Do not pay"
+  end
 end

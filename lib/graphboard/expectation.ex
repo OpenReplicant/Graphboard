@@ -321,6 +321,23 @@ defmodule Graphboard.Expectation do
     for l <- DB.all(sql, [id, today]), into: %{}, do: {"expected: #{name}: #{l["type"]} #{short(l["key"])}", l}
   end
 
+  @doc false
+  # inside `DB.as/2`: whether this thing is late or missing now. What no expectation says is taken as it is written
+  def amiss?(board, name, thing) do
+    sql = "select id from graphboard.expectation where board = $1::text::uuid and name = $2 and active"
+
+    case is_binary(name) && DB.one(sql, [board, name]) do
+      %{"id" => id} ->
+        DB.one(
+          "select exists (select from graphboard.expected($1::text::uuid, $2) where type = $3 and key = $4 and state in ('late', 'missing')) as amiss",
+          [id, today(), thing["type"], thing["key"]]
+        )["amiss"]
+
+      _ ->
+        true
+    end
+  end
+
   # an index of Postgres takes no more than some 2,700 bytes
   defp short(key) when byte_size(key) <= 1_000, do: key
   defp short(key), do: :sha256 |> :crypto.hash(key) |> Base.encode16(case: :lower)

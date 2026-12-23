@@ -147,6 +147,8 @@ defmodule Graphboard.ActionTest do
     done = for _ <- 1..4, do: Task.async(fn -> Action.decide(ann["id"], id, true) end)
     done = Task.await_many(done, 20_000)
     assert Enum.count(done, &match?({:ok, _}, &1)) == 1
+    # what is waited for is not late any more
+    wait_for(fn -> late(ann, b) == nil end)
 
     {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("INV-8", %{"props" => %{"Issued" => day(-50)}})]})
     other = wait_for(fn -> late(ann, b) end)
@@ -449,5 +451,71 @@ defmodule Graphboard.ActionTest do
     assert page |> element(form) |> render_submit(%{"inputs" => %{"day" => day(-3)}}) =~ "is over already"
     page |> element(form) |> render_submit(%{"inputs" => %{"day" => day(3)}})
     assert states(ann, b) == %{"waiting" => 1}
+  end
+
+  defp action(owner, ann, b, name, inputs, does) do
+    spec = %{"name" => name, "of" => %{"type" => "Thing"}, "about" => "x", "inputs" => inputs, "does" => does}
+    {:ok, _} = Action.define(owner, spec)
+    {:ok, _} = Action.allow(ann["id"], b, name)
+    spec
+  end
+
+  test "a yes on the page does not add a choice that was not proposed", c do
+    %{ann: ann, bot: bot, owner: owner, board: b, n: n} = c
+    name = "note it #{n}"
+
+    action(
+      owner,
+      ann,
+      b,
+      name,
+      [%{"name" => "refund", "kind" => "choice", "choices" => ["full", "none"], "required" => false, "about" => "x"}],
+      []
+    )
+
+    {:ok, %{"state" => "proposed"}} = Action.act(bot["id"], b, %{"action" => name, "thing" => ["Thing", "INV-7"]})
+    {:ok, page, _} = ann |> browser() |> get("/") |> live()
+    page |> element("button[phx-click=waiting]") |> render_click()
+
+    # nothing was proposed, so the form must offer "nothing": a browser sends the first option of a select that has none selected
+    assert has_element?(page, ~s(#waiting select option[value=""])), render(element(page, "#waiting select"))
+  end
+
+  test "what is approved does what it did when it was proposed", c do
+    %{ann: ann, bot: bot, owner: owner, board: b, n: n} = c
+    name = "tag it #{n}"
+    spec = action(owner, ann, b, name, [], [%{"set" => "tag", "to" => "seen"}])
+
+    {:ok, %{"id" => id}} = Action.act(bot["id"], b, %{"action" => name, "thing" => ["Thing", "INV-7"]})
+    # redefined while it waits: the person still sees the same name, thing and inputs
+    {:ok, _} = Action.define(owner, %{spec | "does" => [%{"set" => "Paid on", "to" => "2020-01-01"}]})
+    result = Action.decide(ann["id"], id, true)
+    assert match?({:error, _}, result), "the yes went through with other effects: #{inspect(result)}"
+  end
+
+  test "a yes right after it was paid is refused", %{ann: ann, owner: _, bot: bot, board: b} do
+    late =
+      wait_for(fn ->
+        {:ok, d} =
+          DB.as(ann["id"], fn ->
+            DB.one("select id from graphboard.node where board = $1::text::uuid and type = 'Discrepancy'", [b])
+          end)
+
+        d && d["id"]
+      end)
+
+    {:ok, %{"id" => id}} =
+      Action.act(bot["id"], b, %{
+        "action" => "draft a follow-up",
+        "thing" => late,
+        "inputs" => %{"to" => "a", "text" => "pay"}
+      })
+
+    {:ok, _} =
+      Graphboard.World.observe(ann["id"], b, [
+        %{"thing" => ["Thing", "INV-7"], "property" => "Paid on", "value" => day(0)}
+      ])
+
+    assert {:error, _} = Action.decide(ann["id"], id, true)
   end
 end
