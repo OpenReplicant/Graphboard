@@ -26,10 +26,29 @@ defmodule Graphboard.Web.API do
   400 says what was wrong, 403 that it is not allowed, 404 that it is not there or not yours to see.
   """
   use Plug.Router
+  require Logger
   alias Graphboard.{Access, Changes, Graph}
 
   plug :match
   plug :dispatch
+
+  # what comes of a number where a text should be, and the like: nothing was done, since a transaction is all or nothing
+  @wrong_form [ArgumentError, BadMapError, DBConnection.EncodeError, FunctionClauseError, Protocol.UndefinedError]
+
+  @impl Plug
+  def call(conn, opts) do
+    super(conn, opts)
+  rescue
+    e in Plug.Conn.WrapperError ->
+      why = Exception.normalize(:error, e.reason, e.stack)
+
+      if why.__struct__ in @wrong_form and e.conn.state == :unset do
+        Logger.warning("a request of the wrong form", crash_reason: {why, e.stack})
+        answer(e.conn, {:error, "something in it is not of the right form"})
+      else
+        reraise e, __STACKTRACE__
+      end
+  end
 
   post "/add" do
     p = conn.body_params

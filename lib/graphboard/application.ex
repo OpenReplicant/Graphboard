@@ -5,6 +5,7 @@ defmodule Graphboard.Application do
 
   @impl true
   def start(_type, _args) do
+    Graphboard.Reports.start()
     # the key is read here and handed on as a hash, so that no configuration or report holds it
     key = System.get_env("GRAPHBOARD_OWNER_KEY")
 
