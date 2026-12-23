@@ -651,10 +651,20 @@ defmodule Graphboard.Graph do
         "- #{words}#{if out?, do: "", else: " this"}: #{near |> Enum.take(6) |> Enum.map_join("; ", &label/1)}#{if more > 0, do: "; and #{more} more"}"
       end)
 
+    # what is in a row, from the row itself: its table's text has it among others
+    cells =
+      with %{} = cells when cells != %{} <- n["props"]["cells"] do
+        kept = for {k, v} <- Enum.sort(cells), is_binary(v) or is_number(v) or is_boolean(v), do: "#{k}: #{v}"
+        ["- #{kept |> Enum.take(40) |> Enum.map_join("; ", &(&1 |> line() |> shorten(200)))} (#{line(n["key"])})"]
+      else
+        _ -> []
+      end
+
     said =
       DB.all(
         """
-        select p.text, d.uri, p.place, d.said_at from graphboard.passage p join graphboard.document d on d.id = p.document
+        select p.text, d.uri, p.place, d.said_at, d.about, t.type = 'Table' as rows from graphboard.passage p join graphboard.document d on d.id = p.document
+          left join graphboard.node t on t.id = d.about
          where (d.about = $1::text::uuid or p.id in (select passage from graphboard.mention where node = $1::text::uuid))
            and ($2::text[] is null or p.board = any($2::text[]::uuid[]))
          order by d.about is not distinct from $1::text::uuid desc, case when d.about = $1::text::uuid then p.n end, d.said_at desc nulls last, p.n limit 3
@@ -662,7 +672,10 @@ defmodule Graphboard.Graph do
         [n["id"], boards]
       )
       # what the first line has is not said twice
-      |> Enum.reject(&(&1["text"] == n["props"]["title"]))
+      |> Enum.reject(
+        &(&1["text"] == n["props"]["title"] or (cells != [] and String.starts_with?(n["key"], &1["uri"] <> "!")))
+      )
+      |> own_lines(n["id"])
       |> Enum.map(fn p ->
         text = p["text"] |> String.replace("**", "") |> line() |> shorten(600)
         "> #{text} (#{from(p)})"
@@ -699,7 +712,7 @@ defmodule Graphboard.Graph do
 
     [
       "**#{line(n["name"])}** (#{n["type"]})#{title}"
-      | called ++ facts ++ now ++ Enum.take(said, 1) ++ links ++ Enum.drop(said, 1)
+      | called ++ cells ++ facts ++ now ++ Enum.take(said, 1) ++ links ++ Enum.drop(said, 1)
     ]
   end
 
@@ -811,15 +824,32 @@ defmodule Graphboard.Graph do
   @doc "The passages that name a thing, the newest first."
   def said(principal, id, limit \\ 5) do
     DB.as(principal, fn ->
-      DB.all(
-        """
-        select p.text, d.uri, p.place, d.title, d.said_at from graphboard.mention m join graphboard.passage p on p.id = m.passage
-          join graphboard.document d on d.id = p.document where m.node = $1::text::uuid order by d.said_at desc nulls last, p.n limit $2
-        """,
-        [id, limit]
-      )
+      """
+      select p.text, d.uri, p.place, d.title, d.said_at, d.about, t.type = 'Table' as rows from graphboard.mention m join graphboard.passage p on p.id = m.passage
+        join graphboard.document d on d.id = p.document left join graphboard.node t on t.id = d.about where m.node = $1::text::uuid order by d.said_at desc nulls last, p.n limit $2
+      """
+      |> DB.all([id, limit])
+      |> own_lines(id)
+      |> Enum.map(&Map.drop(&1, ["about", "rows"]))
     end)
   end
+
+  # Rows stand together in the text of a table, each on a line, and what is beside this one is of somebody else: of such a passage only the lines that name it
+  defp own_lines(passages, id) do
+    if Enum.any?(passages, & &1["rows"]) do
+      words = for l <- DB.all("select text from graphboard.label where node = $1::text::uuid", [id]), do: l["text"]
+
+      for p <- passages,
+          text = if(p["rows"] && p["about"] != id, do: lines_with(p["text"], words), else: p["text"]),
+          text != "",
+          do: %{p | "text" => text}
+    else
+      passages
+    end
+  end
+
+  defp lines_with(text, words),
+    do: text |> String.split("\n") |> Enum.filter(&Names.has?(&1, words)) |> Enum.join("\n")
 
   @doc "The kinds of things and links there are; `\"ends\"` is what a link may join, as pairs, where `nil` is anything."
   def terms(principal),

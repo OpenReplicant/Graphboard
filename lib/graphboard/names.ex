@@ -17,14 +17,7 @@ defmodule Graphboard.Names do
   """
   def in_text(text) do
     runs = runs(text)
-
-    parts =
-      for run <- runs,
-          part <- String.split(run, ["#", "/", ":"]),
-          part != run,
-          String.length(part) >= 3,
-          not String.contains?(run, " "),
-          do: {part, run}
+    parts = parts(runs)
 
     case Enum.uniq(runs ++ Enum.map(parts, &elem(&1, 0))) do
       [] ->
@@ -55,11 +48,26 @@ defmodule Graphboard.Names do
     end
   end
 
+  @doc "Whether `text` has one of these words for a thing, which are in small letters as in `label`."
+  def has?(text, words) do
+    runs = runs(text)
+    Enum.any?(runs, &(&1 in words)) or Enum.any?(parts(runs), &(elem(&1, 0) in words))
+  end
+
+  defp parts(runs) do
+    for run <- runs,
+        part <- String.split(run, ["#", "/", ":", "@"]),
+        part != run,
+        String.length(part) >= 3,
+        not String.contains?(run, " "),
+        do: {part, run}
+  end
+
   @doc false
-  # words keep what joins names: S-340, Cascode#44, lib/graphboard/db.ex, gpt-4.1
+  # words keep what joins names: S-340, Cascode#44, lib/graphboard/db.ex, gpt-4.1, jane@example.org
   def runs(text) do
     words =
-      ~r/[\p{L}\p{N}][\p{L}\p{N}_\-#\/.:]*/u
+      ~r/[\p{L}\p{N}][\p{L}\p{N}_\-#\/.:@]*/u
       |> Regex.scan(String.slice(text, 0, 20_000))
       |> Enum.map(fn [w] -> w |> String.trim_trailing(".") |> String.trim_trailing(":") |> String.downcase() end)
 

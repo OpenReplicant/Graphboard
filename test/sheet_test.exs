@@ -170,6 +170,46 @@ defmodule Graphboard.SheetTest do
     assert [{"office/money/payments.csv" <> _, _}] = ends(read(dir), "refers_to")
   end
 
+  test "what is told of one row or customer has nothing of the rows beside it", c do
+    %{dir: dir, ann: ann, board: b, n: n} = c
+
+    put(
+      dir,
+      "invoices.csv",
+      "Invoice No,Customer,Amount\nINV-7#{n},Bell,1840\nINV-70#{n},Cole,77123\nINV-8#{n},Dean,88123\n"
+    )
+
+    put(dir, "payments.csv", "Payment ID,Invoice No,Sum\nP-1#{n},INV-7#{n},900\nP-2#{n},INV-8#{n},99123\n")
+    put(dir, "17.csv", "ID,Town\n1,York\n2,Leeds\n")
+    put(dir, "note.txt", "INV-7#{n} was promised for Friday.\nCole was not asked.\n")
+    load(ann["key"], "anns#{n}", ["folder", dir, "office"])
+    {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("Cole", %{"props" => %{"labels" => ["Cole"]}})]})
+
+    told = fn key ->
+      id = id(ann, b, key)
+      {:ok, %{"text" => text}} = Graph.view(ann["id"], "about", %{"ids" => [id]})
+      {:ok, said} = Graph.said(ann["id"], id)
+      {text, Enum.map_join(said, "\n", & &1["text"])}
+    end
+
+    {text, said} = told.("office/invoices.csv#invoices!INV-7#{n}")
+    assert text =~ "- Amount: 1840; Customer: Bell; Invoice No: INV-7#{n} (office/invoices.csv#invoices!INV-7#{n})"
+    # its payment, on one line, and what somebody wrote, whole
+    for t <- [text, said], do: assert(t =~ "Sum: 900" and t =~ "Friday" and t =~ "Cole was not asked")
+    assert said =~ "Amount: 1840"
+    for t <- [text, said], other <- ["77123", "88123", "99123", "Dean", "INV-70"], do: refute(t =~ other)
+
+    # a customer too, whatever it is, and a row whose number says nothing by itself
+    {text, said} = told.("Cole")
+    for t <- [text, said], do: assert(t =~ "77123" and not (t =~ "1840"))
+    {text, _} = told.("office/17.csv#17!1")
+    assert text =~ "- ID: 1; Town: York (" and not (text =~ "Leeds")
+
+    # the table is all of it
+    {text, said} = told.("office/invoices.csv#invoices")
+    for t <- [text, said], do: assert(t =~ "1840" and t =~ "88123")
+  end
+
   test "in the graph: a row is found, an emptied cell is gone, and only the passages that changed are new", c do
     %{dir: dir, ann: ann, n: n} = c
     name = "anns#{n}"

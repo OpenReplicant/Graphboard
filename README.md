@@ -37,7 +37,7 @@ a login of its own that may do little by itself. Open http://127.0.0.1:8120 and 
 (`/people`) you choose a password, give others access to your boards, and add people, agents and roles.
 Then read something in; `bin/graphboard-load` says how (`lib/graphboard/load.ex`), and needs Elixir here.
 
-A folder of papers (PDF, Word, text, Markdown) and spreadsheets (.xlsx, .csv, .tsv) is best read through the image, which has what that needs and sees nothing but the folder. With
+A folder of papers (PDF, Word, text, Markdown), saved mails (.eml) and spreadsheets (.xlsx, .csv, .tsv) is best read through the image, which has what that needs and sees nothing but the folder. With
 the key of somebody who may write to the board `papers` in `GRAPHBOARD_KEY`:
 
     podman run --rm --userns=keep-id:uid=1000,gid=1000 --network graphboard -v ~/Documents:/papers:ro -e GRAPHBOARD_KEY \
