@@ -90,13 +90,15 @@ defmodule Graphboard.Web.Page do
   end
 
   def handle_event("act", %{"action" => name} = p, %{assigns: %{open: %{node: node} = open}} = s) do
-    with %{} = action <- Enum.find(open.actions, &(&1["name"] == name)),
-         what = %{"action" => name, "thing" => node["id"], "inputs" => typed(action["inputs"], p["inputs"] || %{})},
+    with %{} = action <- Enum.find(open.actions, &(&1["name"] == name and &1["thing"] == p["thing"])),
+         what = %{"action" => name, "thing" => action["thing"], "inputs" => typed(action["inputs"], p["inputs"] || %{})},
          {:ok, act} <- Action.act(s.assigns.me["id"], node["board"], what) do
       {:noreply,
-       assign(s, wrong: {name, if(act["state"] == "done", do: "Done.", else: "Proposed: it waits for a yes.")})}
+       assign(s,
+         wrong: {{name, p["thing"]}, if(act["state"] == "done", do: "Done.", else: "Proposed: it waits for a yes.")}
+       )}
     else
-      {:error, why} -> {:noreply, assign(s, wrong: {name, why(why)})}
+      {:error, why} -> {:noreply, assign(s, wrong: {{name, p["thing"]}, why(why)})}
       nil -> {:noreply, s}
     end
   end
@@ -404,13 +406,14 @@ defmodule Graphboard.Web.Page do
           <p :if={title = Graph.title(@open.node)} class="title">{title}</p>
           <section :if={@open.actions != []} id="actions">
             <h3>What may be done</h3>
-            <details :for={a <- @open.actions} open={match?({_, _}, @wrong) and elem(@wrong, 0) == a["name"]}>
-              <summary>{a["name"]}</summary>
+            <details :for={a <- @open.actions} open={match?({_, _}, @wrong) and elem(@wrong, 0) == {a["name"], a["thing"]}}>
+              <summary>{a["name"]}<span :if={a["called"]} class="quiet">: {a["called"]}</span></summary>
               <form phx-submit="act" data-action={a["name"]}>
                 <p class="quiet">{a["about"]}</p>
                 <input type="hidden" name="action" value={a["name"]} />
+                <input type="hidden" name="thing" value={a["thing"]} />
                 <.inputs asks={a["inputs"]} given={%{}} />
-                <p :if={@wrong && elem(@wrong, 0) == a["name"]} role="status">{elem(@wrong, 1)}</p>
+                <p :if={@wrong && elem(@wrong, 0) == {a["name"], a["thing"]}} role="status">{elem(@wrong, 1)}</p>
                 <button class="do">{if a["waits"], do: "Propose", else: "Do it"}</button>
               </form>
             </details>

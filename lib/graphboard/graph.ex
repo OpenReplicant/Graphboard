@@ -3,7 +3,7 @@ defmodule Graphboard.Graph do
   The graph: `add/3`, `recall/3`, `neighbours/3`, `view/4`, `gql/3`, each for a principal, who sees and changes only what they may
   (`Graphboard.DB.as/2`). `docs/spec.md` says what each promises.
   """
-  alias Graphboard.{DB, Embedder, Names}
+  alias Graphboard.{Action, DB, Embedder, Names}
 
   # how recall ranks: the least and most that each number may be, and what it is when nobody says
   @ranking %{
@@ -566,7 +566,8 @@ defmodule Graphboard.Graph do
   first five) and tells of each what it is, what it is linked to, the newest first, and what was said of it, each with where that is from:
   first what a source wrote about the thing itself, then the newest that names it. `"boards"` (names) keeps to what is on those. `"max"`
   (4,000) caps the characters: each thing gets an equal part, and what one leaves goes to the next; whole lines are left out, from the end.
-  After a `Discrepancy` comes the thing that it is about.
+  After a `Discrepancy` comes the thing that it is about. With `"actions" => true` each is told with what may be done about it by the one who
+  asks (`Graphboard.Action`).
   """
   def view(principal, name, params)
 
@@ -592,7 +593,9 @@ defmodule Graphboard.Graph do
         asked
         |> Enum.with_index()
         |> Enum.map_reduce(params["max"] || 4_000, fn {n, i}, left ->
-          block = n |> about(edges, by_id, boards) |> fit(div(left, length(asked) - i) - 2)
+          block =
+            n |> about(edges, by_id, boards, may(n, asked, params["actions"])) |> fit(div(left, length(asked) - i) - 2)
+
           {block, left - String.length(block) - 2}
         end)
 
@@ -630,7 +633,18 @@ defmodule Graphboard.Graph do
     end
   end
 
-  defp about(n, edges, by_id, boards) do
+  # of what is told beside it, that is said there
+  defp may(n, asked, true) do
+    others = for %{"id" => id} <- asked, id != n["id"], do: id
+
+    for a <- Action.may_be_done(n["id"]),
+        a["thing"] not in others,
+        do: "- may be done, with `act`: #{a |> Action.in_words() |> line()}"
+  end
+
+  defp may(_, _, _), do: []
+
+  defp about(n, edges, by_id, boards, may) do
     links =
       edges
       |> Enum.filter(&(n["id"] in [&1["source"], &1["target"]] and &1["source"] != &1["target"]))
@@ -712,7 +726,7 @@ defmodule Graphboard.Graph do
 
     [
       "**#{line(n["name"])}** (#{n["type"]})#{title}"
-      | called ++ cells ++ facts ++ now ++ Enum.take(said, 1) ++ links ++ Enum.drop(said, 1)
+      | may ++ called ++ cells ++ facts ++ now ++ Enum.take(said, 1) ++ links ++ Enum.drop(said, 1)
     ]
   end
 

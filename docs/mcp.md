@@ -37,6 +37,7 @@ In a project, `qwen mcp approve graphboard` lets it in. The last line is for bei
 | `remember` | things, links and documents, added in one call or not at all | writes |
 | `forget` | things and documents, removed for everybody | destroys |
 | `changes` | what others wrote since a cursor, or a time | reads |
+| `act` | something that may be done about a thing, which `about` tells ([spec.md](spec.md#what-may-be-done-about-it)); an agent's waits for the yes of a person. Offered to those who may read a board that has turned an action on | proposes, or writes |
 
 - **Resources**: `graphboard://board/NAME`, `graphboard://thing/ID` and `graphboard://kinds` (what each kind of thing and link means).
 - **The kinds** are named in the description of `remember`; what they mean is in the resource, and in the error when one is wrong.
