@@ -200,6 +200,20 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: API
 metadata:
+  name: beliefs
+  description: 'who says what of a thing is kept, and what is believed of it follows from how the board settles it and whom it trusts; what is not settled is a question'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh test/belief_test.exs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
   name: http-api
   description: 'the interfaces above as JSON over HTTP, with a key'
 spec:
@@ -548,6 +562,20 @@ spec:
   owner: group:default/openreplicant
   system: graphboard
   providesApis: [actions]
+  consumesApis: [access, graph-write, world]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: belief
+  description: 'Who says so, how far each is trusted, what is believed, and what is still a question.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/belief.ex'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  providesApis: [beliefs]
   consumesApis: [access, graph-write, world]
 ---
 apiVersion: backstage.io/v1alpha1

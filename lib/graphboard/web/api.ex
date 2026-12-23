@@ -48,7 +48,7 @@ defmodule Graphboard.Web.API do
   """
   use Plug.Router
   require Logger
-  alias Graphboard.{Access, Action, Changes, Expectation, Graph, Step, Vocabulary, World}
+  alias Graphboard.{Access, Action, Belief, Changes, Expectation, Graph, Step, Vocabulary, World}
 
   plug :match
   plug :dispatch
@@ -106,6 +106,17 @@ defmodule Graphboard.Web.API do
   post("/rules", do: on(conn, &World.rule(me(conn), &1, conn.body_params["rule"])))
   post("/learn", do: on(conn, &World.learn(me(conn), &1)))
   post("/score", do: on(conn, &World.score(me(conn), &1)))
+
+  # who says what, and what is believed (`Graphboard.Belief`)
+  post("/state", do: on(conn, &Belief.state(me(conn), &1, List.wrap(conn.body_params["said"]))))
+
+  post("/believed",
+    do: on(conn, &Belief.of(me(conn), &1, conn.body_params["thing"], conn.body_params["property"], conn.body_params))
+  )
+
+  post("/belief", do: on(conn, &Belief.rule(me(conn), &1, conn.body_params)))
+  post("/sources", do: on(conn, &Belief.sources(me(conn), &1)))
+  post("/trust", do: on(conn, &Belief.trust(me(conn), &1, conn.body_params["who"], conn.body_params["trust"])))
 
   post "/expect" do
     p = conn.body_params
