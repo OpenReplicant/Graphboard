@@ -16,7 +16,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | Word | Is | Cognee's |
 | --- | --- | --- |
 | board | what is shared or kept apart: things, links, documents | dataset |
-| thing, link | a node and an edge, each of a kind that the ontology names, `confirmed` or `provisional` | node, edge |
+| thing, link | a node and an edge, each of a kind that the ontology names, `confirmed` or `provisional`; or `retired`: kept, but in no view, picture, recall by name or neighbourhood | node, edge |
 | document, passage | what somebody wrote, and a piece of it | data, chunk |
 | term | a kind of thing or link; for a link, how much attention it passes on | ontology |
 | principal | a person, an agent or a role | user, agent, role |

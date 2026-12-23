@@ -324,7 +324,7 @@ defmodule Graphboard.Graph do
 
   @doc """
   What is linked to the things `ids`, up to `:hops` (1, at most 4) links away and `:limit` (200) things, nearest first, and of those equally near the ones that a link of more `spread` leads to, then the newest:
-  `%{"nodes" => [%{..., "distance", "links"}], "edges" => [...]}`; `"links"` is how many a thing has in all. With `hops: 0`, the things alone. `spread` on a link is how much of a thing's activation it passes on.
+  `%{"nodes" => [%{..., "distance", "links"}], "edges" => [...]}`; `"links"` is how many a thing has in all. With `hops: 0`, the things alone. What is retired is not led to, but tells its `"status"` to whoever asks for it by its id. `spread` on a link is how much of a thing's activation it passes on.
   """
   def neighbours(principal, ids, opts \\ []) do
     DB.as(principal, fn -> around(ids, min(opts[:hops] || 1, 4), min(opts[:limit] || 200, 5_000)) end)
@@ -339,7 +339,7 @@ defmodule Graphboard.Graph do
           """
           select x.id from (select target as id, relation from graphboard.edge where source = any($1::text[]::uuid[]) and status <> 'retired'
                             union all select source, relation from graphboard.edge where target = any($1::text[]::uuid[]) and status <> 'retired') x
-            join graphboard.node n on n.id = x.id join graphboard.term t on t.name = x.relation
+            join graphboard.node n on n.id = x.id and n.status <> 'retired' join graphboard.term t on t.name = x.relation
            group by x.id order by max(t.spread) desc, max(n.updated_at) desc, x.id limit $2
           """
           |> DB.all([edge, limit + map_size(seen)])
@@ -399,7 +399,7 @@ defmodule Graphboard.Graph do
           params["text"] |> to_string() |> Names.in_text() |> Enum.filter(here?) |> Enum.map(& &1["id"]) |> Enum.take(5)
 
       %{"nodes" => nodes, "edges" => edges} = around(ids, 1, 200)
-      by_id = for n <- nodes, here?.(n), into: %{}, do: {n["id"], n}
+      by_id = for n <- nodes, here?.(n), n["status"] != "retired", into: %{}, do: {n["id"], n}
       edges = Enum.filter(edges, &(here?.(&1) and by_id[&1["source"]] != nil and by_id[&1["target"]] != nil))
       asked = ids |> Enum.map(&by_id[String.downcase(&1)]) |> Enum.reject(&is_nil/1)
 

@@ -304,4 +304,19 @@ defmodule Graphboard.GraphTest do
     assert [{"", "First."}, {"A", "# A\nx"}, {"A > B", "## B\ny"}, {"C", "# C\nz"}] =
              Graph.passages("First.\n\n# A\nx\n## B\ny\n\n# C\nz")
   end
+
+  test "what is retired is in no view and next to nothing, and says so to whoever has its id", %{ann: ann, board: b} do
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "nodes" => [thing("one"), thing("two"), thing("old"), thing("behind")],
+        "edges" => [link("one", "about", "two"), link("one", "about", "old"), link("old", "about", "behind")]
+      })
+
+    {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("old", %{"status" => "retired"})]})
+    [one, old] = for k <- ["one", "old"], do: id(ann, b, k)
+    assert {:ok, %{"text" => "**one** (Thing)\n- about: two", "ids" => [^one]}} = Graph.view(ann["id"], "about", %{"ids" => [one, old]})
+    assert {:ok, %{"nodes" => near}} = Graph.neighbours(ann["id"], [one], hops: 3)
+    assert Enum.map(near, & &1["key"]) == ["one", "two"]
+    assert {:ok, %{"nodes" => [%{"status" => "retired"}]}} = Graph.neighbours(ann["id"], [old], hops: 0)
+  end
 end
