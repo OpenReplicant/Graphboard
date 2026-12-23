@@ -44,11 +44,13 @@ defmodule Graphboard.AccessTest do
     {:ok, near} = Graph.neighbours(bob["id"], [id], hops: 2)
     {:ok, view} = Graph.view(bob["id"], "about", %{"ids" => [id]})
     {:ok, changes} = Changes.since(bob["id"], nil, 5000)
+    {:ok, last} = Changes.last(bob["id"], nil, 5000)
+    news = Graphboard.News.lines(bob["id"], last)
     {:ok, picture} = Graph.picture(bob["id"], limit: 20_000)
     {:ok, things} = Graph.things(bob["id"], [id], [])
     {:ok, said} = Graph.said(bob["id"], id)
 
-    inspect([recall, near, view, changes["changes"], picture, things, said | told(bob, id, n)],
+    inspect([recall, near, view, changes["changes"], last, news, picture, things, said | told(bob, id, n)],
       limit: :infinity,
       printable_limit: :infinity
     ) =~ "secret#{n}"

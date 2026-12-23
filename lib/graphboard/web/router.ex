@@ -36,6 +36,11 @@ defmodule Graphboard.Web.Router do
     post "/sign-out", SignIn, :sign_out
   end
 
+  scope "/companion" do
+    pipe_through :by_session
+    forward "/", Graphboard.Web.Companion
+  end
+
   scope "/" do
     pipe_through [:site, :page]
 
