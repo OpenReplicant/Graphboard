@@ -106,8 +106,8 @@ article .from { font-size: 12.5px; color: var(--quiet); }
 .by.agent b::before { border-radius: 0; background: var(--agent); transform: rotate(45deg); }
 .by.agent b { color: var(--agent); }
 .by.person b { color: var(--person); }
-.by button { display: inline; text-decoration: underline; text-decoration-color: #4a5870; text-underline-offset: 3px; overflow-wrap: anywhere; }
-.by button:hover { text-decoration-color: currentColor; }
+.by a { color: inherit; text-decoration: underline; text-decoration-color: #4a5870; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.by a:hover { text-decoration-color: currentColor; }
 .side .news { margin-top: 12px; }
 .side .news li { display: flex; gap: 12px; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--edge); font-size: 13.5px; }
 .side .news time { flex: none; font-size: 12px; line-height: 20px; color: var(--quiet); font-variant-numeric: tabular-nums; }
@@ -155,6 +155,7 @@ footer.bar > .plain { margin-left: auto; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 @keyframes told { 0% { opacity: 0; transform: translateY(8px); } 4%, 88% { opacity: 1; transform: none; visibility: visible; } 100% { opacity: 0; visibility: hidden; } }
+@container stage (max-width: 860px) { #told { bottom: 94px; } }
 @container stage (min-width: 860px) { .legend { display: flex; } }
 @container stage (max-width: 780px) { #stage .found:has(~ .side) { display: none; } }
 @container stage (max-width: 700px) { #stage > header h1 { position: absolute; clip-path: inset(50%); } #ask kbd { display: none; } .found { max-height: 46%; } }

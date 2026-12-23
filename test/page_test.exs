@@ -131,7 +131,7 @@ defmodule Graphboard.PageTest do
                "#{name} linked elm#{n} to oak#{n}(about)"
 
       # it can be followed to the thing
-      assert page |> element(~s(#told li:last-child button[phx-value-id="#{oak}"])) |> render_click() =~ ~s(id="thing")
+      assert page |> element(~s(#told li:last-child a[phx-value-id="#{oak}"])) |> render_click() =~ ~s(id="thing")
       {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("ash#{n}")]})
       assert soon(page, "ash#{n}")
       assert page |> element("#told") |> render() =~ "<b>You</b>"
@@ -191,6 +191,18 @@ defmodule Graphboard.PageTest do
     page = open(bob)
     render_hook(page, "history", %{"after" => nil})
     assert_reply page, %{rows: [], more: false}
+  end
+
+  test "a board that is made while the page is open comes onto it, and the numbers of things are right", ctx do
+    %{ann: ann, bob: bob, n: n} = ctx
+    {page, bobs} = {open(ann), open(bob)}
+    {:ok, new} = Access.board(ann["id"], "new#{n}")
+    {:ok, _} = Graph.add(ann["id"], new, %{"nodes" => [thing("ash#{n}")]})
+    assert_push_event page, "again", %{}, 3_000
+    {:ok, _} = Graph.add(ann["id"], new, %{"nodes" => [thing("fig#{n}")]})
+    assert soon(page, "fig#{n}")
+    assert soon(page, ~s(new#{n} <span class="count">2</span>))
+    refute render(bobs) =~ "new#{n}"
   end
 
   # what others did just before may be told with it, or by itself first

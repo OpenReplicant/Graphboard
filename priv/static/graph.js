@@ -48,7 +48,7 @@
       this.clicked = e => this.click(e); this.moved = e => { if (e.target.matches?.("#time input")) { this.stop(); this.to(+e.target.value); } };
       addEventListener("click", this.clicked); addEventListener("input", this.moved);
 
-      const on = { changed: d => this.changed(d), glow: d => this.tell(d), asked: d => this.ask(d.ids), focus: d => this.look(d.id),
+      const on = { again: () => this.load(), changed: d => this.changed(d), glow: d => this.tell(d), asked: d => this.ask(d.ids), focus: d => this.look(d.id),
         only: d => this.keep(d), hide: d => { this.hidden = new Set(d.boards); this.wake(); } };
       for (const [name, f] of Object.entries(on)) this.handleEvent(name, f);
       this.loaded = this.load();
@@ -61,7 +61,7 @@
       const r = await fetch("/api/graph");
       if (r.status === 401) return location.reload(); // signed out meanwhile
       const d = await r.json(), first = this.nodes.size === 0, have = new Set([...d.nodes, ...d.edges].map(x => x.id));
-      for (const id of [...this.links.keys(), ...this.nodes.keys()]) if (!have.has(id)) this.drop(id);
+      if (!this.time) for (const id of [...this.links.keys(), ...this.nodes.keys()]) if (!have.has(id)) this.drop(id);
       this.merge(d); this.show();
       if (first) for (const ms of [60, 1500, 4000]) setTimeout(() => { if (this.follow && !this.focus && !this.asked && !this.time) this.frame(this.nodes.keys(), ms > 60 ? 900 : 0); this.begun = ms > 3000; }, ms);
       this.caption();
@@ -211,7 +211,7 @@
       for (const n of ns) { const r = this.size(n); x0 = Math.min(x0, n.x - r); x1 = Math.max(x1, n.x + r); y0 = Math.min(y0, n.y - r); y1 = Math.max(y1, n.y + r); }
       const W = this.el.clientWidth, H = this.el.clientHeight, side = q(".side")?.getBoundingClientRect(), found = q(".found")?.getBoundingClientRect();
       const right = side && side.width < W * 0.7 ? side.width + 12 : 0, below = side && !right ? side.height : 0;
-      const left = found?.width && found.width < W * 0.5 ? found.width + 12 : 0, top = 64 + (found?.width && !left ? found.height : 0), foot = 70 + clamp(performance.now() - this.news < 11000 ? q("#told")?.offsetHeight ?? 0 : 0, 26, H * 0.3), edge = 56;
+      const left = found?.width && found.width < W * 0.5 ? found.width + 12 : 0, top = 64 + (found?.width && !left ? found.height : 0), foot = 70 + clamp(performance.now() - this.news < 11000 ? q("#told")?.offsetHeight + 24 : 0, 26, H * 0.36), edge = 56;
       const w = Math.max(W - right - left - 2 * edge, 80), h = Math.max(H - below - top - foot, 80);
       const k = clamp(Math.min(w / (x1 - x0 || 1), h / (y1 - y0 || 1)), 0.08, closest), t = still.matches ? 0 : ms;
       this.g.zoom(k, t).centerAt((x0 + x1) / 2 + (right - left) / 2 / k, (y0 + y1) / 2 + (foot + below - top) / 2 / k, t);
@@ -236,7 +236,7 @@
       const button = (text, does, props = {}) => el("button", { className: "plain", textContent: text, onclick: does, ...props });
       if (this.time) box.replaceChildren();
       else if (this.only) say("", `Only what changed since ${this.since.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`, button("Show all", () => this.pushEvent("period", { of: "all" })));
-      else if (this.asked) say("person", "Lit by your question", button("Clear", () => window.clearAsked()));
+      else if (this.asked) say("person", this.asked.size ? "Lit by your question" : "Your question names nothing here", button("Clear", () => window.clearAsked()));
       else if (this.told.size) say("agent", `${agent} has this in mind`, button(this.follow ? "Following" : "Follow", () => this.led(!this.follow), { ariaPressed: String(this.follow) }));
       else box.replaceChildren();
     },
@@ -434,7 +434,7 @@
         const o = this.el.getBoundingClientRect();
         this.looked = now; this.covers = [...document.querySelectorAll("#stage > .bar, #light, #told li, #time, .side, .found")].map(e => e.getBoundingClientRect()).filter(b => b.width).map(b => [b.left - o.left, b.top - o.top, b.right - o.left, b.bottom - o.top]);
       }
-      const boxes = [...this.covers], free = (x, y, w, h) => { for (const o of boxes) if (x < o[2] && x + w > o[0] && y < o[3] && y + h > o[1]) return false; boxes.push([x, y, x + w, y + h]); return true; };
+      const boxes = [...this.covers], free = (x, y, w, h) => { if (x < 0 || x + w > W) return false; for (const o of boxes) if (x < o[2] && x + w > o[0] && y < o[3] && y + h > o[1]) return false; boxes.push([x, y, x + w, y + h]); return true; };
       const wide = (font, text) => { const key = font + text; let w = this.widths.get(key); if (w == null) { c.font = font; this.widths.set(key, w = c.measureText(text).width); } return w; };
       // in the pixels of the screen, so that a font has one size however near one is
       c.save(); const m = c.getTransform(), dpr = devicePixelRatio || 1; c.setTransform(dpr, 0, 0, dpr, 0, 0);

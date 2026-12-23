@@ -19,6 +19,8 @@ defmodule Graphboard.Web.Page do
     glow =
       if connected?(socket) do
         Enum.each(boards, &Changes.subscribe(&1["id"]))
+        # something changed on any board: there may be one that was not there before
+        Phoenix.PubSub.subscribe(Graphboard.PubSub, "changed")
         # after the first drawing, so that the graph does not wait for it
         send(self(), :companion)
         for {who, things} <- Glow.subscribe(id), do: send(self(), {Glow, who, things})
@@ -149,6 +151,14 @@ defmodule Graphboard.Web.Page do
 
     open = s.assigns.open
     {:noreply, if(open && Enum.any?(changes, &(&1["id"] == open.node["id"])), do: open(s, open.node["id"]), else: s)}
+  end
+
+  def handle_info(:changed, s) do
+    boards = Access.boards(s.assigns.me["id"])
+    new = Enum.map(boards, & &1["id"]) -- Enum.map(s.assigns.boards, & &1["id"])
+    Enum.each(new, &Changes.subscribe/1)
+    s = assign(s, boards: boards)
+    {:noreply, if(new == [], do: s, else: push_event(s, "again", %{}))}
   end
 
   def handle_info(_, s), do: {:noreply, s}
@@ -385,8 +395,8 @@ defmodule Graphboard.Web.Page do
             <span class="quiet">({words(r)})</span>
           <% %{id: nil, name: name} -> %>
             <span>{name}</span>
-          <% %{id: id, name: name, type: type} -> %>
-            <button class={"k-#{type}"} phx-click="open" phx-value-id={id}>{name}</button>
+          <% %{id: id, name: name} -> %>
+            <a href="#" phx-click="open" phx-value-id={id}>{name}</a>
           <% text -> %>
             {text}
         <% end %>

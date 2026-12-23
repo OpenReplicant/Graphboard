@@ -115,8 +115,38 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: API
 metadata:
+  name: glow
+  description: 'what an agent has in mind is light on the page of whoever it is told for, and only on what they may see'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh page_test.exs
+    external: consumes
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: companion
+  description: 'a page of another program is beside the graph, for whom the host says; when it fails the graph goes on'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh page_test.exs
+    external: provides
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
   name: page
-  description: 'a person sees the graph, finds things in it and watches it change'
+  description: 'a person sees the graph, finds things in it, watches it change, and plays it from its start'
 spec:
   type: function
   lifecycle: experimental
@@ -215,6 +245,32 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
+  name: active-now
+  description: 'Keeps what was last told to be active, and tells the pages.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/glow.ex'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  providesApis: [glow]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: news
+  description: 'Changes in words: who did what, to which things.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/news.ex'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  consumesApis: [access]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
   name: names
   description: 'Finds the names of known things in text.'
   annotations: {backstage.io/source-location: 'dir:lib/graphboard/names.ex'}
@@ -283,15 +339,15 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: web-page
-  description: 'The graph on a page, live; signing in, and who may see what.'
-  annotations: {backstage.io/source-location: 'dir:lib/graphboard/web/'}
+  description: 'The graph on a page, live, with a companion beside it; signing in, and who may see what.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/web/, priv/static/'}
 spec:
   type: website
   lifecycle: experimental
   owner: group:default/openreplicant
   system: graphboard
   providesApis: [page, people]
-  consumesApis: [recall, traverse, changes, access]
+  consumesApis: [recall, traverse, changes, access, glow, companion]
   dependsOn: [component:default/sessions]
 ---
 apiVersion: backstage.io/v1alpha1

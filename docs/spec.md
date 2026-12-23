@@ -37,7 +37,9 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | `gql` | graph queries (pgGraph), as the one who asks | tests |
 | `access` | nobody reads or writes past their access, whatever the interface | tests on every interface |
 | `sign-in` | a name with its key or password opens a session, and nothing else does; a session that ends closes its pages at once | tests |
-| `page` | a person sees the graph, finds things in it and watches it change | tests; a look at it |
+| `glow` | what an agent has in mind is light on the page of whoever it is told for, and only on what they may see | tests |
+| `page` | a person sees the graph, finds things in it, watches it change, and plays it from its start | tests; a look at it |
+| `companion` | a page of another program is beside the graph, for whom the host says; when it fails the graph goes on | tests; a look at it |
 | `people` | a person sets their password, ends their sessions and shares their boards; an admin adds and removes others | tests; a look at it |
 
 Access is kept in Postgres (row security), so no interface can forget it.
@@ -57,6 +59,24 @@ Access is kept in Postgres (row security), so no interface can forget it.
   over a restart of the server.
 - The cookie is sent only by pages of the same site (`SameSite=Strict`), and what writes must come from this very page: another port of the
   same machine is the same site to a browser. Such a port may show the page in a frame if it is on 127.0.0.1.
+
+## The page
+
+- **Two lights.** Amber is an agent's, ice (a light blue) a person's, wherever they are: in the light on a thing, the ring round what was
+  changed, the lines that say what changed, and the slider. An agent's is also a diamond and a dashed ring, a person's a dot and a whole one.
+- **What glows** is what an agent has in mind, told by whoever runs it: `Graphboard.Glow.tell(person_id, [{thing_id, 0.8}])`, the whole
+  list each time. That a thing is active says that somebody spoke of it, so it is told for somebody by name, or for `:all`. The strength of the light is the
+  number. When a question is typed, the page works out by itself what that lights, and shows it instead; a line says which of the two it is.
+- **What changed** comes in words ("assistant linked S-340 to Cascode"), and the names in it open the things. The list, and the canvas with
+  it, can be kept to what changed from now on, or in the last ten minutes, hour or day.
+- **From the start:** the slider plays the change log, as far as this person may see it, over the things where they are now. Its steps are the
+  changes, not the time between them. The page draws the 3,000 things with the most links, and what has gone since.
+- **A companion** is a LiveView of another program in a panel beside the graph. The program that runs both gives it with one setting,
+  `config :graphboard, companion: &MyHost.companion/1` (`lib/graphboard/web/companion.ex`): it is told who looks, and gives the page or `nil`.
+  Neither program knows the other. A conversation is private, so the host says for each person whether there is one.
+- **The camera** goes to what is lit and to what an agent changes, until somebody moves the canvas by hand; "Follow" lets it lead again.
+- By keyboard: `/` to ask, Escape to close or clear, arrows and `+` `-` `0` on the canvas, arrows on the edge between the two panels.
+  Nothing moves by itself for whoever asks their system for less motion.
 
 ## Building the graph, cheapest first
 
@@ -84,4 +104,6 @@ Each step is an operator (Cascode's), so it is logged, checked in use and replac
 - 1,201 things and 3,730 links from the five repositories, Substrate's decisions and the assistant's ledger, with no model, in 17 s.
 - Recall on 28 look-up questions over the projects' files (752 files): a passage that answers is among the first ten for 21, and is
   the first for 11, by words and names alone. These are the practice questions; Cognee has not been asked them in the same conditions.
+- The slider is ready 0.4 s after it is opened with 13,700 changes, and a jump in it takes under a millisecond; it then draws 36 frames a second without
+  a graphics card.
 - The server's image is 45 MB, and it takes about 100 MB of memory with an empty graph.
