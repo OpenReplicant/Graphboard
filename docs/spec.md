@@ -75,8 +75,8 @@ Access is kept in Postgres (row security), so no interface can forget it.
 
 The step `embed` gives each passage a vector, one at a time, on the boards where it may write. A recall asks the embedder for the question's vector and
 waits 1 s at most; without it, words and names answer alone. The 60 nearest passages are a third ranking beside those two, joined by reciprocal rank.
-Whoever may read fewer than 5,000 passages has each of them compared. Above that the index (HNSW) is used, which holds everyone's passages
-and drops afterwards what may not be read; it goes on looking until it has 60, but one that lies far from all others may be missed.
+Whoever may read fewer than 20,000 passages has each of them compared (0.05 s for 6,600). Above that the index (HNSW) is used, which holds everyone's passages
+and drops afterwards what may not be read; it goes on looking until it has 60, but a few that lie far from all others may be missed.
 
 ## Milestones
 
@@ -92,6 +92,8 @@ and drops afterwards what may not be read; it goes on looking until it has 60, b
 ## Measured so far (2026-12-22)
 
 - 1,201 things and 3,730 links from the five repositories, Substrate's decisions and the assistant's ledger, with no model, in 17 s.
-- Recall on 28 look-up questions over the projects' files (752 files): a passage that answers is among the first ten for 21, and is
-  the first for 11, by words and names alone. These are the practice questions; Cognee has not been asked them in the same conditions.
+- Recall on 28 look-up questions over the projects' files (752 files, 6,605 passages), a passage that answers among the first 1, 3, 5 and 10:
+  by words and names for 11, 13, 19 and 21; with likeness too (Qwen3-Embedding-0.6B) for 10, 19, 21 and 24. These are the practice
+  questions; Cognee has not been asked them in the same conditions. Embedding all of it took 16 minutes on a shared GTX 1070; one passage
+  took 1.4 s on four CPU threads.
 - The server's image is 45 MB, and it takes about 100 MB of memory with an empty graph.

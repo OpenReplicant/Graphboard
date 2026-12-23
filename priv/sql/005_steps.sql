@@ -83,9 +83,9 @@ create function step_made(step_name text, step_wants jsonb) returns void
 
 revoke execute on function step_gone(), steps_due(), step_done(text, int, uuid, xid8, bigint, bigint, bigint),
   step_failed(text, int, text), step_made(text, jsonb) from public;
+-- the server's own login, which 004 makes too: the two files may come in either order
 do $$ begin
-  if exists (select from pg_roles where rolname = 'graphboard_server') then
-    grant execute on function graphboard.steps_due(), graphboard.step_done(text, int, uuid, xid8, bigint, bigint, bigint),
-      graphboard.step_failed(text, int, text), graphboard.step_made(text, jsonb) to graphboard_server;
-  end if;
+  if not exists (select from pg_roles where rolname = 'graphboard_server') then create role graphboard_server noinherit; end if;
 end $$;
+grant execute on function steps_due(), step_done(text, int, uuid, xid8, bigint, bigint, bigint), step_failed(text, int, text),
+  step_made(text, jsonb) to graphboard_server;

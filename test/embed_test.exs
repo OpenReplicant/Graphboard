@@ -154,21 +154,19 @@ defmodule Graphboard.EmbedTest do
   test "likeness shows nobody what they may not read, and hides nothing they may behind it", c do
     embedder()
     step(c)
-    # words of its own, since the index keeps what other tests wrote. Hers are all nearer to the question than his
+
+    # words of its own, since the index keeps what other tests wrote; his are as near to the question as hers, and among them
     sofa = "sofa#{c.n}"
-    put(c, for(i <- 1..150, do: {"anns#{i}", "#{sofa}, #{sofa}: oak#{rem(i, 10)} elm#{rem(i, 7)} ash#{rem(i, 3)}."}))
+    text = &"#{sofa}, #{sofa}: oak#{rem(&1, 10)} elm#{rem(&1, 7)} ash#{rem(&1, 3)}."
+    put(c, for(i <- 1..150, do: {"anns#{i}", text.(i)}))
     embedded(c, 150)
-
-    {:ok, _} =
-      Graph.add(c.bob["id"], c.bobs, %{
-        "documents" => for(i <- 1..10, do: %{"uri" => "his#{i}", "text" => "Oak#{i} elm1 ash1 and one #{sofa}."})
-      })
-
-    name = "embed#{c.n}"
-    {:ok, :ok} = Access.grant(c.bob["id"], "bobs#{c.n}", name, "write")
+    his = for i <- 1..75, do: %{"uri" => "his#{i}", "text" => text.(i)}
+    {:ok, _} = Graph.add(c.bob["id"], c.bobs, %{"documents" => his})
+    {:ok, :ok} = Access.grant(c.bob["id"], "bobs#{c.n}", "embed#{c.n}", "write")
     Step.Runner.look()
-    embedded(%{ann: c.bob, board: c.bobs}, 10)
-    assert Enum.all?(uris(c.bob, sofa), &(&1 =~ "his"))
+    embedded(%{ann: c.bob, board: c.bobs}, 75)
+    assert ["his" <> _ | _] = uris = uris(c.bob, sofa)
+    assert length(uris) == 8 and Enum.all?(uris, &(&1 =~ "his"))
     assert Enum.all?(uris(c.ann, sofa), &(&1 =~ "anns"))
 
     # by the index too, which has everyone's: made to be used here, where the table is small
@@ -187,12 +185,10 @@ defmodule Graphboard.EmbedTest do
       ids
     end
 
-    # his are found though 150 nearer ones that he may not read come first, and the search looks at 40 at a time; most of
-    # them, which is all that such an index promises
+    # it looks at 40 at a time, and here two of three are not his: more than 40 only if it goes on past those
     his = by_index.(c.bob)
     hers = by_index.(c.ann)
-    assert length(his) in 5..10
-    assert length(hers) > 40
+    assert length(his) > 40 and length(hers) > 40
     assert his -- hers == his
     # and a board that was named is the only one
     {:ok, :ok} = Access.grant(c.ann["id"], "anns#{c.n}", c.bob["name"], "read")

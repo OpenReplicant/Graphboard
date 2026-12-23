@@ -315,9 +315,9 @@ defmodule Graphboard.Graph do
 
   @doc false
   # Inside `DB.as/2`: the ids of the passages nearest to `vector`, of those the caller may read. The index holds everyone's: what may
-  # not be read is passed over after the search, and one far from the others may not be reached by it at all. So whoever may read
+  # not be read is passed over after the search, and a few that are far from the others may not be reached by it at all. So whoever may read
   # fewer than `few` has each compared, and only above that is the index used, with room to look further than by default.
-  def alike(vector, boards, few \\ 5_000) do
+  def alike(vector, boards, few \\ 20_000) do
     mine =
       "embedding is not null and ($1::text[] is null or board in (select id from graphboard.board where name = any($1)))"
 
