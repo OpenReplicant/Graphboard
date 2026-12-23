@@ -137,6 +137,8 @@ defmodule Graphboard.EmbedTest do
     assert wait_for(fn -> if row(c.owner, name)["failed"] > failed + 1, do: true end)
     assert row(c.owner, name)["handled"] == 0
     Agent.update(how, fn _ -> :well end)
+    # the next try is some seconds away; a change of the step does not wait for it
+    {:ok, _} = Step.change(c.owner, name, %{"active" => true})
     embedded(c, 1)
     assert wait_for(fn -> if row(c.owner, name)["handled"] == 1, do: true end)
   end
