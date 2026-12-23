@@ -115,7 +115,8 @@ defmodule Graphboard.Graph do
     |> length()
   end
 
-  defp ids(board, ends) do
+  @doc false
+  def ids(board, ends) do
     pairs = for [type, key] <- ends, do: %{"t" => type, "k" => key}
 
     named =
@@ -425,7 +426,8 @@ defmodule Graphboard.Graph do
   defp way(way) when way in [nil, "both", "out", "in"], do: {:ok, way || "both"}
   defp way(_), do: {:error, "way is out, in or both"}
 
-  defp around(ids, hops, limit, only \\ nil, way \\ "both") do
+  @doc false
+  def around(ids, hops, limit, only \\ nil, way \\ "both") do
     start = for id <- ids |> Enum.uniq() |> Enum.take(@starts), uuid?(id), into: %{}, do: {String.downcase(id), 0}
 
     distance =
@@ -585,9 +587,19 @@ defmodule Graphboard.Graph do
         facts -> ["- #{facts |> Enum.take(12) |> Enum.map_join("; ", &(&1 |> line() |> shorten(200)))}"]
       end
 
+    # what was last seen of it
+    now =
+      for o <-
+            DB.all(
+              "select distinct on (property) property, value, at from graphboard.observation where node = $1::text::uuid and ($2::text[] is null or board = any($2::text[]::uuid[])) order by property, at desc, id desc limit 12",
+              [n["id"], boards]
+            ),
+          do:
+            "- now #{line(o["property"])}: #{line(o["value"])}, since #{Calendar.strftime(o["at"], "%Y-%m-%d %H:%M")} UTC"
+
     [
       "**#{line(n["name"])}** (#{n["type"]})#{title}"
-      | called ++ facts ++ Enum.take(said, 1) ++ links ++ Enum.drop(said, 1)
+      | called ++ facts ++ now ++ Enum.take(said, 1) ++ links ++ Enum.drop(said, 1)
     ]
   end
 

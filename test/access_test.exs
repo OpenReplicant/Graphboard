@@ -10,6 +10,10 @@ defmodule Graphboard.AccessTest do
         "documents" => [%{"uri" => "u", "text" => "the secret#{n} word"}]
       })
 
+    rule = %{"name" => "stops", "when" => %{"running" => "no"}, "then" => %{"works" => "no"}, "within" => 9}
+    {:ok, _} = Graphboard.World.rule(ann["id"], b, rule)
+    seen = %{"thing" => ["Thing", "secret#{n}"], "property" => "works", "value" => "as the secret#{n} does"}
+    {:ok, _} = Graphboard.World.observe(ann["id"], b, [seen])
     %{id: id(ann, b, "secret#{n}")}
   end
 
@@ -46,6 +50,14 @@ defmodule Graphboard.AccessTest do
     {:ok, called} = DB.as(bob["id"], fn -> Graphboard.Names.in_text("the alias#{n}") end)
     {:ok, words} = DB.as(bob["id"], fn -> DB.all("select text from graphboard.label") end)
     {:ok, kept} = Graphboard.Vocabulary.list(bob["id"])
+    {:ok, observed} = DB.as(bob["id"], fn -> DB.all("select value from graphboard.observation") end)
+
+    expected =
+      case Graphboard.World.expect(bob["id"], board_of(id), id, "running", "no") do
+        {:ok, what} -> what
+        {:error, :not_found} -> nil
+      end
+
     kept = inspect(kept) =~ "anns#{n}" && "secret#{n}"
     {:ok, view} = Graph.view(bob["id"], "about", %{"ids" => [id]})
     {:ok, changes} = Changes.since(bob["id"], nil, 5000)
@@ -63,6 +75,8 @@ defmodule Graphboard.AccessTest do
         called,
         words,
         kept,
+        expected,
+        observed,
         view,
         changes["changes"],
         last,

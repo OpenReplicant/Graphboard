@@ -20,6 +20,10 @@ defmodule Graphboard.Web.API do
   | `GET /changes` | `after` (a cursor, or `now`), `limit`, `wait` (seconds, at most 25, when there is nothing new) | `changes`, each with its own `cursor`, and the last `cursor` |
   | `GET /graph` | `boards` (names, with commas), `limit` | `nodes`, `edges` |
   | `GET /terms`, `GET /boards`, `GET /me` | | |
+  | `POST /observe` | `board`, `seen`: a list of `thing` (an id or `[type, key]`), `property`, `value`, `at`, `acted` | what changed, and the `predictions` made of it (`Graphboard.World`) |
+  | `POST /rules` | `board`, `rule` | what follows from a value, over which links, within how many seconds |
+  | `POST /expect` | `board`, `thing`, `property`, `value` | what would come of it, each thing with how likely; nothing is written |
+  | `POST /learn`, `POST /score` | `board` | links that were missing or promise what never comes; how good the predictions were |
   | `GET /vocabularies` | | the sets of kinds that there are |
   | `POST /vocabularies` | `name`, `iri`, `about`, `terms` | adds one or brings it up to date, for an admin (`Graphboard.Vocabulary`) |
   | `POST /keep` | `board`, `vocabularies` (names) | the board takes only what is of these |
@@ -36,7 +40,7 @@ defmodule Graphboard.Web.API do
   """
   use Plug.Router
   require Logger
-  alias Graphboard.{Access, Changes, Graph, Step, Vocabulary}
+  alias Graphboard.{Access, Changes, Graph, Step, Vocabulary, World}
 
   plug :match
   plug :dispatch
@@ -78,6 +82,17 @@ defmodule Graphboard.Web.API do
     if is_binary(p["query"]),
       do: answer(conn, Graph.recall(me(conn), p["query"], boards: p["boards"], limit: p["limit"])),
       else: answer(conn, {:error, "a query is needed"})
+  end
+
+  # what is so, what is expected, and what was learned (`Graphboard.World`)
+  post("/observe", do: on(conn, &World.observe(me(conn), &1, List.wrap(conn.body_params["seen"]))))
+  post("/rules", do: on(conn, &World.rule(me(conn), &1, conn.body_params["rule"])))
+  post("/learn", do: on(conn, &World.learn(me(conn), &1)))
+  post("/score", do: on(conn, &World.score(me(conn), &1)))
+
+  post "/expect" do
+    p = conn.body_params
+    on(conn, &World.expect(me(conn), &1, p["thing"], p["property"], p["value"]))
   end
 
   post("/named",
@@ -163,6 +178,14 @@ defmodule Graphboard.Web.API do
   match(_, do: answer(conn, {:error, :not_found}))
 
   defp me(conn), do: conn.assigns.principal
+
+  # the board that the request names, which has to be there
+  defp on(conn, fun) do
+    case Enum.find(Access.boards(me(conn)), &(&1["name"] == conn.body_params["board"])) do
+      nil -> answer(conn, {:error, :not_found})
+      board -> answer(conn, fun.(board["id"]))
+    end
+  end
 
   defp answer(conn, {:ok, :ok}), do: json(conn, 200, %{"ok" => true})
   defp answer(conn, {:ok, value}), do: json(conn, 200, value)
