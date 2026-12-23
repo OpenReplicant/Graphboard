@@ -17,14 +17,7 @@ defmodule Graphboard.Names do
   """
   def in_text(text) do
     runs = runs(text)
-
-    parts =
-      for run <- runs,
-          part <- String.split(run, ["#", "/", ":", "@"]),
-          part != run,
-          String.length(part) >= 3,
-          not String.contains?(run, " "),
-          do: {part, run}
+    parts = parts(runs)
 
     case Enum.uniq(runs ++ Enum.map(parts, &elem(&1, 0))) do
       [] ->
@@ -53,6 +46,21 @@ defmodule Graphboard.Names do
         |> Enum.uniq_by(& &1["id"])
         |> Enum.take(100)
     end
+  end
+
+  @doc "Whether `text` has one of these words for a thing, which are in small letters as in `label`."
+  def has?(text, words) do
+    runs = runs(text)
+    Enum.any?(runs, &(&1 in words)) or Enum.any?(parts(runs), &(elem(&1, 0) in words))
+  end
+
+  defp parts(runs) do
+    for run <- runs,
+        part <- String.split(run, ["#", "/", ":", "@"]),
+        part != run,
+        String.length(part) >= 3,
+        not String.contains?(run, " "),
+        do: {part, run}
   end
 
   @doc false

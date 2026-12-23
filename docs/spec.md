@@ -260,6 +260,8 @@ the columns (`lib/graphboard/source/folder/table.ex`; the kinds are those of the
 - **Between tables**: an invoice whose "Quote No" is that of a row in the quotes `refers_to` it. This is found, not stated: `provisional`. Where two tables have
   the number, no link is made.
 - **As text** a table is a document of its own, twenty rows to a heading, so an answer can say "Rows 682 to 701".
+- **What is told of one thing** (`about`, and beside it on the page) has of a table only the lines that name it, and of a row its own cells: the rows beside it
+  may be another customer's. A question (`recall`) still finds the whole passage.
 - **Days** from Excel are written 2026-12-23. In a .csv a value stays as it is written, since 03/04 may be either day.
 - **At most** 5,000 rows of a table (`GRAPHBOARD_ROWS`); `read` says when there were more.
 - **Lost**: formulas (their saved results are read), colours, comments, merged cells but for the first, and charts. Two tables side by side on one sheet are
