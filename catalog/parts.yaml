@@ -86,6 +86,20 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: API
 metadata:
+  name: source
+  description: 'given where to read, says what is there; again changes nothing, and what cannot be read changes nothing either'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see lib/graphboard/source.ex
+  morphogen:
+    tests: ./test.sh test/source_test.exs test/folder_test.exs test/sheet_test.exs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
   name: step
   description: 'given changes, answers with what to add; safe to repeat. By HTTP, or as a module'
 spec:
@@ -407,6 +421,7 @@ spec:
   lifecycle: experimental
   owner: group:default/openreplicant
   system: graphboard
+  providesApis: [source]
   consumesApis: [graph-write]
 ---
 apiVersion: backstage.io/v1alpha1
@@ -420,6 +435,7 @@ spec:
   lifecycle: experimental
   owner: group:default/openreplicant
   system: graphboard
+  providesApis: [source]
   consumesApis: [graph-write]
   dependsOn: [resource:default/poppler]
 ---
@@ -434,6 +450,7 @@ spec:
   lifecycle: experimental
   owner: group:default/openreplicant
   system: graphboard
+  providesApis: [source]
   consumesApis: [graph-write]
 ---
 apiVersion: backstage.io/v1alpha1
@@ -447,6 +464,7 @@ spec:
   lifecycle: experimental
   owner: group:default/openreplicant
   system: graphboard
+  providesApis: [source]
   consumesApis: [graph-write]
 ---
 apiVersion: backstage.io/v1alpha1
@@ -460,6 +478,7 @@ spec:
   lifecycle: experimental
   owner: group:default/openreplicant
   system: graphboard
+  providesApis: [source]
   consumesApis: [graph-write]
 ---
 apiVersion: backstage.io/v1alpha1
