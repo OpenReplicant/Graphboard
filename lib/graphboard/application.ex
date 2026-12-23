@@ -19,6 +19,7 @@ defmodule Graphboard.Application do
             {Graphboard.DB,
              url: url, owner: Application.fetch_env!(:graphboard, :owner), key: key && Graphboard.Access.hash(key)},
             {Phoenix.PubSub, name: Graphboard.PubSub},
+            Graphboard.SignIn,
             Graphboard.Changes,
             Graphboard.Index,
             Graphboard.Step.Runner.supervisor(),

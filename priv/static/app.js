@@ -32,7 +32,9 @@
     reconnected() { this.load(); },
 
     async load() {
-      const d = await (await fetch("/api/graph")).json(), first = this.nodes.size === 0;
+      const r = await fetch("/api/graph");
+      if (r.status === 401) return location.reload(); // signed out meanwhile
+      const d = await r.json(), first = this.nodes.size === 0;
       this.merge(d); this.show();
       if (first) setTimeout(() => this.g.zoomToFit(still ? 0 : 900, 60), 1600);
     },

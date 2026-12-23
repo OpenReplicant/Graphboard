@@ -7,21 +7,51 @@ defmodule Graphboard.Names do
 
   @longest 6
 
-  @doc "Inside `DB.as/2`: the known things named in `text`, each with the words that name it, longest names first."
+  # a name that this many things have says of none of them that it is meant
+  @several 4
+
+  @doc """
+  Inside `DB.as/2`: the known things named in `text`, each with the words that name it (`said`), its `title` and its board's name
+  (`on`), longest names first. Of a word like `Cascode#99` or `lib/x.ex` the parts are looked at when the whole is not known.
+  """
   def in_text(text) do
-    case runs(text) do
+    runs = runs(text)
+
+    parts =
+      for run <- runs,
+          part <- String.split(run, ["#", "/", ":"]),
+          part != run,
+          String.length(part) >= 3,
+          not String.contains?(run, " "),
+          do: {part, run}
+
+    case Enum.uniq(runs ++ Enum.map(parts, &elem(&1, 0))) do
       [] ->
         []
 
-      runs ->
-        DB.all(
-          """
-          select n.id, n.type, n.key, n.name, n.board, case when lower(n.name) = any($1) then lower(n.name) else lower(n.key) end as said
-            from graphboard.node n where (lower(n.name) = any($1) or lower(n.key) = any($1)) and n.status <> 'retired'
-           order by length(n.name) desc, n.name limit 100
-          """,
-          [runs]
-        )
+      names ->
+        found =
+          DB.all(
+            """
+            select n.id, n.type, n.key, n.name, n.props->>'title' as title, n.board, b.name as on, x.said
+              from unnest($1::text[]) x(said) join graphboard.node n on lower(n.name) = x.said or lower(n.key) = x.said
+              join graphboard.board b on b.id = n.board
+             where n.status <> 'retired' order by length(n.name) desc, n.name, n.id limit 500
+            """,
+            [names]
+          )
+
+        whole = found |> MapSet.new(& &1["said"]) |> MapSet.intersection(MapSet.new(runs))
+        # said by itself, or as a part of something that is not known as a whole
+        meant =
+          MapSet.union(MapSet.new(runs), for({part, run} <- parts, run not in whole, into: MapSet.new(), do: part))
+
+        times = Enum.frequencies_by(found, & &1["said"])
+
+        found
+        |> Enum.filter(&(&1["said"] in meant and times[&1["said"]] < @several))
+        |> Enum.uniq_by(& &1["id"])
+        |> Enum.take(100)
     end
   end
 

@@ -185,8 +185,96 @@ defmodule Graphboard.GraphTest do
       })
 
     {:ok, %{"text" => text}} = Graph.view(ann["id"], "about", %{"text" => "is the kiln#{n} on?"})
-    assert text =~ "**kiln#{n}** (Thing): for pots\n- depends on: clay\n> The kiln#{n} is hot. (book:3, 2026-02-03)"
+    assert text == "**kiln#{n}** (Thing): for pots\n> The kiln#{n} is hot. (book:3, 2026-02-03)\n- depends on: clay"
     assert {:ok, %{"text" => ""}} = Graph.view(ann["id"], "about", %{"text" => "kiln#{n}", "max" => 20})
+  end
+
+  test "a view starts with what a source wrote about the thing itself, and keeps to the boards asked for", %{
+    ann: ann,
+    board: b,
+    n: n
+  } do
+    {:ok, other} = Access.board(ann["id"], "more#{n}")
+
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "nodes" => [thing("sluice#{n}"), thing("weir#{n}")],
+        "edges" => [link("weir#{n}", "depends_on", "sluice#{n}")],
+        "documents" => [
+          %{
+            "uri" => "own",
+            "text" => "It lets water through.",
+            "about" => ["Thing", "sluice#{n}"],
+            "said_at" => "2026-01-01"
+          },
+          %{"uri" => "later", "text" => "Somebody saw the sluice#{n}.", "said_at" => "2026-05-01"}
+        ]
+      })
+
+    {:ok, _} =
+      Graph.add(ann["id"], other, %{"documents" => [%{"uri" => "private", "text" => "A secret on the sluice#{n}."}]})
+
+    view = fn more ->
+      {:ok, %{"text" => t}} = Graph.view(ann["id"], "about", Map.put(more, "text", "sluice#{n}"))
+      String.split(t, "\n")
+    end
+
+    assert [
+             "**sluice" <> _,
+             "> It lets water through. (own" <> _,
+             "- depends on this: weir" <> _,
+             "> Somebody saw" <> _ | _
+           ] = view.(%{})
+
+    assert view.(%{}) |> Enum.any?(&(&1 =~ "secret"))
+    refute view.(%{"boards" => ["anns#{n}"]}) |> Enum.any?(&(&1 =~ "secret"))
+    assert view.(%{"boards" => ["more#{n}"]}) == [""]
+    # what does not fit is left out by the line
+    assert ["**sluice" <> _, "- depends on this" <> _] = view.(%{"max" => 56})
+  end
+
+  test "names: a part counts when the whole is not known, and a name of many things names none", %{
+    ann: ann,
+    board: b,
+    n: n
+  } do
+    dam = for i <- 1..4, do: %{"type" => "File", "key" => "p#{i}/dam#{n}.md", "name" => "dam#{n}.md"}
+
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "nodes" => [thing("Mill#{n}"), thing("Mill#{n}#1", %{"props" => %{"title" => "first"}}) | dam]
+      })
+
+    named = fn text ->
+      {:ok, r} = DB.as(ann["id"], fn -> Graphboard.Names.in_text(text) end)
+      Enum.map(r, & &1["key"])
+    end
+
+    assert named.("see Mill#{n}#1.") == ["Mill#{n}#1"]
+    assert named.("see Mill#{n}#77") == ["Mill#{n}"]
+    assert named.("mill#{n} and Mill#{n}#1") |> Enum.sort() == ["Mill#{n}", "Mill#{n}#1"]
+    assert named.("dam#{n}.md") == []
+    assert named.("p2/dam#{n}.md") == ["p2/dam#{n}.md"]
+    on = "anns#{n}"
+
+    assert {:ok, [%{"title" => "first", "on" => ^on}]} =
+             DB.as(ann["id"], fn -> Graphboard.Names.in_text("mill#{n}#1") end)
+  end
+
+  test "when neighbours are cut, those of the strongest links stay", %{ann: ann, board: b} do
+    weak = for i <- 1..5, do: link("hub", "mentions", "w#{i}")
+
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "nodes" => [thing("hub"), thing("strong") | for(i <- 1..5, do: thing("w#{i}"))],
+        "edges" => weak ++ [link("hub", "depends_on", "strong")]
+      })
+
+    assert {:ok, %{"nodes" => [%{"name" => "hub", "links" => 6}, %{"name" => "strong", "links" => 1}]}} =
+             Graph.neighbours(ann["id"], [id(ann, b, "hub")], limit: 2)
+
+    assert {:ok, %{"nodes" => [%{"name" => "hub"}], "edges" => []}} =
+             Graph.neighbours(ann["id"], [id(ann, b, "hub")], hops: 0)
   end
 
   test "a graph query sees only what the one who asks may", %{ann: ann, bob: bob, board: b} do

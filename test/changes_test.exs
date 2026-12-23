@@ -16,6 +16,16 @@ defmodule Graphboard.ChangesTest do
     refute_receive {Changes, ^b, _}, 300
   end
 
+  test "from now on: nothing of before, all of after", %{ann: ann, board: b} do
+    {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("before")]})
+
+    # once it has been told: until then it counts as still to come
+    assert {:ok, %{"changes" => [_]}} = Changes.wait(ann["id"], nil, 100, 5000)
+    {:ok, %{"changes" => [], "cursor" => at}} = Changes.since(ann["id"], "now")
+    {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("after")]})
+    assert {:ok, %{"changes" => [%{"data" => %{"key" => "after"}}]}} = Changes.wait(ann["id"], at, 100, 5000)
+  end
+
   test "a change of an older transaction that ends late is not passed over", %{ann: ann, board: b} do
     Changes.subscribe(b)
     {:ok, %{"cursor" => before}} = Changes.since(ann["id"], nil, 5000)

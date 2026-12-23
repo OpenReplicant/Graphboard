@@ -29,7 +29,7 @@ defmodule Graphboard.Source.Git do
               "props" => %{"title" => p.title, "date" => p.at, "url" => "#{repo}/pull/#{p.n}"}
             }
           ) ++
-          for(f <- files, do: %{"type" => "File", "key" => "#{project}/#{f}", "name" => "#{project}/#{f}"}),
+          for(f <- files, do: %{"type" => "File", "key" => "#{project}/#{f}", "name" => f}),
       "edges" =>
         for(
           p <- prs,

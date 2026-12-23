@@ -54,6 +54,17 @@ defmodule Graphboard.Case do
     end
   end
 
+  @doc "A browser that `who` signed in with, by their key."
+  def browser(who) do
+    import Phoenix.ConnTest
+
+    conn =
+      dispatch(build_conn(), Graphboard.Web.Endpoint, :post, "/sign-in", %{name: who["name"], password: who["key"]})
+
+    302 = conn.status
+    conn
+  end
+
   def id(who, board, key) do
     {:ok, row} =
       DB.as(who["id"], fn ->

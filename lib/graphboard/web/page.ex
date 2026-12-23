@@ -102,7 +102,7 @@ defmodule Graphboard.Web.Page do
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="csrf-token" content={Plug.CSRFProtection.get_csrf_token()} />
-        <title>Graphboard</title>
+        <.live_title>{assigns[:page_title]}</.live_title>
         <link rel="icon" href="data:," />
         <link rel="stylesheet" href="/assets/app.css" />
         <script defer src="/assets/phoenix/phoenix.min.js">
@@ -125,7 +125,11 @@ defmodule Graphboard.Web.Page do
     <main id="top">
       <div id="graph" phx-hook="Graph" phx-update="ignore"></div>
       <section class="ask panel">
-        <h1>Graphboard</h1>
+        <header>
+          <h1>Graphboard</h1>
+          <.link navigate="/people" title="Your password, people and access">{@me["name"]}</.link>
+          <form method="post" action="/sign-out"><button>Sign out</button></form>
+        </header>
         <form id="ask" phx-change="ask" phx-submit="ask">
           <input
             type="search"

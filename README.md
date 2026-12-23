@@ -14,6 +14,7 @@ and a live page.
 - **Steps**: programs in any language that are sent the changes they want and answer with what to add, which may be what the next step
   wants. [docs/steps.md](docs/steps.md) has one in 25 lines.
 - **People, agents, roles and keys.** What each may see and change is kept by Postgres itself (row security), so no interface can forget it.
+  So are passwords and sessions, for signing in to the page.
 - **No model is needed.** Git, decisions and an agent's ledger state their own links; known names are looked up.
 
 It is new (2026-12-22). [docs/spec.md](docs/spec.md) says what each interface promises and what comes next, and
@@ -27,7 +28,9 @@ It is new (2026-12-22). [docs/spec.md](docs/spec.md) says what each interface pr
     podman run -d --name graphboard --network graphboard -p 127.0.0.1:8120:8120 -e GRAPHBOARD_DATABASE_URL -e GRAPHBOARD_OWNER_KEY graphboard
 
 `GRAPHBOARD_DATABASE_URL` is `postgres://postgres:PASSWORD@graphboard-db/postgres`, and `GRAPHBOARD_OWNER_KEY` a long random text: it is
-the key of `owner` (`GRAPHBOARD_OWNER`), who sees everything. Open http://127.0.0.1:8120 with any name and the key as the password.
+the key of `owner` (`GRAPHBOARD_OWNER`), who sees everything. The superuser is used only while the server starts; after that the server has
+a login of its own that may do little by itself. Open http://127.0.0.1:8120 and sign in with that name and key. Under your name there
+(`/people`) you choose a password, give others access to your boards, and add people, agents and roles.
 Then read something in; `bin/graphboard-load` says how (`lib/graphboard/load.ex`), and needs Elixir here.
 
 With `GRAPHBOARD_EMBEDDER_URL` (a server with OpenAI's `/v1/embeddings` and vectors of 1,024 numbers, such as llama.cpp with
