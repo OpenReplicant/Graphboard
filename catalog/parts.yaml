@@ -581,6 +581,20 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
+  name: connect
+  description: 'What a service holds, as tables in a folder that is watched. An image of its own, with dlt.'
+  annotations: {backstage.io/source-location: 'dir:connect/'}
+spec:
+  type: service
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  morphogen:
+    tests: ./test.sh connect
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
   name: api
   description: 'JSON over HTTP.'
   annotations: {backstage.io/source-location: 'dir:lib/graphboard/web/api.ex'}
