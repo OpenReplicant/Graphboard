@@ -154,23 +154,25 @@ defmodule Graphboard.EmbedTest do
   test "likeness shows nobody what they may not read, and hides nothing they may behind it", c do
     embedder()
     step(c)
-    # hers are all nearer to the question than his
-    put(c, for(i <- 1..150, do: {"anns#{i}", "Sofa, sofa: oak#{rem(i, 10)} elm#{rem(i, 7)} ash#{rem(i, 3)}."}))
+    # words of its own, since the index keeps what other tests wrote. Hers are all nearer to the question than his
+    sofa = "sofa#{c.n}"
+    put(c, for(i <- 1..150, do: {"anns#{i}", "#{sofa}, #{sofa}: oak#{rem(i, 10)} elm#{rem(i, 7)} ash#{rem(i, 3)}."}))
     embedded(c, 150)
 
     {:ok, _} =
       Graph.add(c.bob["id"], c.bobs, %{
-        "documents" => [%{"uri" => "his", "text" => "Oak1 elm1 ash1 and one sofa."}]
+        "documents" => for(i <- 1..10, do: %{"uri" => "his#{i}", "text" => "Oak#{i} elm1 ash1 and one #{sofa}."})
       })
 
     name = "embed#{c.n}"
     {:ok, :ok} = Access.grant(c.bob["id"], "bobs#{c.n}", name, "write")
     Step.Runner.look()
-    soon(fn -> uris(c.bob, "a couch") == ["his"] end)
-    assert Enum.all?(uris(c.ann, "a couch"), &(&1 =~ "anns"))
+    embedded(%{ann: c.bob, board: c.bobs}, 10)
+    assert Enum.all?(uris(c.bob, sofa), &(&1 =~ "his"))
+    assert Enum.all?(uris(c.ann, sofa), &(&1 =~ "anns"))
 
     # by the index too, which has everyone's: made to be used here, where the table is small
-    vector = Embedder.question("a couch")
+    vector = Embedder.question(sofa)
 
     by_index = fn who ->
       {:ok, {scans, ids}} =
@@ -185,14 +187,17 @@ defmodule Graphboard.EmbedTest do
       ids
     end
 
-    # his one is found though 150 nearer ones that he may not read come first; the search looks at 40 at a time
-    assert length(by_index.(c.bob)) == 1
+    # his are found though 150 nearer ones that he may not read come first, and the search looks at 40 at a time; most of
+    # them, which is all that such an index promises
+    his = by_index.(c.bob)
     hers = by_index.(c.ann)
-    assert length(hers) == 60
-    assert by_index.(c.bob) -- hers == by_index.(c.bob)
+    assert length(his) in 5..10
+    assert length(hers) > 40
+    assert his -- hers == his
     # and a board that was named is the only one
     {:ok, :ok} = Access.grant(c.ann["id"], "anns#{c.n}", c.bob["name"], "read")
-    {:ok, %{"passages" => [%{"uri" => "his"}]}} = Graph.recall(c.bob["id"], "a couch", boards: ["bobs#{c.n}"])
+    {:ok, %{"passages" => passages}} = Graph.recall(c.bob["id"], sofa, boards: ["bobs#{c.n}"])
+    assert length(passages) == 8 and Enum.all?(passages, &(&1["uri"] =~ "his"))
   end
 
   test "with an embedder it is there from the start, once, and as it was left", c do
