@@ -172,7 +172,7 @@ When two things are done at almost the same time, what follows is counted for bo
 - **How each thing stands** is worked out each time from what is known now. What is put right is simply so.
 - **A day that may be two**, such as 03/04/2026, is unreadable until `dates` says which. It is told in `examples`, and never
   taken for late; also when one of several days is not understood, since it may be the last. Undated is what has no day to begin from.
-- **What is late or missing** has a `Discrepancy` in the graph (SHACL's validation result), `about` the thing, for as long as it is. So it is on the page, whoever may read the board
+- **What is late or missing** has a `Discrepancy` in the graph (SHACL's validation result), `about` the thing, for as long as it is. `view` tells of the thing right after it. So it is on the page, whoever may read the board
   sees it, and a step that `wants` it is told when it comes and when it goes (`docs/steps.md`).
 - **When it is checked**: a second after something changed or was observed on the board, and when another day begins in `GRAPHBOARD_TIME_ZONE` (UTC). With the rights of
   whoever set it. `error` says when they may no longer write there, or when a table that it names is not there (any more). What went wrong is tried again after five minutes.

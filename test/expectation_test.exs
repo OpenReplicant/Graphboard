@@ -92,6 +92,13 @@ defmodule Graphboard.ExpectationTest do
     assert discrepancies(ann, b) == ["invoices!I-4", "invoices!I-6"]
     {:ok, %{"text" => text}} = Graph.view(ann["id"], "about", %{"ids" => [id(ann, b, "invoices!I-6")]})
     assert text =~ "I-6 is late: paid within 30 days"
+    # and of the discrepancy, with the thing itself
+    sql = "select id from graphboard.node where board = $1::text::uuid and type = 'Discrepancy' and name like 'I-6 %'"
+    {:ok, %{"id" => late}} = DB.as(ann["id"], fn -> DB.one(sql, [b]) end)
+    {:ok, %{"text" => text}} = Graph.view(ann["id"], "about", %{"ids" => [late]})
+    assert [first, second] = String.split(text, "\n\n")
+    assert first =~ "**I-6 is late: paid within 30 days** (Discrepancy)"
+    assert second =~ "**I-6** (Row)" and second =~ "about this: I-6 is late"
 
     # tomorrow
     assert {:ok, %{"expectations" => [%{"things" => %{"late" => 3, "waiting" => 0}}]}} =
