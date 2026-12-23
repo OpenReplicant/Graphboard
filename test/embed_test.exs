@@ -155,7 +155,13 @@ defmodule Graphboard.EmbedTest do
     embedder()
     step(c)
 
-    # words of its own, since the index keeps what other tests wrote; his are as near to the question as hers, and among them
+    # his are as near to the question as hers, and among them. They go afterwards: an index of very many that are nearly the same,
+    # as these would become when the tests are repeated, loses some
+    on_exit(fn ->
+      for {who, board} <- [{c.ann, "anns#{c.n}"}, {c.bob, "bobs#{c.n}"}],
+          do: {:ok, :ok} = Graph.forget(who["id"], board, %{"all" => true})
+    end)
+
     sofa = "sofa#{c.n}"
     text = &"#{sofa}, #{sofa}: oak#{rem(&1, 10)} elm#{rem(&1, 7)} ash#{rem(&1, 3)}."
     put(c, for(i <- 1..150, do: {"anns#{i}", text.(i)}))
@@ -170,6 +176,7 @@ defmodule Graphboard.EmbedTest do
     assert Enum.all?(uris(c.ann, sofa), &(&1 =~ "anns"))
 
     # by the index too, which has everyone's: made to be used here, where the table is small
+    Postgrex.query!(superuser(), "reindex index graphboard.passage_embedding_idx", [])
     vector = Embedder.question(sofa)
 
     by_index = fn who ->

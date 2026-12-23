@@ -59,16 +59,8 @@ defmodule Graphboard.StepTest do
   end
 
   test "the order is that of the numbers of transactions: 9 comes before 10", c do
-    # as the database's owner, since nobody else may write the log
-    %{host: host, port: port, userinfo: who, path: "/" <> database} =
-      URI.parse(System.fetch_env!("GRAPHBOARD_DATABASE_URL"))
-
-    [user, password] = String.split(who, ":")
-
-    db =
-      start_supervised!(
-        {Postgrex, hostname: host, port: port, username: user, password: password, database: database, pool_size: 1}
-      )
+    # nobody else may write the log
+    db = superuser()
 
     for {tx, key} <- [{"10", "after"}, {"9", "before"}] do
       Postgrex.query!(

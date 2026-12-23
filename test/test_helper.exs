@@ -45,6 +45,18 @@ defmodule Graphboard.Case do
     "http://127.0.0.1:#{port}"
   end
 
+  @doc "A connection as the login of `GRAPHBOARD_DATABASE_URL`, for what neither the server nor a principal may do."
+  def superuser do
+    %{host: host, port: port, userinfo: who, path: "/" <> database} =
+      URI.parse(System.fetch_env!("GRAPHBOARD_DATABASE_URL"))
+
+    [user, password] = String.split(who, ":")
+
+    start_supervised!(
+      {Postgrex, hostname: host, port: port, username: user, password: password, database: database, pool_size: 1}
+    )
+  end
+
   @doc "Waits until `fun` gives something, and returns it."
   def soon(fun, tries \\ 200) do
     case fun.() do
