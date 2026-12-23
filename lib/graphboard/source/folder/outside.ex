@@ -10,10 +10,11 @@ defmodule Graphboard.Source.Folder.Outside do
   # in blocks of 512 bytes
   @writes 100_000
 
-  # "$@" is the program and its arguments as they are given, never read as shell
+  # "$@" is the seconds, and the program and its arguments as they are given, never read as shell
   @start """
-  ulimit -c 0; ulimit -v #{@memory_kb}; ulimit -t #{@seconds}; ulimit -f #{@writes}
-  exec env -i PATH="$PATH" LANG=C.UTF-8 timeout -s KILL #{@seconds} "$@" </dev/null >out 2>err
+  ulimit -c 0; ulimit -v #{@memory_kb}; ulimit -f #{@writes}
+  ulimit -t "$1"
+  exec env -i PATH="$PATH" LANG=C.UTF-8 timeout -s KILL "$@" </dev/null >out 2>err
   """
 
   @doc "What to put before a program so that it has no network: `[]` where the system does not allow it (Ubuntu, for programs it has no profile for)."
@@ -25,14 +26,14 @@ defmodule Graphboard.Source.Folder.Outside do
   end
 
   @doc "`{:ok, what it wrote}`, or `{:error, why}` in words for a person. `dir` holds the paper as `in`."
-  def run(dir, walls, [program | _] = command) do
+  def run(dir, walls, [program | _] = command, seconds \\ @seconds) do
     if !System.find_executable(program), do: raise("#{program} is needed to read this folder, and is not installed")
-    {_, status} = System.cmd("/bin/sh", ["-c", @start, "sh" | walls ++ command], cd: dir)
+    {_, status} = System.cmd("/bin/sh", ["-c", @start, "sh", to_string(seconds) | walls ++ command], cd: dir)
     said = dir |> Path.join("err") |> File.read!() |> String.replace_invalid()
 
     case status do
       0 -> {:ok, dir |> Path.join("out") |> File.read!()}
-      137 -> {:error, "reading it took longer than #{@seconds} s"}
+      137 -> {:error, "reading it took longer than #{seconds} s"}
       # SIGXFSZ, or the program saw its last write fail
       _ when status == 153 -> {:error, "there is more than #{div(@writes * 512, 1_000_000)} MB in it once unpacked"}
       _ -> {:error, {status, said}}

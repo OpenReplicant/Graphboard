@@ -73,7 +73,7 @@ defmodule Graphboard.Source.Folder do
   defp above(key), do: String.replace(key, ~r{[^/]+/?\z}, "")
 
   defp thing(p) do
-    props = for {k, v} <- [title: p.title, pages: p.pages, date: p.date, read: p.read], v != nil, into: %{}, do: {k, v}
+    props = for k <- [:title, :pages, :date, :read], v = p[k], into: %{}, do: {to_string(k), v}
     %{"type" => "Paper", "key" => p.key, "name" => p.name, "props" => props}
   end
 
@@ -165,8 +165,8 @@ defmodule Graphboard.Source.Folder do
   defp kind(".pdf", dir, walls) do
     with {:ok, text} <- pdf(dir, walls, ["pdftotext", "-enc", "UTF-8", "in", "-"]),
          {:ok, info} <- pdf(dir, walls, ["pdfinfo", "-enc", "UTF-8", "-isodates", "in"]) do
-      # it ends each page with a form feed
-      text = tidy(text)
+      # it ends each page with a form feed, and puts the marks of some lists on lines of their own, before the list
+      text = text |> tidy() |> String.replace(~r/^[ \t]*[•●▪■◦\x{F0B7}\x{F0A7}][ \t]*\n/mu, "")
       pages = text |> String.split("\f") |> Enum.drop(-1)
       empty = for {page, n} <- Enum.with_index(pages, 1), not (page =~ ~r/[\p{L}\p{N}]{2}/u), do: n
       said = for [_, k, v] <- Regex.scan(~r/^(\w+): +(.+)$/mu, String.replace_invalid(info)), into: %{}, do: {k, v}
