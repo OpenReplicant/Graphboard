@@ -23,6 +23,9 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | label | a word for a thing: its name, its key, or another that people use | none |
 | principal | a person, an agent or a role | user, agent, role |
 | session | one browser that somebody signed in with, for 30 days | login |
+| observation | a thing's property and its value from a moment on, seen or brought about by somebody (`acted`) | none |
+| rule | what follows from a value, over which links, within how many seconds | none |
+| prediction | a rule used once, for one thing: how likely it was thought to be, and whether it held | none |
 | view | a question to the graph and the form its answer is written in, for a model's context | search type |
 | change | one thing, link or document added, changed or removed | none |
 | step | a program that is given the changes it wants, and answers with what to add | task; there is no pipeline, since a step's additions are changes that the next may want |
@@ -37,6 +40,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | `recall` | the passages that fit a question best: by words, by likeness when there is an embedder, by the things it names; each with its document and where it stands in it (`place`: a page, or the headings above it) | tests; the look-up questions, against Cognee |
 | `neighbours` | what is linked to these things, a few links out; or along chosen links only, one way, to the end | tests |
 | `vocabularies` | a link joins only what its term allows, and a board that keeps to some vocabularies gets nothing of another | tests |
+| `world` | what follows from a value is predicted when it is seen, and counted as held or not only when somebody looked; a link is learned only as `provisional`, never again once a person took it back | tests; a trial on copies of a real stack |
 | `view` | text for a model, with where each line is from | tests |
 | `changes` | every change, in order, none missed, from any place in the stream | tests, with transactions that overlap |
 | `steps` | each is given every change it wants, in order within a board, again until it has handled it, and never its own; it sees and writes what its own principal may; what it adds is `provisional` | tests, with a server that fails and a runner that is killed |
@@ -124,6 +128,22 @@ Not there yet: concepts that are learned from what nothing fits, published ontol
 what depends on what, requirements and what verifies them. OpenSysML checks the model and writes the JSON. A model that is read again takes back
 what it no longer says, and leaves what others have added.
 
+## What is so, and what is expected
+
+`lib/graphboard/world.ex`, over the API; the tables (`priv/sql/015_world.sql`) follow SOSA, W3C's vocabulary for observations. The graph says what there is and how
+it hangs together. This says what happens in it, and learns from what comes out otherwise. No model.
+
+- **`observe`** takes what was seen or done: `works` of the gateway is `no`. Tell it at each look, also when all is as before, since that is how it is
+  known that what was expected did not come.
+- **`rules`** holds what follows: when `running` becomes `no`, then `works` becomes `no`, for the thing and all that depends on it, within 10 s.
+- **`expect`** asks what would come of it, before anybody does it. Nothing is written.
+- **How likely** comes from how often it held for these two things; with little of that, for others of the same concept; with little of that too, for the rule.
+- **`learn`** adds a link that was missing, as `provisional`, when what it would have predicted came at least twice and most times. A link whose promise
+  never came in three looks is told as doubtful, and stays: taking it away is for a person.
+- **Not counted**: what was undone before its time was over, and what nobody looked at.
+
+When two things are done at almost the same time, what follows is counted for both.
+
 ## A folder of papers
 
 `bin/graphboard-load URL folder DIR NAME` reads PDF, Word (.docx), plain text and Markdown below `DIR` (`lib/graphboard/source/folder.ex`). No model.
@@ -175,4 +195,8 @@ and drops afterwards what may not be read; it goes on looking until it has 60, b
 - 117 public office papers (58 PDF, 59 Word, 35 MB): 110 read, 4 in part, 3 scanned and not read, in 5 s; 46 s with writing them to the graph, and 5 s
   to find that nothing changed. On 30 questions put in other words than the papers', a passage that answers is among the first ten for 16 by words and names, and for
   24 with likeness; it is the first for 7 and 13. All 30 answers are in a passage, so the rest is ranking.
+- What stops when something stops (`world`), on four copies of Substrate's stack with stand-ins for the models, 32 stops of five parts; what to expect was
+  written down before. On the true map 81 of 97 predictions held; the error (mean of (p - what came)²) fell from 0.134 in the first half to 0.024 in the
+  second, where a fixed 0.8 goes from 0.162 to 0.115. A link left out was found after 2 stops of the gateway, and nothing else was added; a wrong one was told
+  as doubtful after 3 stops of the memory. Eight more stops were planned: one copy hung, nobody knows why. It is one small system, stopped one part at a time.
 - The server's image is 67 MB, of which 21 are for reading PDF, and it takes about 100 MB of memory with an empty graph.
