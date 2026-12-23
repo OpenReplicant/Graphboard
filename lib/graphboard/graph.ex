@@ -305,7 +305,8 @@ defmodule Graphboard.Graph do
 
   @doc """
   Forgets things (`"nodes"`: `[type, key]`), with their links, links alone (`"edges"`: their ids), and documents (`"documents"`: their `uri`s) of a board; `"all" => true`
-  forgets the board itself, which takes `manage`. The change log keeps that something of this kind was there and was removed, not what it
+  forgets the board itself, which takes `manage`. `"properties"` (`[type, key, property]`) forgets one thing that was so of a thing, with all it was before and
+  what was proposed and done under that name (`note about them`). The change log keeps that something of this kind was there and was removed, not what it
   was. A thing that a document is about is another thing: forget it too, if its name should go.
   """
   def forget(principal, board, %{"all" => true}) do
@@ -332,6 +333,18 @@ defmodule Graphboard.Graph do
           unlink(id, List.wrap(what["documents"]))
 
           %{
+            "properties" =>
+              for [type, key, property] <- List.wrap(what["properties"]),
+                  node = ids(id, [[type, key]])[[type, key]],
+                  reduce: 0 do
+                n ->
+                  n +
+                    DB.one("select graphboard.forget_property($1::text::uuid, $2::text::uuid, $3) as n", [
+                      id,
+                      node,
+                      property
+                    ])["n"]
+              end,
             "edges" =>
               length(
                 DB.all(

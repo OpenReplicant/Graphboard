@@ -214,6 +214,20 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: API
 metadata:
+  name: people
+  description: 'what is known of a person is proposed by their assistant, so once they say yes, and forgotten when they ask'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh test/people_test.exs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
   name: http-api
   description: 'the interfaces above as JSON over HTTP, with a key'
 spec:
@@ -561,7 +575,7 @@ spec:
   lifecycle: experimental
   owner: group:default/openreplicant
   system: graphboard
-  providesApis: [actions]
+  providesApis: [actions, people]
   consumesApis: [access, graph-write, world]
 ---
 apiVersion: backstage.io/v1alpha1

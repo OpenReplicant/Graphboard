@@ -245,6 +245,7 @@ an admin: what it is given, when it fits, and what it does. **A board turns on t
 | --- | --- | --- |
 | `expect it later` | anything late or missing | it is waited for until the day that was named; whether it was in time is still told by the first day |
 | `draft a follow-up` | anything late or missing | nothing but keep the words that a person said yes to: **nothing is sent** |
+| `note about them` | a person | it is so of them from now on ([below](#what-is-known-of-a-person)) |
 
 - **Who asks.** What an agent does waits for the yes of a person (`ask`: `agents`), or what everyone does waits for that of another person (`everyone`). A
   board may let those who only read propose (`propose`: `read`), so an agent needs no right to change anything.
@@ -257,6 +258,19 @@ an admin: what it is given, when it fits, and what it does. **A board turns on t
 - **What it can do** so far is set a property, which keeps what it was before and since when, and add things and links. It does not remove, undo, send, or act on
   many things or on none.
 - **An agent that may write can still write past an action**, with `add` or `observe`. One that is to go through actions gets `read`.
+
+## What is known of a person
+
+`priv/sql/022_people.sql`: the vocabulary `people`, with one kind, `Person` (FOAF), and the action `note about them`. The field calls it a user model. What is known of
+somebody is what is so of them now, as of any thing: since when, by whom, and what it was before. So nothing else is needed to read it, and `about` tells it.
+
+- **An assistant proposes, the person says yes.** Each note says `what` it is, its `value`, and whether they `said` so or it was `inferred`. Under the same words a new one takes the
+  place of the old one. Many may wait at once (`many`, for any action). What is so already is not proposed, nor what was refused: a guess that got a no may still be *said*.
+- **It is as private as its board.** Give a person a board of their own, and their assistant `read` there. An admin may still manage every board, so on a Graphboard that several
+  people share it is not private from the admin.
+- **It can be forgotten**, one thing at a time: `POST /api/forget {"board": ..., "properties": [["Person", "ann", "lives in"]]}`, with all it was before, what was proposed and done, and what
+  the change log kept of it. What the documents say stays: a conversation in which it was said is forgotten as a document.
+- **Not yet**: a button for that on the page, and anything that finds such things by itself. Whether a small model proposes the right things has not been tried.
 
 ## A folder of papers
 
