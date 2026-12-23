@@ -145,6 +145,24 @@ it hangs together. This says what happens in it, and learns from what comes out 
 
 When two things are done at almost the same time, what follows is counted for both.
 
+## What a service holds
+
+`connect/`, an image of its own, in Python, since [dlt](https://github.com/dlt-hub/dlt) (Apache-2.0) is. It asks a service over its API and writes tables (.csv) into a folder, which
+`watch folder` keeps in step with a board. The two meet in the folder and nowhere else. No model.
+
+    podman build --format docker -t graphboard-connect connect
+    podman run --rm --userns keep-id:uid=1000,gid=1000 -v ./connect/example.json:/settings.json:ro -v ./office/connected:/out graphboard-connect /settings.json /out 3600
+
+- **A service is a file of settings**: `source` is dlt's own for a REST API (address, sign-in, how pages follow each other), `tables` says which rows and which columns, by their path (`user.login`). The first
+  column says which row it is. A moment becomes its day, by which an expectation goes.
+- **How pages follow each other must be said**: dlt guesses otherwise, and takes the first page for all when it cannot.
+- **When the service fails**, or gives nothing where there were rows, the tables stay as they were. The container is `unhealthy` after two hours without a good read.
+- **dlt tells its makers of each use** unless told not to. Here it is told not to, and a test sees that nobody but the service is asked.
+
+**Tried on 2026-12-23** with the 370 pull requests of five repositories: "closed within 3 days" found 8 late and 1 waiting, as counted from the file by other means.
+
+**What it does not do yet**: services that need a sign-in (no secret is read from anywhere); only what is new since the last time; anything but REST, though dlt has more.
+
 ## What should be so, and is not
 
 `lib/graphboard/expectation.ex`, over the API. An expectation is said once, of all things of a kind, whatever they are. No model. It is one of three:

@@ -1,6 +1,6 @@
 #!/bin/sh
 # The tests of the Elixir build, against a database of their own in a container; arguments go to `mix test`.
-# ./test.sh cognee runs those of the extractor for Cognee.
+# ./test.sh cognee runs those of the extractor for Cognee, ./test.sh connect those of the connector (connect/), in its image and without a network.
 set -e
 cd "$(dirname "$0")"
 if [ "$1" = cognee ]; then
@@ -8,6 +8,10 @@ if [ "$1" = cognee ]; then
   exec uv run --offline --no-project --python 3.12 --with httpx==0.29.0 python -m unittest -q test_extractor "$@"
 fi
 run=${CONTAINER_ENGINE:-podman}
+if [ "$1" = connect ]; then
+  $run build -q --format docker -t localhost/graphboard-connect:dev connect >/dev/null
+  exec $run run --rm --network none -v "$PWD/connect/test_connect.py:/app/test_connect.py:ro" --entrypoint python localhost/graphboard-connect:dev -W ignore -m unittest test_connect
+fi
 $run build -q -t localhost/graphboard-db:dev db >/dev/null
 db=$($run run -d --rm -e POSTGRES_PASSWORD=test -p 127.0.0.1::5432 localhost/graphboard-db:dev)
 trap '$run rm -f -t 0 "$db" >/dev/null' EXIT

@@ -1,0 +1,26 @@
+{
+  "source": {
+    "client": {"base_url": "https://api.github.com/", "paginator": "header_link", "headers": {"Accept": "application/vnd.github+json", "User-Agent": "graphboard-connect"}},
+    "resource_defaults": {"endpoint": {"params": {"state": "all", "per_page": 100}}},
+    "resources": [
+      {"name": "graphboard", "endpoint": {"path": "repos/OpenReplicant/Graphboard/pulls"}},
+      {"name": "cascode", "endpoint": {"path": "repos/OpenReplicant/Cascode/pulls"}}
+    ]
+  },
+  "tables": {
+    "pull requests": {
+      "from": ["graphboard", "cascode"],
+      "columns": {
+        "Pull Request ID": "html_url",
+        "Title": "title",
+        "By": "user.login",
+        "Draft": "draft",
+        "State": "state",
+        "Opened": "created_at",
+        "Changed": "updated_at",
+        "Merged": "merged_at",
+        "Closed": "closed_at"
+      }
+    }
+  }
+}

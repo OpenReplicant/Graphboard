@@ -17,6 +17,7 @@ and a live page.
   changes. [docs/mcp.md](docs/mcp.md) says how to connect one.
 - **Who says so, and what is believed**: when a sheet and a mail disagree, each board chooses how that is settled (the newest, the most trusted, all weighed), and what stays
   too close is an open question. Trust in a source moves with how often its word turned out right.
+- **Services**: what an API holds becomes tables in a watched folder, by a file of settings and no code (`connect/`, with dlt).
 - **A page to watch it on.** What an agent has in mind glows, what it adds is marked as its own, and a slider plays the board from its start.
   A chat with the agent can be beside it.
 - **People, agents, roles and keys.** What each may see and change is kept by Postgres itself (row security), so no interface can forget it.
