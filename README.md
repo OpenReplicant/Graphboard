@@ -11,6 +11,8 @@ and a live page.
 - **Recall** by words and by the things a question names; **neighbours** a few links out; **views**, which are text for a model's
   context with where each line is from; **graph queries** in GQL.
 - **Every change, in order**, to whoever follows: a page, an agent, another program. None is missed, also after a time away.
+- **For agents**: any harness that speaks MCP (Claude Code, Qwen Code and others) can use it as its memory, and be told when a board
+  changes. [docs/mcp.md](docs/mcp.md) says how to connect one.
 - **People, agents, roles and keys.** What each may see and change is kept by Postgres itself (row security), so no interface can forget it.
   So are passwords and sessions, for signing in to the page.
 - **No model is needed.** Git, decisions and an agent's ledger state their own links; known names are looked up.

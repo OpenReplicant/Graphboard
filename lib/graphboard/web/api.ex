@@ -17,7 +17,7 @@ defmodule Graphboard.Web.API do
   | `POST /neighbours` | `ids`, `hops` (0 for the things alone), `limit` | `nodes`, each with how many `links` it has, and `edges` |
   | `POST /view` | `view` (`about`), `ids` or `text`, `boards`, `max` | `text` |
   | `POST /gql` | `query`, `params` | `rows` |
-  | `GET /changes` | `after` (a cursor, or `now`), `limit`, `wait` (seconds, at most 25, when there is nothing new) | `changes`, `cursor` |
+  | `GET /changes` | `after` (a cursor, or `now`), `limit`, `wait` (seconds, at most 25, when there is nothing new) | `changes`, each with its own `cursor`, and the last `cursor` |
   | `GET /graph` | `boards` (names, with commas), `limit` | `nodes`, `edges` |
   | `GET /terms`, `GET /boards`, `GET /me` | | |
   | `POST /access` | `board`, `principal` (names), `level` (`read`, `write`, `manage` or null) | |

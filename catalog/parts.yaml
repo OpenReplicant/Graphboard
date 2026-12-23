@@ -11,7 +11,7 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh graph_test.exs
+    tests: ./test.sh test/graph_test.exs
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -25,7 +25,7 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh graph_test.exs
+    tests: ./test.sh test/graph_test.exs
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -39,7 +39,7 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh graph_test.exs
+    tests: ./test.sh test/graph_test.exs
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -53,7 +53,7 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh graph_test.exs
+    tests: ./test.sh test/graph_test.exs
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -67,7 +67,7 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh changes_test.exs
+    tests: ./test.sh test/changes_test.exs
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -81,7 +81,7 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh access_test.exs
+    tests: ./test.sh test/access_test.exs
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -95,7 +95,7 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh sign_in_test.exs
+    tests: ./test.sh test/sign_in_test.exs
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -109,7 +109,22 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh web_test.exs
+    tests: ./test.sh test/web_test.exs
+    external: consumes
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: mcp
+  description: 'the graph as the memory of an agent, over the Model Context Protocol, and word of what changes on a board'
+spec:
+  type: mcp
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/mcp.md
+  morphogen:
+    tests: ./test.sh test/mcp_test.exs
     external: consumes
 ---
 apiVersion: backstage.io/v1alpha1
@@ -124,7 +139,7 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh web_test.exs
+    tests: ./test.sh test/web_test.exs
     external: consumes
 ---
 apiVersion: backstage.io/v1alpha1
@@ -139,7 +154,7 @@ spec:
   system: graphboard
   definition: see docs/spec.md
   morphogen:
-    tests: ./test.sh sign_in_test.exs
+    tests: ./test.sh test/sign_in_test.exs
     external: consumes
 ---
 apiVersion: backstage.io/v1alpha1
@@ -278,6 +293,20 @@ spec:
   providesApis: [http-api]
   consumesApis: [graph-write, recall, traverse, view, changes]
   dependsOn: [component:default/sessions]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: mcp-server
+  description: 'The Model Context Protocol, and what an agent is offered over it.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/web/mcp.ex, lib/graphboard/web/mcp/'}
+spec:
+  type: service
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  providesApis: [mcp]
+  consumesApis: [graph-write, recall, traverse, view, changes, access]
 ---
 apiVersion: backstage.io/v1alpha1
 kind: Component

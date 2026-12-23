@@ -37,6 +37,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | `gql` | graph queries (pgGraph), as the one who asks | tests |
 | `access` | nobody reads or writes past their access, whatever the interface | tests on every interface |
 | `sign-in` | a name with its key or password opens a session, and nothing else does; a session that ends closes its pages at once | tests |
+| `mcp` | an agent has the graph as its memory, and is told when a board changes ([mcp.md](mcp.md)) | tests; the official Inspector and SDKs |
 | `page` | a person sees the graph, finds things in it and watches it change | tests; a look at it |
 | `people` | a person sets their password, ends their sessions and shares their boards; an admin adds and removes others | tests; a look at it |
 
@@ -48,7 +49,7 @@ Access is kept in Postgres (row security), so no interface can forget it.
   but no passages), make pgGraph's index and call the sign-in functions. For all else it becomes `graphboard_app` for one principal and one
   transaction. The superuser in `GRAPHBOARD_DATABASE_URL` is used only at the start. This guards against a mistake in a query. It does not
   guard against somebody who has taken over the server, who can name any principal.
-- **A program** gives its key to `/api` as a bearer token.
+- **A program** gives its key to `/api` as a bearer token, and **an agent** to `/mcp`. A stream that stays open ends with its key.
 - **A person** signs in on the page. The functions in `priv/sql/004_sign_in.sql` do it, for any program with that login: `sign_in`,
   `signed_in`, `sign_out`, `set_password`. Passwords are kept as bcrypt, and of a session's token only the hash.
 - After five wrong passwords for a name in fifteen minutes its password waits; its key still works, so nobody can shut somebody else out.
