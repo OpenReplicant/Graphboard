@@ -35,6 +35,8 @@ defmodule Graphboard.Index do
 
   defp build do
     [built] = DB.system("select nodes_loaded as nodes, edges_loaded as edges, build_time_ms as ms from graph.build()")
+    # the files of those before, which nothing reads any more
+    DB.system("select graphboard.index_tidied()")
     built
   rescue
     e in Postgrex.Error -> if e.postgres.code == :lock_not_available, do: :busy, else: reraise(e, __STACKTRACE__)

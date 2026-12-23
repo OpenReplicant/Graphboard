@@ -133,20 +133,33 @@ defmodule Graphboard.AttackTest do
     end
   end
 
-  # every row that Postgres has, of every table, as text
-  defp everything do
+  # as the superuser of the test's database, who sees everything
+  defp root(sqls) do
     uri = URI.parse(System.fetch_env!("GRAPHBOARD_DATABASE_URL"))
     [user, password] = String.split(uri.userinfo, ":")
     {:ok, pid} = Postgrex.start_link(hostname: uri.host, port: uri.port, username: user, password: password, database: "postgres")
-    tables = "select format('%I.%I', schemaname, tablename) from pg_tables where schemaname in ('graphboard', 'graph', 'public')"
-
-    text =
-      for [table] <- Postgrex.query!(pid, tables, []).rows, into: %{} do
-        {table, inspect(Postgrex.query!(pid, "select t::text from #{table} t", []).rows, limit: :infinity, printable_limit: :infinity)}
-      end
-
+    rows = for sql <- sqls, do: Postgrex.query!(pid, sql, []).rows
     GenServer.stop(pid)
-    text
+    rows
+  end
+
+  # every row of every table, as text
+  defp everything do
+    [tables] = root(["select format('%I.%I', schemaname, tablename) from pg_tables where schemaname in ('graphboard', 'graph', 'public')"])
+    tables = List.flatten(tables)
+    rows = root(for t <- tables, do: "select t::text from #{t} t")
+    tables |> Enum.zip(rows) |> Map.new(fn {t, rows} -> {t, inspect(rows, limit: :infinity, printable_limit: :infinity)} end)
+  end
+
+  test "changing one thing again and again does not fill the disk with indexes", %{ann: ann, board: b} do
+    for i <- 1..20 do
+      {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("same", %{"name" => "same #{i}"})]})
+      assert %{"nodes" => _} = Graphboard.Index.make()
+    end
+
+    [files] = root(["select f from pg_ls_dir('graph', true, false) d, pg_ls_dir('graph/' || d) e, pg_ls_dir('graph/' || d || '/' || e) f where f like '%base.pggraph'"])
+    # the two that pgGraph keeps, and the one that each of the server's connections last read
+    assert length(files) in 1..15
   end
 
   test "what is forgotten is in no table any more, and whoever follows is told that it went", %{ann: ann, board: b, n: n} do
@@ -172,10 +185,19 @@ defmodule Graphboard.AttackTest do
              Graph.forget(ann["id"], "anns#{n}", %{"nodes" => [["Turn", "t-#{who}"]], "documents" => ["ledger:#{who}"]})
 
     assert for({table, rows} <- everything(), rows =~ who, do: table) == []
-    {:ok, %{"changes" => changes}} = Changes.since(ann["id"], before, 5000)
-    assert %{"op" => "removed", "by" => by, "data" => %{"type" => "Turn"} = data} = Enum.find(changes, &(&1["id"] == turn))
-    assert by == ann["id"] and map_size(data) == 1
-    assert Enum.count(changes, &(&1["op"] == "removed" and &1["what"] == "document")) == 1
+
+    # the stream waits for whatever else is being written just now
+    removed =
+      Enum.find_value(1..100, fn _ ->
+        {:ok, %{"changes" => changes}} = Changes.since(ann["id"], before, 5000)
+        removed = for %{"op" => "removed"} = c <- changes, into: %{}, do: {c["what"], c}
+        if is_map_key(removed, "node"), do: removed, else: Process.sleep(50) && nil
+      end)
+
+    assert %{"id" => ^turn, "by" => by, "data" => data} = removed["node"]
+    assert by == ann["id"] and data == %{"type" => "Turn"}
+    assert %{"data" => %{"relation" => "about"}} = removed["edge"]
+    assert removed["document"]["data"] == %{}
   end
 
   test "a document that is forgotten takes the links that were drawn from its words", %{ann: ann, board: b, n: n} do
