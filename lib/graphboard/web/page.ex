@@ -5,7 +5,7 @@ defmodule Graphboard.Web.Page do
   another program (`Graphboard.Web.Companion`). Everything is read as whoever signed in.
   """
   use Phoenix.LiveView
-  alias Graphboard.{Access, Changes, Glow, Graph, News}
+  alias Graphboard.{Access, Action, Changes, Glow, Graph, News}
   alias Graphboard.Web.Companion
 
   # the periods that "what changed" may be asked for, in minutes; 0 is from now on
@@ -21,6 +21,7 @@ defmodule Graphboard.Web.Page do
         Enum.each(boards, &Changes.subscribe(&1["id"]))
         # something changed on any board: there may be one that was not there before
         Phoenix.PubSub.subscribe(Graphboard.PubSub, "changed")
+        Action.subscribe()
         # after the first drawing, so that the graph does not wait for it
         send(self(), :companion)
         for {who, things} <- Glow.subscribe(id), do: send(self(), {Glow, who, things})
@@ -45,8 +46,12 @@ defmodule Graphboard.Web.Page do
        period: nil,
        since: nil,
        glow: if(glow, do: %{}),
-       periods: @periods
+       periods: @periods,
+       waiting: [],
+       waiting?: false,
+       wrong: nil
      )
+     |> waiting()
      |> legend()}
   end
 
@@ -62,7 +67,40 @@ defmodule Graphboard.Web.Page do
     end
   end
 
-  def handle_event("open", %{"id" => id}, s), do: {:noreply, open(s, id)}
+  def handle_event("open", %{"id" => id}, s), do: {:noreply, s |> assign(wrong: nil, waiting?: false) |> open(id)}
+
+  # what is proposed and waits for a yes or a no
+  def handle_event("waiting", _, s),
+    do:
+      {:noreply,
+       s
+       |> assign(waiting?: not s.assigns.waiting?, wrong: nil, open: nil, changes?: false)
+       |> push_event("focus", %{id: nil})}
+
+  def handle_event("decide", %{"act" => id, "yes" => yes} = p, s) do
+    act = Enum.find(s.assigns.waiting, &(&1["id"] == id))
+
+    case act &&
+           Action.decide(s.assigns.me["id"], id, yes == "true", %{
+             "inputs" => act |> asked() |> typed(p["inputs"] || %{})
+           }) do
+      {:error, why} -> {:noreply, s |> assign(wrong: {id, why(why)}) |> waiting()}
+      _ -> {:noreply, s |> assign(wrong: nil) |> waiting()}
+    end
+  end
+
+  def handle_event("act", %{"action" => name} = p, %{assigns: %{open: %{node: node} = open}} = s) do
+    with %{} = action <- Enum.find(open.actions, &(&1["name"] == name)),
+         what = %{"action" => name, "thing" => node["id"], "inputs" => typed(action["inputs"], p["inputs"] || %{})},
+         {:ok, act} <- Action.act(s.assigns.me["id"], node["board"], what) do
+      {:noreply,
+       assign(s, wrong: {name, if(act["state"] == "done", do: "Done.", else: "Proposed: it waits for a yes.")})}
+    else
+      {:error, why} -> {:noreply, assign(s, wrong: {name, why(why)})}
+      nil -> {:noreply, s}
+    end
+  end
+
   def handle_event("close", _, s), do: {:noreply, s |> assign(open: nil) |> push_event("focus", %{id: nil})}
 
   def handle_event("board", %{"name" => name}, s) do
@@ -120,6 +158,9 @@ defmodule Graphboard.Web.Page do
       else: {:noreply, s}
   end
 
+  # whoever may see it is asked for again each time, so a board is not looked at here
+  def handle_info({Action, _board}, s), do: {:noreply, waiting(s)}
+
   def handle_info(:changed, s) do
     boards = Access.boards(s.assigns.me["id"])
     new = Enum.map(boards, & &1["id"]) -- Enum.map(s.assigns.boards, & &1["id"])
@@ -129,6 +170,29 @@ defmodule Graphboard.Web.Page do
   end
 
   def handle_info(_, s), do: {:noreply, s}
+
+  defp waiting(s) do
+    {:ok, acts} = Action.acts(s.assigns.me["id"], nil, "proposed")
+    {:ok, actions} = Action.list(s.assigns.me["id"])
+    of = Map.new(actions, &{&1["name"], &1["inputs"]})
+    assign(s, waiting: for(a <- acts, do: Map.put(a, "asks", of[a["action"]] || [])))
+  end
+
+  defp asked(act), do: act["asks"]
+
+  # a form gives text for everything
+  defp typed(asks, given) do
+    for %{"name" => name, "kind" => kind} <- asks, is_binary(given[name]), into: %{} do
+      number = if kind == "number", do: Float.parse(String.trim(given[name]))
+      {name, if(match?({_, ""}, number), do: whole(elem(number, 0)), else: given[name])}
+    end
+  end
+
+  defp whole(n), do: if(n == trunc(n), do: trunc(n), else: n)
+
+  defp why(:forbidden), do: "You may not do that on this board."
+  defp why(why) when is_binary(why), do: why
+  defp why(why), do: inspect(why)
 
   # the names of the boards that are not hidden
   defp shown(s), do: for(b <- s.assigns.boards, b["name"] not in s.assigns.hidden, do: b["name"])
@@ -208,7 +272,8 @@ defmodule Graphboard.Web.Page do
 
     with {:ok, %{"nodes" => [%{"id" => id} = node | near], "edges" => edges}} <-
            Graph.neighbours(me, [id], hops: 1, limit: 300),
-         {:ok, said} <- Graph.said(me, id) do
+         {:ok, said} <- Graph.said(me, id),
+         {:ok, actions} <- Action.for_thing(me, id) do
       by_id = Map.new(near, &{&1["id"], &1})
 
       links =
@@ -223,7 +288,7 @@ defmodule Graphboard.Web.Page do
         end)
         |> Enum.sort_by(fn {_, _, ns} -> length(ns) end)
 
-      s |> assign(open: %{node: node, links: links, said: said}) |> push_event("focus", %{id: id})
+      s |> assign(open: %{node: node, links: links, said: said, actions: actions}) |> push_event("focus", %{id: id})
     else
       _ -> s
     end
@@ -308,6 +373,9 @@ defmodule Graphboard.Web.Page do
           <button phx-click="changes" aria-pressed={to_string(@changes? and !@open)} class="plain">
             Changes<span :if={@unread > 0} class="unread">{if @unread > 99, do: "99+", else: @unread}</span>
           </button>
+          <button :if={@waiting != []} phx-click="waiting" aria-pressed={to_string(@waiting?)} class="plain">
+            To decide<span class="unread">{length(@waiting)}</span>
+          </button>
           <details id="me">
             <summary class="plain" title="Your password, people and access">{@me["name"]}</summary>
             <div class="panel">
@@ -334,6 +402,19 @@ defmodule Graphboard.Web.Page do
           <p class={"kind k-#{@open.node["type"]}"}>{words(@open.node["type"])}<span :if={@open.node["status"] == "provisional"}>, provisional</span></p>
           <h2>{@open.node["name"]}</h2>
           <p :if={title = Graph.title(@open.node)} class="title">{title}</p>
+          <section :if={@open.actions != []} id="actions">
+            <h3>What may be done</h3>
+            <details :for={a <- @open.actions} open={match?({_, _}, @wrong) and elem(@wrong, 0) == a["name"]}>
+              <summary>{a["name"]}</summary>
+              <form phx-submit="act" data-action={a["name"]}>
+                <p class="quiet">{a["about"]}</p>
+                <input type="hidden" name="action" value={a["name"]} />
+                <.inputs asks={a["inputs"]} given={%{}} />
+                <p :if={@wrong && elem(@wrong, 0) == a["name"]} role="status">{elem(@wrong, 1)}</p>
+                <button class="do">{if a["waits"], do: "Propose", else: "Do it"}</button>
+              </form>
+            </details>
+          </section>
           <section :for={{relation, out?, near} <- @open.links}>
             <h3>{if out?, do: words(relation), else: "#{words(relation)} this"} <span class="count">{length(near)}</span></h3>
             <p class="chips">
@@ -348,6 +429,24 @@ defmodule Graphboard.Web.Page do
               <.from uri={p["uri"]} place={p["place"]} at={p["said_at"]} />
             </article>
           </section>
+        </aside>
+
+        <aside :if={@waiting? and !@open} id="waiting" class="side panel" aria-label="What waits for a yes or a no">
+          <button class="close" phx-click="waiting" aria-label="Close"><.icon name="close" /></button>
+          <h2>To decide</h2>
+          <p :if={@waiting == []} class="quiet">Nothing waits.</p>
+          <form :for={a <- @waiting} id={"act-#{a["id"]}"} phx-submit="decide">
+            <h3>{a["action"]}</h3>
+            <p><a href="#" phx-click="open" phx-value-id={a["thing"]}>{a["name"]}</a></p>
+            <p class="quiet">{a["by"] || "somebody who is gone"} on {a["board"]}, <.clock id={"asked-#{a["id"]}"} at={a["at"]} /></p>
+            <input type="hidden" name="act" value={a["id"]} />
+            <.inputs asks={a["asks"]} given={a["inputs"]} />
+            <p :if={@wrong && elem(@wrong, 0) == a["id"]} role="status">{elem(@wrong, 1)}</p>
+            <p class="row">
+              <button class="do" name="yes" value="true">Yes</button>
+              <button name="yes" value="false" formnovalidate>No</button>
+            </p>
+          </form>
         </aside>
 
         <aside :if={@changes? and !@open} id="changes" class="side panel" aria-label="What changed">
@@ -390,6 +489,32 @@ defmodule Graphboard.Web.Page do
         </div>
       </div>
     </main>
+    """
+  end
+
+  attr :asks, :list, required: true
+  attr :given, :map, required: true
+
+  # what an action is given: with what was proposed in it, to be changed
+  defp inputs(assigns) do
+    ~H"""
+    <label :for={i <- @asks}>
+      {String.replace(i["name"], "_", " ")}<span :if={i["required"] == false} class="quiet"> if need be</span>
+      <%= cond do %>
+        <% i["kind"] == "choice" -> %>
+          <select name={"inputs[#{i["name"]}]"}><option :for={c <- i["choices"]} selected={@given[i["name"]] == c}>{c}</option></select>
+        <% i["kind"] == "text" -> %>
+          <textarea name={"inputs[#{i["name"]}]"} rows="1" title={i["about"]} required={i["required"] != false}>{@given[i["name"]]}</textarea>
+        <% true -> %>
+          <input
+            type={if i["kind"] == "day", do: "date", else: "text"}
+            name={"inputs[#{i["name"]}]"}
+            value={@given[i["name"]]}
+            title={i["about"]}
+            required={i["required"] != false}
+          />
+      <% end %>
+    </label>
     """
   end
 

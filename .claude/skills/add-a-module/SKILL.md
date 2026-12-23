@@ -17,10 +17,11 @@ what its interface promises. Read `CLAUDE.md` first; its rules hold here.
 | follow it as it changes | `look/1` and `read/2` of that source | `lib/graphboard/source.ex`, `watch.ex` | `source/folder.ex` |
 | react to a change in the graph | a step: any HTTP server, or a module with `Graphboard.Step` | `docs/steps.md` | `step/embed.ex` |
 | notice what should be so and is not | an expectation: nothing to write, only to say | `lib/graphboard/expectation.ex` | its moduledoc |
+| let people and agents do something about a kind of thing | an action: nothing to write, only to say | `lib/graphboard/action.ex` | its moduledoc |
 
 A kind of file that states more than text, such as who it is from, also needs its things and links in `read/2`. Its ending comes out of the list of what is not read.
 
-Take the first that will do. An expectation or an HTTP step needs no change here. If a program already gives what is wanted as one of the kinds that are read, such as
+Take the first that will do. An expectation, an action or an HTTP step needs no change here. If a program already gives what is wanted as one of the kinds that are read, such as
 .csv, use that.
 
 ## 2. Look before you write

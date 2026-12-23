@@ -19,6 +19,17 @@ defmodule Graphboard.AccessTest do
     {:ok, _} = Graphboard.World.observe(ann["id"], b, [seen])
     due = %{"name" => "done", "of" => %{"type" => "Thing"}, "from" => "began", "days" => 1, "until" => "ended"}
     {:ok, _} = Graphboard.Expectation.set(ann["id"], b, due)
+    {:ok, _} = Graphboard.Action.allow(ann["id"], b, "draft a follow-up")
+    late = ["Discrepancy", "expected: done: Thing secret#{n}"]
+
+    draft = %{
+      "action" => "draft a follow-up",
+      "thing" => late,
+      "inputs" => %{"to" => "x", "text" => "y"},
+      "propose" => true
+    }
+
+    {:ok, _} = Graphboard.Action.act(ann["id"], b, draft)
     %{id: id(ann, b, "secret#{n}")}
   end
 
@@ -47,6 +58,15 @@ defmodule Graphboard.AccessTest do
       |> hd()
       |> Map.get("board")
 
+  # the discrepancy that is about it
+  defp late_of(id) do
+    sql =
+      "select data->>'source' as source from graphboard.change where what = 'edge' and data->>'target' = $1 and data->>'relation' = 'about' limit 1"
+
+    [%{"source" => late}] = DB.system(sql, [id])
+    late
+  end
+
   # all that bob could learn through every interface that reads
   defp seen(bob, id, n) do
     {:ok, recall} = Graph.recall(bob["id"], "secret#{n} word")
@@ -73,6 +93,12 @@ defmodule Graphboard.AccessTest do
     # each way alone, since any of the others would hide that it shows nothing
     assert inspect(standing, limit: :infinity) =~ "secret#{n}" == (due != [])
 
+    {:ok, acts} = Graphboard.Action.acts(bob["id"])
+    {:ok, open} = Graphboard.Action.for_thing(bob["id"], late_of(id))
+    {:ok, on} = Graphboard.Action.list(bob["id"], board_of(id))
+    assert inspect(acts, limit: :infinity) =~ "secret#{n}" == (due != [])
+    assert Enum.any?(on, & &1["on"]) == (due != [])
+
     kept = inspect(kept) =~ "anns#{n}" && "secret#{n}"
     {:ok, view} = Graph.view(bob["id"], "about", %{"ids" => [id]})
     {:ok, changes} = Changes.since(bob["id"], nil, 5000)
@@ -94,6 +120,8 @@ defmodule Graphboard.AccessTest do
         observed,
         standing,
         due,
+        acts,
+        open != [] && "secret#{n}",
         view,
         changes["changes"],
         last,

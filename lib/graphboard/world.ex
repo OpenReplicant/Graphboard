@@ -28,30 +28,33 @@ defmodule Graphboard.World do
   expected did not come. Answers with the predictions this made, and how many earlier ones were settled.
   """
   def observe(by, board, seen) do
-    told =
-      DB.as(by, fn ->
-        known = Graph.ids(board, Enum.map(seen, & &1["thing"]))
-
-        with [] <- for(%{"thing" => t} <- seen, known[t] == nil, do: t),
-             nil <- Enum.find(seen, &(not (is_binary(&1["property"]) and is_binary(&1["value"])))) do
-          # one after another, so that two tellers of the same thing do not both add it
-          DB.all("select pg_advisory_xact_lock(hashtextextended('world ' || $1, 0))::text", [board])
-          new = Enum.flat_map(seen, &keep(board, known[&1["thing"]], &1))
-          settled = settle(board)
-          made = Enum.flat_map(new, &predict(board, &1))
-          %{"changed" => length(new), "predictions" => made, "settled" => settled + settle(board)}
-        else
-          [_ | _] = missing ->
-            {:error, "not there: #{Enum.map_join(missing, ", ", &(&1 |> List.wrap() |> Enum.join("/")))}"}
-
-          %{} ->
-            {:error, "each observation has a thing, a property and a value, as text"}
-        end
-      end)
+    told = DB.as(by, fn -> told(board, seen) end)
 
     # what should be so may be so no longer (`Graphboard.Expectation`)
     with {:ok, %{"changed" => n}} when n > 0 <- told, do: Graphboard.Expectation.Runner.observed()
     told
+  end
+
+  @doc false
+  # as `observe/3`, inside `Graphboard.DB.as/2`
+  def told(board, seen) do
+    known = Graph.ids(board, Enum.map(seen, & &1["thing"]))
+
+    with [] <- for(%{"thing" => t} <- seen, known[t] == nil, do: t),
+         nil <- Enum.find(seen, &(not (is_binary(&1["property"]) and is_binary(&1["value"])))) do
+      # one after another, so that two tellers of the same thing do not both add it
+      DB.all("select pg_advisory_xact_lock(hashtextextended('world ' || $1, 0))::text", [board])
+      new = Enum.flat_map(seen, &keep(board, known[&1["thing"]], &1))
+      settled = settle(board)
+      made = Enum.flat_map(new, &predict(board, &1))
+      %{"changed" => length(new), "predictions" => made, "settled" => settled + settle(board)}
+    else
+      [_ | _] = missing ->
+        {:error, "not there: #{Enum.map_join(missing, ", ", &(&1 |> List.wrap() |> Enum.join("/")))}"}
+
+      %{} ->
+        {:error, "each observation has a thing, a property and a value, as text"}
+    end
   end
 
   defp keep(board, node, o) do
