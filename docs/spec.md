@@ -212,7 +212,7 @@ an admin: what it is given, when it fits, and what it does. **A board turns on t
 
 ## A folder of papers
 
-`bin/graphboard-load URL folder DIR NAME` reads PDF, Word (.docx), plain text, Markdown and spreadsheets (.xlsx, .csv, .tsv) below `DIR` (`lib/graphboard/source/folder.ex`). No model.
+`bin/graphboard-load URL folder DIR NAME` reads PDF, Word (.docx), plain text, Markdown, saved mails (.eml) and spreadsheets (.xlsx, .csv, .tsv) below `DIR` (`lib/graphboard/source/folder.ex`). No model.
 
 - Each file is a `Paper`, part of its `Folder`. Its key is `NAME/` and where it lies, so two folders on one board need two names.
 - **Again** changes nothing if no file changed. A file that changed is taken in again; one that is gone is forgotten, with its links and words. One
@@ -230,6 +230,24 @@ an empty directory, with 60 s, 1 GB of memory, 50 MB to write and none of the se
 network where the system lets an ordinary user take it away: in the image under Podman it does, on Ubuntu itself it does not, and the load says so. The XML in a Word
 or Excel file is read here, by Erlang's parser, which fetches nothing and refuses entities. Links are not followed. This does not guard the files
 of the user who loads against a fault in `pdftotext` that lets a paper run code: load strangers' papers through the image, which sees only their folder.
+
+### Mails
+
+A saved mail (.eml) is a `Paper` (`lib/graphboard/source/folder/mail.ex`; RFC 5322, MIME as in RFC 2045 to 2047, 2183 and 2231, and headers in
+UTF-8 as in RFC 6532). No model.
+
+- It is `written_by` whoever its From names and `sent_to` those of its To, Cc and Bcc (`as` says which). Each is an `Author`, **known by the address**, in
+  small letters, and called by the name most often written with it, when that looks like a name (two words or more, or capitals). This is what the
+  mail states, so it is `confirmed`; a From can be forged. Who is named without an address is in the text, gets no link, and `read` says so.
+- Its title is the Subject, and the Date is when it was said. The text begins with From, To, Cc, Bcc, Date, Subject and the names of what is attached, so
+  that a question finds a mail by any of them. Then comes what it says: the plain text where a mail has it in two forms, else the words of the HTML
+  (`source/folder/html.ex`). What a reply quotes is part of what it says.
+- **Not read, and said**: attachments, attached and forwarded mails too (they are named); what is encrypted; text in a character set other than UTF-8,
+  US-ASCII, ISO-8859-1 and -15, Windows-1252 and UTF-16; a date that is not understood; more than 200 of those it is to.
+- **Not read, and not said**: the other headers (Reply-To, Sender, In-Reply-To, mailing lists); pictures that the HTML shows; the addresses of links;
+  what HTML hides is read like the rest. Signatures are not checked. A reply is not linked to what it answers.
+- Somebody who is in mails stays on the board when those mails are gone, as the author of any paper does; only the links and the texts go.
+- Outlook's .msg and mailbox files (mbox) are not read.
 
 ### Spreadsheets
 

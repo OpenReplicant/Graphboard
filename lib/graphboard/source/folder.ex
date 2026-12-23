@@ -1,16 +1,19 @@
 defmodule Graphboard.Source.Folder do
   @moduledoc """
-  A folder of papers: PDF, Word (.docx), plain text and Markdown, and spreadsheets (.csv, .tsv, .xlsx). No model, and nothing is changed in
-  the folder. Each file is a `Paper`, part of its `Folder`; its key is where it lies, beginning with the name that the folder is given here.
+  A folder of papers: PDF, Word (.docx), plain text and Markdown, saved mails (.eml), and spreadsheets (.csv, .tsv, .xlsx). No model, and
+  nothing is changed in the folder. Each file is a `Paper`, part of its `Folder`; its key is where it lies, beginning with the name that the folder is given here.
   The tables of a spreadsheet and their rows are things too (`Graphboard.Source.Folder.Table`): at most `GRAPHBOARD_ROWS` of a table, 5,000
   when it is not set.
+
+  A mail (`Graphboard.Source.Folder.Mail`) is a `Paper` that is `written_by` whoever its From names and `sent_to` those of To, Cc and
+  Bcc. Each is an `Author`, known by the address. That is stated by the mail, so it is `confirmed`; it does not say that it is true.
 
   What a file says of itself (title, who made it, when) is often wrong: a template's title, the name of whoever typed it. It is
   used only where the paper's own text says the same, and who made it is `provisional` even then. A file that cannot be read, or
   only in part, is there too, with the reason in `read`, and in words that a question finds.
   """
   @behaviour Graphboard.Source
-  alias Graphboard.Source.Folder.{Outside, Sheet, Table, Word}
+  alias Graphboard.Source.Folder.{Mail, Outside, Sheet, Table, Word}
 
   @most_mb 100
   @most_text_mb 3
@@ -24,8 +27,7 @@ defmodule Graphboard.Source.Folder do
     ".xls" => "an old spreadsheet: save it as .xlsx",
     ".xlsb" => "a spreadsheet of a kind that is not read: save it as .xlsx",
     ".ods" => "a spreadsheet of a kind that is not read: save it as .xlsx",
-    ".eml" => "a mail",
-    ".msg" => "a mail",
+    ".msg" => "a mail as Outlook keeps it: save it as .eml",
     ".jpg" => "a picture",
     ".jpeg" => "a picture",
     ".png" => "a picture",
@@ -91,14 +93,14 @@ defmodule Graphboard.Source.Folder do
           for(
             %{author: a} when a != nil <- papers,
             do: %{"type" => "Author", "key" => a, "name" => a, "status" => "provisional"}
-          ) ++ Enum.flat_map(stated, &elem(&1, 0)),
+          ) ++ correspondents(papers) ++ Enum.flat_map(stated, &elem(&1, 0)),
       "edges" =>
         for(f <- folders, f != name <> "/", do: link(["Folder", f], "part_of", ["Folder", above(f)])) ++
           for(p <- papers, do: link(["Paper", p.key], "part_of", ["Folder", above(p.key)])) ++
           for(
             %{author: a} = p when a != nil <- papers,
             do: ["Paper", p.key] |> link("written_by", ["Author", a]) |> Map.put("status", "provisional")
-          ) ++ Enum.flat_map(stated, &elem(&1, 1)) ++ Table.between(tables),
+          ) ++ sent(papers) ++ Enum.flat_map(stated, &elem(&1, 1)) ++ Table.between(tables),
       "documents" => Enum.map(papers, &document/1) ++ Enum.map(stated, &elem(&1, 2)),
       "say" => say(papers, walls)
     }
@@ -109,6 +111,34 @@ defmodule Graphboard.Source.Folder do
   defp link(a, relation, b), do: %{"source" => a, "relation" => relation, "target" => b}
   defp above(key), do: String.replace(key, ~r{[^/]+/?\z}, "")
 
+  # of the mails: each address once, called by the name that is most often written with it, when that is a name
+  defp correspondents(papers) do
+    for(p <- papers, person <- p.people, person.address != nil, do: person)
+    |> Enum.group_by(& &1.address, & &1.name)
+    |> Enum.sort()
+    |> Enum.map(fn {address, names} ->
+      name =
+        names
+        |> Enum.filter(&(&1 && (named?(&1) or family_first?(&1))))
+        |> Enum.frequencies()
+        |> Enum.min_by(fn {name, times} -> {-times, name} end, fn -> {address, 0} end)
+        |> elem(0)
+
+      %{"type" => "Author", "key" => address, "name" => name, "props" => %{"labels" => [address]}}
+    end)
+  end
+
+  # "Smith, Jane"
+  defp family_first?(name), do: name =~ ~r/\A\p{Lu}[\p{L}'’.-]*, \p{Lu}[\p{L}'’. -]*\z/u
+
+  defp sent(papers) do
+    for p <- papers, %{address: a, as: as} <- p.people, a != nil, uniq: true do
+      if as == "from",
+        do: link(["Paper", p.key], "written_by", ["Author", a]),
+        else: ["Paper", p.key] |> link("sent_to", ["Author", a]) |> Map.put("props", %{"as" => as})
+    end
+  end
+
   defp thing(p) do
     props = for k <- [:title, :pages, :date, :read], v = p[k], into: %{}, do: {to_string(k), v}
     %{"type" => "Paper", "key" => p.key, "name" => p.name, "props" => props}
@@ -118,7 +148,7 @@ defmodule Graphboard.Source.Folder do
     words = words(p.name)
     title = if p.title in [nil, words], do: words, else: "#{words}: #{p.title}"
     text = p.text || "#{p.key} is in the folder, but was #{p.read}."
-    %{"uri" => p.key, "title" => title, "text" => text, "about" => ["Paper", p.key], "said_at" => p.date}
+    %{"uri" => p.key, "title" => title, "text" => text, "about" => ["Paper", p.key], "said_at" => p.at || p.date}
   end
 
   defp say(papers, walls) do
@@ -171,8 +201,11 @@ defmodule Graphboard.Source.Folder do
       end
 
     found =
-      with {:ok, text, _} when byte_size(text) > @most_text_mb * 1_000_000 <- found,
-           do: {:error, "there are more than #{@most_text_mb} MB of text in it"}
+      case found do
+        {:ok, text, _} when byte_size(text) > @most_text_mb * 1_000_000 -> too_much()
+        {:mail, %{text: text}} when byte_size(text) > @most_text_mb * 1_000_000 -> too_much()
+        other -> other
+      end
 
     case found do
       {:ok, text, more} ->
@@ -181,9 +214,30 @@ defmodule Graphboard.Source.Folder do
       {:tables, tables} ->
         tables(tables, key, name)
 
+      {:mail, mail} ->
+        mail(mail, key, name)
+
       {:error, why} ->
         unread(key, name, why)
     end
+  end
+
+  defp too_much, do: {:error, "there are more than #{@most_text_mb} MB of text in it"}
+
+  # what a mail says of itself is the mail: its subject, its day and who it is from and to are taken as they are
+  defp mail(m, key, name) do
+    read = if m.left == [], do: "whole", else: "in part: #{Enum.join(m.left, "; ")}"
+    people = Enum.map(m.from, &Map.put(&1, :as, "from")) ++ m.to
+
+    %{
+      unread(key, name, "")
+      | title: m.subject,
+        date: m.day,
+        at: m.at,
+        text: m.text,
+        read: read,
+        people: people
+    }
   end
 
   defp unread(key, name, why),
@@ -194,7 +248,9 @@ defmodule Graphboard.Source.Folder do
       title: nil,
       pages: nil,
       date: nil,
+      at: nil,
       author: nil,
+      people: [],
       text: nil,
       tables: [],
       read: "not read: " <> why
@@ -321,6 +377,8 @@ defmodule Graphboard.Source.Folder do
     end
   end
 
+  defp kind(".eml", dir, _), do: within(fn -> dir |> Path.join("in") |> File.read!() |> Mail.read() end)
+
   defp kind(ext, dir, _) when ext in [".csv", ".tsv"] do
     case dir |> Path.join("in") |> File.read!() |> decode() do
       nil ->
@@ -445,7 +503,9 @@ defmodule Graphboard.Source.Folder do
       title: title,
       pages: more.pages,
       date: List.first(dates),
+      at: nil,
       author: author,
+      people: [],
       text: text,
       read: more.read
     }
