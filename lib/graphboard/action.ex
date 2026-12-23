@@ -151,30 +151,66 @@ defmodule Graphboard.Action do
     end)
   end
 
-  @doc "The actions that are turned on for this thing (its id) and fit it as it is now, each with `waits`: whether what this one does would wait for a yes."
-  def for_thing(by, thing) do
-    DB.as(by, fn ->
-      DB.all(
-        """
-        select a.name, a.about, a.inputs, b.ask = 'everyone' or p.kind <> 'person' as waits
-          from graphboard.node n join graphboard.board_action b on b.board = n.board join graphboard.action a on a.name = b.action and graphboard.is_kind(n.type, a.type)
-          join graphboard.principal p on p.id = graphboard.me(), lateral (#{told()}) t
-         where n.id = $1::text::uuid and graphboard.has_all(t.told, a.fits) and not graphboard.has_one(t.told, a.unless)
-           and n.board in (select graphboard.may(case when (b.ask = 'everyone' or p.kind <> 'person') and b.propose = 'read' then 1 else 2 end))
-         order by a.name
-        """,
-        [thing]
-      )
-    end)
+  @doc """
+  The actions that are turned on for this thing (its id) and fit it as it is now, each with `waits`: whether what this one does would wait for a yes. Those for
+  what is not as expected about it (`Discrepancy`) are among them, with that one's name (`called`) and id (`thing`).
+  """
+  def for_thing(by, thing), do: DB.as(by, fn -> may_be_done(thing) end)
+
+  @doc false
+  # inside `DB.as/2`
+  def may_be_done(thing) do
+    DB.all(
+      """
+      with n as (select n.*, null as called from graphboard.node n where n.id = $1::text::uuid
+                 union all select n.*, n.name from graphboard.edge e join graphboard.node n on n.id = e.source and n.board = e.board
+                  where e.target = $1::text::uuid and e.relation = 'about' and e.status <> 'retired' and n.type = 'Discrepancy')
+      select a.name, a.about, a.inputs, b.ask = 'everyone' or p.kind <> 'person' as waits, n.id as thing, n.called
+        from n join graphboard.board_action b on b.board = n.board join graphboard.action a on a.name = b.action and graphboard.is_kind(n.type, a.type)
+        join graphboard.principal p on p.id = graphboard.me(), lateral (#{told()}) t
+       where graphboard.has_all(t.told, a.fits) and not graphboard.has_one(t.told, a.unless)
+         and n.board in (select graphboard.may(case when (b.ask = 'everyone' or p.kind <> 'person') and b.propose = 'read' then 1 else 2 end))
+       order by n.called nulls first, a.name
+      """,
+      [thing]
+    )
+  end
+
+  @doc "An action as one line for a model: what it is for, and what it is given."
+  def in_words(%{"name" => name, "about" => about, "inputs" => inputs} = action) do
+    given =
+      Enum.map_join(inputs, "; ", fn i ->
+        kind =
+          case i do
+            %{"kind" => "day"} -> "a day such as 2026-12-31#{if i["least"], do: ", not before today"}"
+            %{"kind" => "choice"} -> "one of #{Enum.join(i["choices"], ", ")}"
+            %{"kind" => kind} -> kind
+          end
+
+        "`#{i["name"]}` (#{kind}#{if i["required"] == false, do: ", may be left out"}): #{i["about"]}"
+      end)
+
+    "\"#{name}\"#{if action["called"], do: " (as #{action["called"]})"}: #{about}#{if given != "", do: " Inputs: #{given}."}#{if action["waits"], do: " It then waits for the yes of a person."}"
+  end
+
+  @doc "Whether anything at all may be done on a board that this one may read."
+  def any?(by) do
+    match?(
+      {:ok, %{"any" => true}},
+      DB.as(by, fn -> DB.one("select exists (select from graphboard.board_action) as any") end)
+    )
   end
 
   @doc """
-  Does an action on a board (its id): `%{"action" => name, "thing" => id or [type, key], "inputs" => %{...}}`. Answers with the act: its `id`, and its `state`,
+  Does an action on a board (its id, or nil for that of a thing that is given by its id): `%{"action" => name, "thing" => id or [type, key], "inputs" => %{...}}`. Answers with the act: its `id`, and its `state`,
   `done` or `proposed`. With `"propose" => true` it waits for a yes also when it need not. All or nothing.
   """
   def act(by, board, %{"action" => name, "thing" => thing} = spec) do
+    board = board || (Graph.uuid?(thing) && board_of(by, thing))
+
     fn ->
-      with {:ok, action} <- action(name),
+      with true <- is_binary(board) || {:error, :not_found},
+           {:ok, action} <- action(name),
            {:ok, target, lasting} <- things(board, action, thing),
            {:ok, inputs} <- inputs(action, spec["inputs"] || %{}) do
         DB.one(
@@ -242,6 +278,11 @@ defmodule Graphboard.Action do
   @doc "The process that calls this gets `{Graphboard.Action, board}` each time something was proposed or decided on any board."
   def subscribe, do: Phoenix.PubSub.subscribe(Graphboard.PubSub, "acts")
 
+  defp board_of(by, thing) do
+    sql = "select board from graphboard.node where id = $1::text::uuid"
+    with {:ok, %{"board" => board}} <- DB.as(by, fn -> DB.one(sql, [thing]) end), do: board, else: (_ -> nil)
+  end
+
   defp told_of({:ok, _} = done, board) do
     Phoenix.PubSub.broadcast(Graphboard.PubSub, "acts", {__MODULE__, board})
     done
@@ -269,10 +310,10 @@ defmodule Graphboard.Action do
 
   # the thing, and the one that lasts: a Discrepancy is gone as soon as it is put right, so what is done is of what it is about
   defp things(board, action, thing) do
-    target = Graph.ids(board, [thing])[thing] |> thing(board)
+    target = Graph.ids(board, [thing])[thing] |> thing(board) |> meant(action, board)
 
     lasting =
-      if target && target["type"] == "Discrepancy",
+      if is_map(target) && target["type"] == "Discrepancy",
         do:
           DB.one(
             "select target from graphboard.edge where source = $1::text::uuid and relation = 'about' and board = $2::text::uuid and status <> 'retired'",
@@ -282,6 +323,10 @@ defmodule Graphboard.Action do
         else: target
 
     cond do
+      match?({:several, _}, target) ->
+        {:error,
+         "that may be meant of more than one: #{target |> elem(1) |> Enum.map_join("; ", &"#{&1["name"]} (#{&1["id"]})")}. Give the id of one"}
+
       target == nil or lasting == nil ->
         {:error, "the thing is not there, or no longer"}
 
@@ -297,6 +342,27 @@ defmodule Graphboard.Action do
 
       true ->
         {:ok, target, lasting}
+    end
+  end
+
+  # an invoice is named, and what is meant is that it is late
+  defp meant(nil, _, _), do: nil
+
+  defp meant(target, action, board) do
+    found =
+      DB.all(
+        """
+        select d.id, d.name from graphboard.edge e join graphboard.node d on d.id = e.source and d.board = e.board
+         where e.target = $1::text::uuid and e.board = $2::text::uuid and e.relation = 'about' and e.status <> 'retired' and d.type = 'Discrepancy' and d.status <> 'retired'
+           and graphboard.is_kind(d.type, $3) and not graphboard.is_kind($4, $3) order by d.name limit 10
+        """,
+        [target["id"], board, action["type"], target["type"]]
+      )
+
+    case found do
+      [] -> target
+      [one] -> thing(one["id"], board)
+      several -> {:several, several}
     end
   end
 

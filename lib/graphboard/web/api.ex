@@ -29,7 +29,7 @@ defmodule Graphboard.Web.API do
   | `GET /actions` | `board`, if need be | what may be done about things, and for that board how each is turned on (`Graphboard.Action`) |
   | `POST /actions` | `action` | adds one or brings it up to date, for an admin |
   | `POST /allow` | `board`, `action` (a name), `on`, `ask` (`agents`, `everyone`), `propose` (`write`, `read`) | turns it on for the board, or off |
-  | `POST /act` | `board`, `action`, `thing` (an id or `[type, key]`), `inputs`, `propose` | the act: `done`, or `proposed` when it waits for a yes |
+  | `POST /act` | `action`, `thing` (an id, or `[type, key]` with the `board`), `inputs`, `propose` | the act: `done`, or `proposed` when it waits for a yes |
   | `GET /acts` | `board`, `state` (`proposed`, `done`, `dismissed`), if need be | what was done and by whom, the newest first |
   | `POST /decide` | `act` (its id), `yes`, and if need be `inputs` that are to be another, and `why` | the act |
   | `GET /vocabularies` | | the sets of kinds that there are |
@@ -118,7 +118,12 @@ defmodule Graphboard.Web.API do
   get("/actions", do: on_or_all(conn, &Action.list(me(conn), &1)))
   post("/actions", do: answer(conn, Action.define(me(conn), conn.body_params["action"])))
   post("/allow", do: on(conn, &Action.allow(me(conn), &1, to_string(conn.body_params["action"]), conn.body_params)))
-  post("/act", do: on(conn, &Action.act(me(conn), &1, conn.body_params)))
+
+  # an id says which board is meant
+  post "/act" do
+    p = conn.body_params
+    if p["board"], do: on(conn, &Action.act(me(conn), &1, p)), else: answer(conn, Action.act(me(conn), nil, p))
+  end
 
   get "/acts" do
     state = Plug.Conn.fetch_query_params(conn).query_params["state"]

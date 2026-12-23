@@ -6,7 +6,7 @@ defmodule Graphboard.Web.MCP.Tools do
 
   Everything is done as the one who asks, by the same functions as `/api`.
   """
-  alias Graphboard.{Access, Changes, DB, Graph}
+  alias Graphboard.{Access, Action, Changes, DB, Graph}
   import Graphboard.Web.MCP.Resources, only: [kinds: 1, term: 1, titled: 1, told: 2, unsure: 1, words: 1]
 
   @reach "an id, a kind and key such as Decision/S-340, or a name"
@@ -168,7 +168,26 @@ defmodule Graphboard.Web.MCP.Tools do
         },
         []
       )
-    ]
+    ] ++ if(Action.any?(me), do: [act()], else: [])
+  end
+
+  # offered where there is something to do
+  defp act do
+    tool(
+      "act",
+      "Do something about a thing",
+      [again: false],
+      """
+      Do, or propose, one of the things that may be done about a thing. `about` tells which, and what each is given. What you propose waits \
+      for the yes of a person, who may change it: say so, and never that it is done. Take what you give from what you were told, never from a guess.
+      """,
+      %{
+        "action" => text("Its name, as `about` has it"),
+        "thing" => text(String.capitalize(@reach)),
+        "inputs" => %{"type" => "object", "description" => "What it is given, by name"}
+      },
+      ["action", "thing"]
+    )
   end
 
   defp tool(name, title, marks, description, properties, required) do
@@ -183,7 +202,7 @@ defmodule Graphboard.Web.MCP.Tools do
         "title" => title,
         "readOnlyHint" => marks[:read] == true,
         "destructiveHint" => marks[:destructive] == true,
-        "idempotentHint" => true,
+        "idempotentHint" => marks[:again] != false,
         "openWorldHint" => false
       }
     }
@@ -259,13 +278,45 @@ defmodule Graphboard.Web.MCP.Tools do
          {many, few} = Enum.split_with(words, &(length(found[&1]) > 5)),
          unknown = Enum.filter(few, &(found[&1] == [])),
          ids = few |> Enum.flat_map(&found[&1]) |> Enum.uniq(),
-         {:ok, %{"text" => text}} <- Graph.view(me, "about", %{"ids" => ids, "max" => 6_000}),
+         {:ok, %{"text" => text}} <- Graph.view(me, "about", %{"ids" => ids, "max" => 6_000, "actions" => true}),
          {:ok, near} <- near(me, ids, args) do
       notes =
         for(w <- unknown, do: "Nothing is known by \"#{w}\". `recall` searches by words.") ++
           for(w <- many, do: "\"#{w}\" names #{length(found[w])} things. Say which, by id or kind/key.")
 
       if text == "", do: {:error, Enum.join(notes, "\n")}, else: {:ok, Enum.join([text | near] ++ notes, "\n\n")}
+    end
+  end
+
+  defp run("act", me, %{"thing" => word, "action" => name} = args) do
+    with {:ok, %{^word => [_ | _] = ids}} <- Graph.find(me, [word]) do
+      may = for id <- Enum.take(ids, 10), {:ok, may} = Action.for_thing(me, id), a <- may, uniq: true, do: a
+      # "INV-7 is late" names INV-7 too, and of both the same is meant
+      meant = for a <- may, a["name"] == name, uniq: true, do: a["thing"]
+
+      case meant do
+        [_, _ | _] ->
+          {:error,
+           "Nothing was done: \"#{word}\" may be any of these: #{Enum.join(meant, ", ")}. Say which, by its id."}
+
+        _ ->
+          id = List.first(meant) || hd(ids)
+
+          case Action.act(me, nil, %{"action" => name, "thing" => id, "inputs" => args["inputs"] || %{}}) do
+            {:ok, %{"state" => "done", "name" => thing}} ->
+              {:ok, Graph.line("Done: #{name}, #{thing}.")}
+
+            {:ok, %{"name" => thing}} ->
+              {:ok, Graph.line("Proposed: #{name}, #{thing}. It is not done: it waits for the yes of a person.")}
+
+            {:error, why} ->
+              {:error,
+               "Nothing was done: #{if is_binary(why), do: why, else: "that is not allowed to you"}. #{may_be_done(may)}"}
+          end
+      end
+    else
+      {:ok, _} -> {:error, "Nothing is known by \"#{word}\". `recall` searches by words."}
+      error -> error
     end
   end
 
@@ -331,6 +382,11 @@ defmodule Graphboard.Web.MCP.Tools do
        )}
     end
   end
+
+  defp may_be_done([]), do: "There is nothing that you may do about this thing."
+
+  defp may_be_done(may),
+    do: "What may be done about it:\n" <> Enum.map_join(may, "\n", &"- #{&1 |> Action.in_words() |> Graph.line()}")
 
   defp near(me, ids, args) do
     follow = [hops: args["hops"], links: args["links"], way: args["way"], limit: 60]
@@ -509,7 +565,7 @@ defmodule Graphboard.Web.MCP.Tools do
   # Whether a value fits the part of JSON Schema that the tools use, and if not, what is wrong with it. What is null is not given.
   def fits(%{"type" => "object"} = schema, value, at) when is_map(value) do
     given = for {k, v} <- value, v != nil, do: k
-    known = schema["properties"]
+    known = schema["properties"] || %{}
     missing = (schema["required"] || []) -- given
     other = if schema["additionalProperties"] == false, do: given -- Map.keys(known), else: []
     takes = "It takes: #{known |> Map.keys() |> Enum.join(", ")}."

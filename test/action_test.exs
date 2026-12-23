@@ -210,8 +210,10 @@ defmodule Graphboard.ActionTest do
       assert said =~ why
     end
 
+    {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("oak")]})
+
     assert {:error, "expect it later is for a Discrepancy, and that is a Thing"} =
-             Action.act(ann["id"], b, later(["Thing", "INV-7"], %{"day" => day(1)}))
+             Action.act(ann["id"], b, later(["Thing", "oak"], %{"day" => day(1)}))
 
     assert {:error, "the thing is not there" <> _} =
              Action.act(ann["id"], b, later(["Discrepancy", "no"], %{"day" => day(1)}))
@@ -276,7 +278,10 @@ defmodule Graphboard.ActionTest do
     given = %{"amount" => 1840, "how" => "bank", "note" => "{thing.key} {how}"}
     assert {:error, _} = act.(given)
     {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("INV-7", %{"props" => %{"kind" => "invoice"}})]})
-    assert [^name] = for(%{"name" => a} <- elem(Action.for_thing(ann["id"], id(ann, b, "INV-7")), 1), do: a)
+
+    assert [^name] =
+             for(%{"name" => a, "called" => nil} <- elem(Action.for_thing(ann["id"], id(ann, b, "INV-7")), 1), do: a)
+
     assert {:error, _} = act.(%{given | "how" => "gold"})
     assert {:ok, %{"state" => "done"}} = act.(given)
 
@@ -315,10 +320,72 @@ defmodule Graphboard.ActionTest do
     {:ok, _} = Action.allow(ann["id"], b, name)
     {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [%{"type" => "Reminder#{n}", "key" => "r"}]})
     assert {:ok, [%{"name" => ^name}]} = Action.for_thing(ann["id"], id(ann, b, "r"))
-    assert {:ok, []} = Action.for_thing(ann["id"], id(ann, b, "INV-7"))
+    {:ok, others} = Action.for_thing(ann["id"], id(ann, b, "INV-7"))
+    refute name in Enum.map(others, & &1["name"])
     act = &Action.act(ann["id"], b, %{"action" => name, "thing" => &1})
     assert {:ok, %{"state" => "done"}} = act.(["Reminder#{n}", "r"])
     assert {:error, "file it" <> _} = act.(["Thing", "INV-7"])
+  end
+
+  test "an agent is told what may be done, and proposes it, over MCP", c do
+    %{ann: ann, bob: bob, bot: bot, board: b, late: late} = c
+    alias Graphboard.Web.MCP.Tools
+    tool = fn who, name, args -> Tools.call(who["id"], name, args) end
+    has? = fn who -> "act" in Enum.map(Tools.tools(who["id"]), & &1["name"]) end
+    # it is offered where there is something to do
+    assert {has?.(bot), has?.(bob)} == {true, false}
+    assert :no_tool = tool.(bob, "act", %{"action" => "expect it later", "thing" => late})
+
+    {:ok, text} = tool.(bot, "about", %{"things" => ["Thing/INV-7"]})
+    assert text =~ ~s|"expect it later" (as INV-7 is late: paid within 30 days): Somebody|
+
+    assert text =~
+             "`day` (a day such as 2026-12-31, not before today): the day that was named; `reason` (text, may be left out)"
+
+    assert text =~ "It then waits for the yes of a person."
+    # of what is told together it is said once, and to nobody who did not ask
+    {:ok, %{"text" => text}} = Graph.view(bot["id"], "about", %{"ids" => [late], "actions" => true})
+    assert length(String.split(text, "expect it later")) == 2
+    {:ok, %{"text" => text}} = Graph.view(bot["id"], "about", %{"ids" => [late]})
+    refute text =~ "may be done"
+
+    act = fn thing, inputs ->
+      tool.(bot, "act", %{"action" => "expect it later", "thing" => thing, "inputs" => inputs})
+    end
+
+    assert {:error, "Nothing was done: expect it later: day is missing" <> more} = act.(late, %{})
+    assert more =~ "What may be done about it:" and more =~ "draft a follow-up"
+    assert {:error, "Nothing is known by" <> _} = act.("Thing/no", %{"day" => day(3)})
+    assert {:error, "`inputs` is to be of type object."} = act.(late, "soon")
+    assert {:error, _} = act.(late, %{"day" => day(3), "reason" => "a" <> <<0>>})
+    assert {:ok, []} = Action.acts(ann["id"], b)
+    # by the invoice, by its name, and by the name of what is late
+    for thing <- ["Thing/INV-7", "INV-7 is late: paid within 30 days", late] do
+      assert {:ok, "Proposed: expect it later, INV-7 is late" <> said} = act.(thing, %{"day" => day(3)})
+      assert said =~ "It is not done"
+      {:ok, [%{"id" => id, "target" => ["Discrepancy", _]}]} = Action.acts(ann["id"], b, "proposed")
+      {:ok, _} = Action.decide(ann["id"], id, false)
+    end
+
+    # late in two ways: which is meant has to be said
+    {:ok, _} =
+      Expectation.set(ann["id"], b, %{"name" => "has a customer", "of" => %{"type" => "Thing"}, "until" => "Customer"})
+
+    assert {:ok, may} = Action.for_thing(ann["id"], id(ann, b, "INV-7"))
+    assert length(may) == 4
+
+    assert {:error, "Nothing was done: \"Thing/INV-7\" may be any of these: " <> _} =
+             act.("Thing/INV-7", %{"day" => day(3)})
+
+    assert {:error, "that may be meant of more than one" <> _} =
+             Action.act(ann["id"], b, later(["Thing", "INV-7"], %{"day" => day(3)}))
+
+    assert {:ok, "Proposed" <> _} = act.(late, %{"day" => day(3)})
+
+    # an id says which board is meant, and only to those who may see it
+    assert {:error, :not_found} = Action.act(bob["id"], nil, later(late, %{"day" => day(3)}))
+    assert {:error, :not_found} = Action.act(ann["id"], nil, later(["Thing", "INV-7"], %{"day" => day(3)}))
+    assert {:ok, %{"state" => "done"}} = Action.act(ann["id"], nil, draft(late))
   end
 
   test "over the API", %{ann: ann, bot: bot, late: late, n: n} do
@@ -343,7 +410,7 @@ defmodule Graphboard.ActionTest do
              Enum.find(actions, &(&1["name"] == "draft a follow-up"))
 
     assert {200, %{"state" => "proposed", "id" => id}} =
-             call.(bot["key"], :post, "/act", Map.put(draft(late), "board", board))
+             call.(bot["key"], :post, "/act", draft(late))
 
     assert {200, [%{"id" => ^id}]} = call.(ann["key"], :get, "/acts?state=proposed", nil)
     assert {400, _} = call.(ann["key"], :post, "/decide", %{"act" => id})

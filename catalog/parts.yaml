@@ -577,7 +577,7 @@ spec:
   owner: group:default/openreplicant
   system: graphboard
   providesApis: [mcp]
-  consumesApis: [graph-write, recall, traverse, view, changes, access]
+  consumesApis: [graph-write, recall, traverse, view, changes, access, actions]
 ---
 apiVersion: backstage.io/v1alpha1
 kind: Component

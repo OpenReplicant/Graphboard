@@ -192,8 +192,8 @@ payment written in the file ended the discrepancy of its invoice in 6 s. 5,000 i
 ## What may be done about it
 
 An **action** (`lib/graphboard/action.ex`, `priv/sql/018_actions.sql`) is of a kind of thing, or of a wider kind and then of all that are narrower. It is said once, by
-an admin: what it is given, when it fits, and what it does. **A board turns on those it wants.** The same action is a button on the page and a call for an agent
-(`POST /api/act`), with the same rules.
+an admin: what it is given, when it fits, and what it does. **A board turns on those it wants.** The same action is a button on the page and a tool for an agent
+(`act` over MCP, or `POST /api/act`), with the same rules.
 
 | Comes with it | For | Does |
 | --- | --- | --- |
@@ -204,6 +204,8 @@ an admin: what it is given, when it fits, and what it does. **A board turns on t
   board may let those who only read propose (`propose`: `read`), so an agent needs no right to change anything.
 - **A yes** takes `write` and is a person's. What is done is done with that person's rights, all or nothing, and only if it still fits: what was paid meanwhile is
   not late any more. The words may be changed before the yes, and what was proposed is kept beside them.
+- **An agent is told** what may be done with what `about` tells of a thing, over MCP always and from `POST /api/view` with `"actions": true`: only what this agent may do or
+  propose, and what each is given. So a new action needs no change in the agent. To name the invoice is enough where one thing about it is not as expected.
 - **What is kept.** `GET /api/acts` has each with who, when, why and how it was decided, also a no. What was done is an `Action` in the graph too (PROV's activity),
   `about` the thing. The list is what counts, since whoever may write may change what is in the graph. Forgetting the thing forgets both.
 - **What it can do** so far is set a property, which keeps what it was before and since when, and add things and links. It does not remove, undo, send, or act on
