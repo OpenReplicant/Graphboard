@@ -63,4 +63,28 @@ defmodule Graphboard.AttackTest do
       refute log =~ key
     end
   end
+
+  describe "links between what is shared" do
+    setup %{ann: ann, bob: bob, board: b, n: n} do
+      {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("x"), thing("y")]})
+      {:ok, :ok} = Access.grant(ann["id"], "anns#{n}", bob["name"], "read")
+      [x, y] = for k <- ["x", "y"], do: id(ann, b, k)
+      %{x: x, y: y, link: %{"edges" => [%{"source" => x, "relation" => "about", "target" => y}]}}
+    end
+
+    test "one person's keep nobody else from theirs, and tell nobody that they are there", ctx do
+      %{ann: ann, bob: bob, bobs: bobs, board: b, x: x, link: link} = ctx
+      {:ok, private} = Access.board(ann["id"], "private#{ctx.n}")
+      assert {:ok, %{"edges" => 1}} = Graph.add(ann["id"], private, link)
+      # bob cannot tell that ann had linked them
+      assert {:ok, %{"edges" => 1}} = Graph.add(bob["id"], bobs, link)
+      # and ann is not kept from it by his
+      assert {:ok, %{"edges" => 1}} = Graph.add(ann["id"], b, link)
+      assert {:ok, %{"edges" => 0}} = Graph.add(ann["id"], b, link)
+      # she sees two of the three, and is told once
+      assert {:ok, %{"edges" => [_, _]}} = Graph.neighbours(ann["id"], [x])
+      assert {:ok, %{"text" => text}} = Graph.view(ann["id"], "about", %{"ids" => [x]})
+      assert text =~ "- about: y" and not (text =~ "y; y")
+    end
+  end
 end

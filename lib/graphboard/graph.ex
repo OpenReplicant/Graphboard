@@ -100,7 +100,7 @@ defmodule Graphboard.Graph do
       """
       insert into graphboard.edge as e (board, source, target, relation, props, status, origin)
       select $1::text::uuid, s::uuid, t::uuid, r, p, u, $3 from jsonb_to_recordset($2) as x(s text, t text, r text, p jsonb, u text)
-      on conflict (source, relation, target) do update set props = e.props || excluded.props, status = 'confirmed'
+      on conflict (source, relation, target, board) do update set props = e.props || excluded.props, status = 'confirmed'
        where e.props || excluded.props <> e.props or (e.status = 'provisional' and excluded.status = 'confirmed')
       returning id
       """,
@@ -427,6 +427,8 @@ defmodule Graphboard.Graph do
         near =
           es
           |> Enum.map(&by_id[if(out?, do: &1["target"], else: &1["source"])])
+          # two boards may say the same
+          |> Enum.uniq()
           |> Enum.sort_by(&(&1["props"]["date"] || ""), :desc)
 
         more = length(near) - 6

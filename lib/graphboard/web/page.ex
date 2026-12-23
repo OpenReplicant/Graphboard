@@ -84,7 +84,7 @@ defmodule Graphboard.Web.Page do
         |> Enum.group_by(&{&1["relation"], &1["source"] == id})
         |> Enum.map(fn {{relation, out?}, es} ->
           {relation, out?,
-           for(e <- es, do: by_id[if(out?, do: e["target"], else: e["source"])]) |> Enum.reject(&is_nil/1)}
+           for(e <- es, do: by_id[if(out?, do: e["target"], else: e["source"])]) |> Enum.reject(&is_nil/1) |> Enum.uniq()}
         end)
         |> Enum.sort_by(fn {_, _, ns} -> length(ns) end)
 
