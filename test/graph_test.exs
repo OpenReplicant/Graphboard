@@ -1,6 +1,20 @@
 defmodule Graphboard.GraphTest do
   use Graphboard.Case, async: true
 
+  test "an id is text, also one whose bytes happen to look like text", %{ann: ann} do
+    # both are ids as good as any, and the bytes of the second are all letters and signs
+    id = "57686f20-6973-4974-a13f-204148412121"
+    ascii = "57686f20-6973-4974-3f3f-204148412121"
+
+    sql =
+      "select x::uuid as id, array[x::uuid] as ids, 'sixteen letters\u0007' as words from (select $1::text as x) t"
+
+    for x <- [id, ascii] do
+      {:ok, row} = DB.as(ann["id"], fn -> DB.one(sql, [x]) end)
+      assert row == %{"id" => x, "ids" => [x], "words" => "sixteen letters\u0007"}
+    end
+  end
+
   test "adding is all or nothing, and the same again changes nothing", %{ann: ann, board: b} do
     what = %{
       "origin" => "t",

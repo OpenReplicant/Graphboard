@@ -1,3 +1,27 @@
+defmodule Graphboard.DB.UUID do
+  @moduledoc false
+  # An id is text in this program, and 16 bytes on the way to and from Postgres. Which bytes are one is said by the column's type: by
+  # chance some look like text.
+  use Postgrex.BinaryExtension, send: "uuid_send"
+
+  def encode(_) do
+    quote location: :keep do
+      <<_::288>> = id -> [<<16::signed-32>> | id |> String.replace("-", "") |> Base.decode16!(case: :mixed)]
+    end
+  end
+
+  def decode(_) do
+    quote location: :keep do
+      <<16::signed-32, id::binary-16>> -> unquote(__MODULE__).text(id)
+    end
+  end
+
+  def text(<<a::binary-4, b::binary-2, c::binary-2, d::binary-2, e::binary-6>>),
+    do: Enum.map_join([a, b, c, d, e], "-", &Base.encode16(&1, case: :lower))
+end
+
+Postgrex.Types.define(Graphboard.DB.Types, [Graphboard.DB.UUID])
+
 defmodule Graphboard.DB do
   @moduledoc """
   The one way to Postgres. `as/2` runs a function for a principal: in a transaction, as the role `graphboard_app`, with
@@ -26,7 +50,7 @@ defmodule Graphboard.DB do
 
     Supervisor.init(
       [
-        {Postgrex, conn ++ [name: @pool, pool_size: 8]},
+        {Postgrex, conn ++ [name: @pool, pool_size: 8, types: Graphboard.DB.Types]},
         %{
           id: :notify,
           start: {Postgrex.Notifications, :start_link, [conn ++ [name: Graphboard.DB.Notify, auto_reconnect: true]]}
@@ -72,16 +96,7 @@ defmodule Graphboard.DB do
   def system(sql, params \\ []), do: @pool |> Postgrex.query!(sql, params) |> rows()
 
   defp rows(%{rows: nil}), do: []
-  defp rows(%{columns: columns, rows: rows}), do: for(row <- rows, do: columns |> Enum.zip(row) |> Map.new(&value/1))
-
-  # an id is 16 bytes in Postgres's own form; outside this module it is text
-  defp value({name, <<_::128>> = id}),
-    do: if(String.valid?(id) and String.printable?(id), do: {name, id}, else: {name, uuid(id)})
-
-  defp value(pair), do: pair
-
-  def uuid(<<a::binary-4, b::binary-2, c::binary-2, d::binary-2, e::binary-6>>),
-    do: Enum.map_join([a, b, c, d, e], "-", &Base.encode16(&1, case: :lower))
+  defp rows(%{columns: columns, rows: rows}), do: for(row <- rows, do: columns |> Enum.zip(row) |> Map.new())
 
   defp reason(%{postgres: %{code: :insufficient_privilege}}), do: :forbidden
   defp reason(%{postgres: %{message: message}}), do: message
