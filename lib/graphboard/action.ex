@@ -9,7 +9,8 @@ defmodule Graphboard.Action do
 
   - `of`: the kind of thing (`type`), or a wider one and then all that are narrower, and values that it has (`where`) or has not (`unless`), as in `Graphboard.Expectation`.
   - `inputs`: each a `name`, a `kind` (`text`, `number`, `day`, or `choice` with its `choices`), `about`, and `required` (true). A day may have
-    `"least" => "today"`.
+    `"least" => "today"`, and a text the `most` characters that it may have.
+  - `many` (false): it may wait for a yes more than once for the same thing, with other inputs; what was refused is not proposed again by an agent.
   - `does`, in order: `set` a property `to` a value, as something that was done (`Graphboard.World`), so that it is known since when, by whom, and what
     it was before; or `add` things and links, as `Graphboard.Graph.add/3` takes them. In their texts `{day}` is an input, `{thing.name}` what the thing
     says of itself (`name`, `type`, `key`, or a property), and `{about.name}` the same of the thing that a `Discrepancy` is about; for any other
@@ -33,9 +34,9 @@ defmodule Graphboard.Action do
       DB.as(by, fn ->
         DB.one(
           """
-          insert into graphboard.action (name, type, fits, unless, about, inputs, does) values ($1, $2, $3, $4, $5, $6, $7)
+          insert into graphboard.action (name, type, fits, unless, about, inputs, does, many) values ($1, $2, $3, $4, $5, $6, $7, $8)
           on conflict (name) do update set type = excluded.type, fits = excluded.fits, unless = excluded.unless, about = excluded.about,
-            inputs = excluded.inputs, does = excluded.does
+            inputs = excluded.inputs, does = excluded.does, many = excluded.many
           returning name
           """,
           row
@@ -62,8 +63,9 @@ defmodule Graphboard.Action do
             Enum.all?(inputs, &input?/1) and Enum.uniq_by(inputs, & &1["name"]) == inputs},
          does = List.wrap(s["does"]),
          {_, true} <- {"`does`: each a `set` with `to`, or an `add`", Enum.all?(does, &effect?/1)},
+         {_, true} <- {"`many`: true or false", s["many"] in [nil, true, false]},
          {_, []} <- {"in `does` only inputs that it has", asked(does) -- Enum.map(inputs, & &1["name"])} do
-      {:ok, [s["name"], of["type"], fits, unless, s["about"], inputs, does]}
+      {:ok, [s["name"], of["type"], fits, unless, s["about"], inputs, does, s["many"] == true]}
     else
       {what, _} -> {:error, "an action has #{what}"}
     end
@@ -74,6 +76,7 @@ defmodule Graphboard.Action do
     name =~ ~r/\A[a-z][a-z0-9_]{0,39}\z/ and name not in ~w(title labels by date action) and kind in @kinds and
       text?(i["about"], 300) and
       i["required"] in [nil, true, false] and (i["least"] == nil or (kind == "day" and i["least"] == "today")) and
+      (i["most"] == nil or (kind == "text" and i["most"] in 1..@most_text)) and
       (kind != "choice" or (is_list(i["choices"]) and i["choices"] != [] and Enum.all?(i["choices"], &text?(&1, 200))))
   end
 
@@ -115,7 +118,7 @@ defmodule Graphboard.Action do
     DB.as(by, fn ->
       DB.all(
         """
-        select a.name, a.about, a.inputs, a.does, jsonb_build_object('type', a.type, 'where', a.fits, 'unless', a.unless) as of,
+        select a.name, a.about, a.inputs, a.does, a.many, jsonb_build_object('type', a.type, 'where', a.fits, 'unless', a.unless) as of,
                b.board is not null as on, b.ask, b.propose
           from graphboard.action a left join graphboard.board_action b on b.action = a.name and b.board = $1::text::uuid order by a.name
         """,
@@ -184,6 +187,7 @@ defmodule Graphboard.Action do
           case i do
             %{"kind" => "day"} -> "a day such as 2026-12-31#{if i["least"], do: ", not before today"}"
             %{"kind" => "choice"} -> "one of #{Enum.join(i["choices"], ", ")}"
+            %{"most" => most} -> "text of at most #{most} characters"
             %{"kind" => kind} -> kind
           end
 
@@ -212,7 +216,8 @@ defmodule Graphboard.Action do
       with true <- is_binary(board) || {:error, :not_found},
            {:ok, action} <- action(name),
            {:ok, target, lasting} <- things(board, action, thing),
-           {:ok, inputs} <- inputs(action, spec["inputs"] || %{}) do
+           {:ok, inputs} <- inputs(action, spec["inputs"] || %{}),
+           :ok <- new(action, {inputs, target, lasting}) do
         DB.one(
           "select id, state, name, inputs from graphboard.act_new($1::text::uuid, $2, $3::text::uuid, $4, $5, $6, $7)",
           [board, name, lasting["id"], [target["type"], target["key"]], target["name"], inputs, spec["propose"] == true]
@@ -293,7 +298,7 @@ defmodule Graphboard.Action do
   ## What it is done to
 
   defp action(name) do
-    case DB.one("select name, type, fits, unless, inputs, does from graphboard.action where name = $1", [name]) do
+    case DB.one("select name, type, fits, unless, inputs, does, many from graphboard.action where name = $1", [name]) do
       nil -> {:error, "there is no action called #{name}"}
       action -> {:ok, action}
     end
@@ -400,8 +405,10 @@ defmodule Graphboard.Action do
 
   defp wrong(i, nil), do: if(i["required"] != false, do: "is missing (#{i["about"]})")
 
-  defp wrong(%{"kind" => "text"}, v),
-    do: if(not (is_binary(v) and String.length(v) <= @most_text), do: "is a text of at most #{@most_text} characters")
+  defp wrong(%{"kind" => "text"} = i, v) do
+    most = i["most"] || @most_text
+    if not (is_binary(v) and String.length(v) <= most), do: "is a text of at most #{most} characters"
+  end
 
   defp wrong(%{"kind" => "number"}, v), do: if(not is_number(v), do: "is a number")
   defp wrong(%{"kind" => "choice", "choices" => c}, v), do: if(v not in c, do: "is one of #{Enum.join(c, ", ")}")
@@ -416,6 +423,24 @@ defmodule Graphboard.Action do
         "is a day such as 2026-12-31"
     end
   end
+
+  # one that may be done many times is not done for what is so already: a model would note the same thing each time it hears it
+  defp new(%{"many" => true, "does" => [_ | _] = does}, {_, target, lasting} = from) do
+    so? =
+      Enum.all?(does, fn e ->
+        with %{"set" => property, "to" => value} <- e,
+             {:ok, property} <- filled(property, from),
+             {:ok, value} <- filled(value, from) do
+          own(if(e["on"] == "about", do: lasting, else: target), property) == value
+        else
+          _ -> false
+        end
+      end)
+
+    if so?, do: {:error, "that is so already"}, else: :ok
+  end
+
+  defp new(_, _), do: :ok
 
   ## What it does
 
