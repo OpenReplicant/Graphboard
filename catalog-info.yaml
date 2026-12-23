@@ -1,0 +1,18 @@
+# Graphboard's own map, for Morphogen: its parts, what each promises, and where that is checked. docs/spec.md says it in words.
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: graphboard
+  description: One graph that programs and people write to and read from at once, and that says what changed.
+spec:
+  owner: group:default/openreplicant
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata: {name: openreplicant}
+spec: {type: team, children: []}
+---
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata: {name: graphboard-parts}
+spec: {targets: [./catalog/parts.yaml]}
