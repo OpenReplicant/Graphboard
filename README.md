@@ -19,7 +19,7 @@ and a live page.
   A chat with the agent can be beside it.
 - **People, agents, roles and keys.** What each may see and change is kept by Postgres itself (row security), so no interface can forget it.
   So are passwords and sessions, for signing in to the page.
-- **No model is needed.** Git, decisions, a folder of papers and an agent's ledger state their own links; known names are looked up.
+- **No model is needed.** Git, decisions, a folder of papers, a system's model in SysML and an agent's ledger state their own links; known names are looked up.
 
 It is new (2026-12-22). [docs/spec.md](docs/spec.md) says what each interface promises and what comes next, and
 [catalog-info.yaml](catalog-info.yaml) is the map of its parts.

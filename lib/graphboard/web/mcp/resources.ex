@@ -275,9 +275,10 @@ defmodule Graphboard.Web.MCP.Resources do
 
   def term(t) do
     joins =
-      if t["source"] || t["target"],
-        do: " (from #{t["source"] || "anything"} to #{t["target"] || "anything"})",
-        else: ""
+      case for([a, b] <- t["ends"], do: "from #{a || "anything"} to #{b || "anything"}") do
+        [] -> ""
+        pairs -> " (#{Enum.join(pairs, ", or ")})"
+      end
 
     "- #{t["name"]}#{joins}: #{t["about"]}"
   end

@@ -14,12 +14,15 @@ defmodule Graphboard.Web.API do
   | `POST /forget` | `board` (a name), `nodes` (`[type, key]`), `documents` (uris), or `all`: true for the whole board | how many were forgotten |
   | `POST /recall` | `query`, `boards`, `limit` | `passages`, each with the `uri` of its document and its `place` in it (a page, or the headings above), and what the query `named` |
   | `POST /named` | `text` | the known things it names, each with its `title` and the name of its board, `on` |
-  | `POST /neighbours` | `ids`, `hops` (0 for the things alone), `limit` | `nodes`, each with how many `links` it has, and `edges` |
+  | `POST /neighbours` | `ids`, `hops` (0 for the things alone), `limit`; to follow only some links: `links` (kinds) or `vocabularies`, and `way` (`out`, `in`, `both`) | `nodes`, each with how many `links` it has, and `edges` |
   | `POST /view` | `view` (`about`), `ids` or `text`, `boards`, `max` | `text` |
   | `POST /gql` | `query`, `params` | `rows` |
   | `GET /changes` | `after` (a cursor, or `now`), `limit`, `wait` (seconds, at most 25, when there is nothing new) | `changes`, each with its own `cursor`, and the last `cursor` |
   | `GET /graph` | `boards` (names, with commas), `limit` | `nodes`, `edges` |
   | `GET /terms`, `GET /boards`, `GET /me` | | |
+  | `GET /vocabularies` | | the sets of kinds that there are |
+  | `POST /vocabularies` | `name`, `iri`, `about`, `terms` | adds one or brings it up to date, for an admin (`Graphboard.Vocabulary`) |
+  | `POST /keep` | `board`, `vocabularies` (names) | the board takes only what is of these |
   | `POST /access` | `board`, `principal` (names), `level` (`read`, `write`, `manage` or null) | |
   | `GET /steps` | | the steps, for an admin (`docs/steps.md`) |
   | `POST /steps` | `name`, `runs` (a URL or a built-in), and if need be `wants`, `board`, `key_from`, `active` | the new one |
@@ -33,7 +36,7 @@ defmodule Graphboard.Web.API do
   """
   use Plug.Router
   require Logger
-  alias Graphboard.{Access, Changes, Graph, Step}
+  alias Graphboard.{Access, Changes, Graph, Step, Vocabulary}
 
   plug :match
   plug :dispatch
@@ -91,7 +94,10 @@ defmodule Graphboard.Web.API do
         conn,
         Graph.neighbours(me(conn), List.wrap(conn.body_params["ids"]),
           hops: conn.body_params["hops"],
-          limit: conn.body_params["limit"]
+          limit: conn.body_params["limit"],
+          links: conn.body_params["links"],
+          vocabularies: conn.body_params["vocabularies"],
+          way: conn.body_params["way"]
         )
       )
   )
@@ -122,6 +128,17 @@ defmodule Graphboard.Web.API do
   end
 
   get("/terms", do: answer(conn, Graph.terms(me(conn))))
+  get("/vocabularies", do: answer(conn, Vocabulary.list(me(conn))))
+  post("/vocabularies", do: answer(conn, Vocabulary.add(me(conn), conn.body_params)))
+
+  post("/keep",
+    do:
+      answer(
+        conn,
+        Vocabulary.keep(me(conn), to_string(conn.body_params["board"]), List.wrap(conn.body_params["vocabularies"]))
+      )
+  )
+
   get("/boards", do: answer(conn, {:ok, Access.boards(me(conn))}))
   get("/me", do: answer(conn, {:ok, Access.me(me(conn))}))
 

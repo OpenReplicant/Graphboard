@@ -424,6 +424,32 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
+  name: source-sysml
+  description: 'A model of a system in SysML v2.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/source/sysml.ex'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  consumesApis: [graph-write]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: vocabulary
+  description: 'The kinds of things and links, in sets that a board may keep to.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/vocabulary.ex'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  consumesApis: [access]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
   name: api
   description: 'JSON over HTTP.'
   annotations: {backstage.io/source-location: 'dir:lib/graphboard/web/api.ex'}

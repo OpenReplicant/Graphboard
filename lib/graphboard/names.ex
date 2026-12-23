@@ -1,7 +1,8 @@
 defmodule Graphboard.Names do
   @moduledoc """
   The things that a text names, of those that are known: the second of the cheap steps by which the graph is made, and the
-  first by which a message lights something up. No model: every run of up to six words is looked up among names and keys.
+  first by which a message lights something up. No model: every run of up to six words is looked up among
+  the words for things: names, keys, and the `labels` among their properties.
   """
   alias Graphboard.DB
 
@@ -12,7 +13,7 @@ defmodule Graphboard.Names do
 
   @doc """
   Inside `DB.as/2`: the known things named in `text`, each with the words that name it (`said`), its `title` and its board's name
-  (`on`), longest names first. Of a word like `Cascode#99` or `lib/x.ex` the parts are looked at when the whole is not known.
+  (`on`), the longest words first. Of a word like `Cascode#99` or `lib/x.ex` the parts are looked at when the whole is not known.
   """
   def in_text(text) do
     runs = runs(text)
@@ -33,12 +34,9 @@ defmodule Graphboard.Names do
         found =
           DB.all(
             """
-            select n.id, n.type, n.key, n.name, n.props->>'title' as title, n.board, b.name as on, x.said
-              -- two joins, not one with an `or`: that compared every word with every thing there is
-              from (select x.said, n.id from unnest($1::text[]) x(said) join graphboard.node n on lower(n.name) = x.said
-                    union select x.said, n.id from unnest($1::text[]) x(said) join graphboard.node n on lower(n.key) = x.said) x
-              join graphboard.node n on n.id = x.id join graphboard.board b on b.id = n.board
-             where n.status <> 'retired' order by length(n.name) desc, n.name, n.id limit 500
+            select n.id, n.type, n.key, n.name, n.props->>'title' as title, n.board, b.name as on, l.text as said
+              from graphboard.label l join graphboard.node n on n.id = l.node join graphboard.board b on b.id = n.board
+             where l.text = any($1) and n.status <> 'retired' order by length(l.text) desc, n.name, n.id limit 500
             """,
             [names]
           )
