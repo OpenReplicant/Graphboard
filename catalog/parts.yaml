@@ -186,6 +186,20 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: API
 metadata:
+  name: actions
+  description: 'what a board has turned on is done by who may, or waits for the yes of a person; all or nothing, and each with who and when'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh test/action_test.exs
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
   name: http-api
   description: 'the interfaces above as JSON over HTTP, with a key'
 spec:
@@ -525,6 +539,20 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
+  name: action
+  description: 'What may be done about a thing, what is proposed, and what was decided.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/action.ex'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  providesApis: [actions]
+  consumesApis: [access, graph-write, world]
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
   name: api
   description: 'JSON over HTTP.'
   annotations: {backstage.io/source-location: 'dir:lib/graphboard/web/api.ex'}
@@ -534,7 +562,7 @@ spec:
   owner: group:default/openreplicant
   system: graphboard
   providesApis: [http-api]
-  consumesApis: [graph-write, recall, traverse, view, changes, steps, world, expectations]
+  consumesApis: [graph-write, recall, traverse, view, changes, steps, world, expectations, actions]
   dependsOn: [component:default/sessions]
 ---
 apiVersion: backstage.io/v1alpha1

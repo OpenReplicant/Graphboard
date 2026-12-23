@@ -56,6 +56,9 @@ about how long a passage is, in what is added from then on.
 What should be so is said once and then watched, of anything in the graph: an invoice is paid within 30 days, each part has an owner, what runs works,
 payments go on coming ([docs/spec.md](docs/spec.md#what-should-be-so-and-is-not)). `GRAPHBOARD_TIME_ZONE`, such as `America/Los_Angeles`, says where a day begins (UTC).
 
+What may be done about it is an action: `expect it later` and `draft a follow-up` come with it, and a board turns on those it wants. An agent proposes, a person says yes
+or no, and each is kept with who and when ([docs/spec.md](docs/spec.md#what-may-be-done-about-it)). Nothing is sent to anybody yet.
+
 Programs use the API in `lib/graphboard/web/api.ex`, with the key as a bearer token:
 
     POST /api/add         {"board": "work", "nodes": [{"type": "Project", "key": "x", "name": "X"}], "edges": [], "documents": []}

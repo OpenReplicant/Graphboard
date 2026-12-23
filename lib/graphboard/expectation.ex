@@ -26,6 +26,9 @@ defmodule Graphboard.Expectation do
   - `alike`: a property by which things are compared, so that what is late comes with how it usually goes, for this customer.
   - `active`: false ends it.
 
+  A thing of which somebody said when it will be so has that day in its property `expected by: NAME`, the name of the expectation. Until it has passed the
+  thing is `waiting`; the action `expect it later` sets it (`Graphboard.Action`). Whether it was in time is still told by the first day (`first_due`).
+
   When what it names (`key`, `part_of`) is not on the board, `error` says so.
 
   A property is what was last observed of the thing (`Graphboard.World.observe/3`), or what it says itself: in its `cells`, when it is a row, or among its
@@ -232,6 +235,8 @@ defmodule Graphboard.Expectation do
               do: %{"from" => l["started"], "due" => l["due"], "days_late" => Date.diff(today, l["due"])},
               else: %{}
           )
+          # it was to be later, and that day has passed too
+          |> Map.merge(if(l["first_due"] != l["due"], do: %{"first_due" => l["first_due"]}, else: %{}))
           |> Map.merge(
             if l["alike"], do: %{"alike" => Map.put(usually(alike[l["alike"]]), "is", l["alike"])}, else: %{}
           )

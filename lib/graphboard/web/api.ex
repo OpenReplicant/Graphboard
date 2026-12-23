@@ -26,6 +26,12 @@ defmodule Graphboard.Web.API do
   | `POST /learn`, `POST /score` | `board` | links that were missing or promise what never comes; how good the predictions were |
   | `POST /expectations` | `board`, `expectation` (`Graphboard.Expectation`); with `"try": true` in it nothing is kept | how it stands now, as `/standing` |
   | `POST /standing` | `board`, and if need be the `name` of one | of each expectation how many things are met, waiting, late, missing or not understood, how long it usually takes, and the `discrepancies` |
+  | `GET /actions` | `board`, if need be | what may be done about things, and for that board how each is turned on (`Graphboard.Action`) |
+  | `POST /actions` | `action` | adds one or brings it up to date, for an admin |
+  | `POST /allow` | `board`, `action` (a name), `on`, `ask` (`agents`, `everyone`), `propose` (`write`, `read`) | turns it on for the board, or off |
+  | `POST /act` | `board`, `action`, `thing` (an id or `[type, key]`), `inputs`, `propose` | the act: `done`, or `proposed` when it waits for a yes |
+  | `GET /acts` | `board`, `state` (`proposed`, `done`, `dismissed`), if need be | what was done and by whom, the newest first |
+  | `POST /decide` | `act` (its id), `yes`, and if need be `inputs` that are to be another, and `why` | the act |
   | `GET /vocabularies` | | the sets of kinds that there are |
   | `POST /vocabularies` | `name`, `iri`, `about`, `terms` | adds one or brings it up to date, for an admin (`Graphboard.Vocabulary`) |
   | `POST /keep` | `board`, `vocabularies` (names) | the board takes only what is of these |
@@ -42,7 +48,7 @@ defmodule Graphboard.Web.API do
   """
   use Plug.Router
   require Logger
-  alias Graphboard.{Access, Changes, Expectation, Graph, Step, Vocabulary, World}
+  alias Graphboard.{Access, Action, Changes, Expectation, Graph, Step, Vocabulary, World}
 
   plug :match
   plug :dispatch
@@ -108,6 +114,24 @@ defmodule Graphboard.Web.API do
 
   post("/expectations", do: on(conn, &Expectation.set(me(conn), &1, conn.body_params["expectation"])))
   post("/standing", do: on(conn, &Expectation.standing(me(conn), &1, conn.body_params["name"])))
+
+  get("/actions", do: on_or_all(conn, &Action.list(me(conn), &1)))
+  post("/actions", do: answer(conn, Action.define(me(conn), conn.body_params["action"])))
+  post("/allow", do: on(conn, &Action.allow(me(conn), &1, to_string(conn.body_params["action"]), conn.body_params)))
+  post("/act", do: on(conn, &Action.act(me(conn), &1, conn.body_params)))
+
+  get "/acts" do
+    state = Plug.Conn.fetch_query_params(conn).query_params["state"]
+    on_or_all(conn, &Action.acts(me(conn), &1, state))
+  end
+
+  post "/decide" do
+    p = conn.body_params
+
+    if is_boolean(p["yes"]) and Graph.uuid?(p["act"]),
+      do: answer(conn, Action.decide(me(conn), p["act"], p["yes"], p)),
+      else: answer(conn, {:error, "it takes the id of an `act`, and `yes` as true or false"})
+  end
 
   post("/named",
     do:
@@ -198,6 +222,18 @@ defmodule Graphboard.Web.API do
     case Enum.find(Access.boards(me(conn)), &(&1["name"] == conn.body_params["board"])) do
       nil -> answer(conn, {:error, :not_found})
       board -> answer(conn, fun.(board["id"]))
+    end
+  end
+
+  # the board that the address names, or none
+  defp on_or_all(conn, fun) do
+    case Plug.Conn.fetch_query_params(conn).query_params["board"] do
+      name when name in [nil, ""] ->
+        answer(conn, fun.(nil))
+
+      name ->
+        board = Enum.find(Access.boards(me(conn)), &(&1["name"] == name))
+        answer(conn, if(board, do: fun.(board["id"]), else: {:error, :not_found}))
     end
   end
 

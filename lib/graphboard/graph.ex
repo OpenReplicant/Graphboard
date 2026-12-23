@@ -832,5 +832,6 @@ defmodule Graphboard.Graph do
         """)
       end)
 
-  defp uuid?(id), do: is_binary(id) and id =~ ~r/\A[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\z/
+  @doc false
+  def uuid?(id), do: is_binary(id) and id =~ ~r/\A[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\z/
 end

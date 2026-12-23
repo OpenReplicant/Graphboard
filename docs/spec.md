@@ -40,6 +40,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | `recall` | the passages that fit a question best: by words, by likeness when there is an embedder, by the things it names; each with its document and where it stands in it (`place`: a page, or the headings above it); no more of one document than `per_document`, when given | tests; the look-up questions and the conversation questions, against Cognee |
 | `neighbours` | what is linked to these things, a few links out; or along chosen links only, one way, to the end | tests |
 | `vocabularies` | a link joins only what its term allows, and a board that keeps to some vocabularies gets nothing of another | tests |
+| `actions` | what a board has turned on is done by who may, or waits for the yes of a person; all or nothing, and each with who and when | tests, with several who say yes at once |
 | `world` | what follows from a value is predicted when it is seen, and counted as held or not only when somebody looked; a link is learned only as `provisional`, never again once a person took it back | tests; a trial on copies of a real stack |
 | `view` | text for a model, with where each line is from | tests |
 | `changes` | every change, in order, none missed, from any place in the stream | tests, with transactions that overlap |
@@ -187,6 +188,27 @@ third example.
 
 **Tried on 2026-12-23** with made-up data. 2,000 quotes, 1,171 invoices and 1,069 payments in watched .csv files: 41 late and 61 waiting, as counted from the files by other means, and a
 payment written in the file ended the discrepancy of its invoice in 6 s. 5,000 invoices and 4,450 payments: right, in about 1 s, just after they were added.
+
+## What may be done about it
+
+An **action** (`lib/graphboard/action.ex`, `priv/sql/018_actions.sql`) is of a kind of thing, or of a wider kind and then of all that are narrower. It is said once, by
+an admin: what it is given, when it fits, and what it does. **A board turns on those it wants.** The same action is a button on the page and a call for an agent
+(`POST /api/act`), with the same rules.
+
+| Comes with it | For | Does |
+| --- | --- | --- |
+| `expect it later` | anything late or missing | it is waited for until the day that was named; whether it was in time is still told by the first day |
+| `draft a follow-up` | anything late or missing | nothing but keep the words that a person said yes to: **nothing is sent** |
+
+- **Who asks.** What an agent does waits for the yes of a person (`ask`: `agents`), or what everyone does waits for that of another person (`everyone`). A
+  board may let those who only read propose (`propose`: `read`), so an agent needs no right to change anything.
+- **A yes** takes `write` and is a person's. What is done is done with that person's rights, all or nothing, and only if it still fits: what was paid meanwhile is
+  not late any more. The words may be changed before the yes, and what was proposed is kept beside them.
+- **What is kept.** `GET /api/acts` has each with who, when, why and how it was decided, also a no. What was done is an `Action` in the graph too (PROV's activity),
+  `about` the thing. The list is what counts, since whoever may write may change what is in the graph. Forgetting the thing forgets both.
+- **What it can do** so far is set a property, which keeps what it was before and since when, and add things and links. It does not remove, undo, send, or act on
+  many things or on none.
+- **An agent that may write can still write past an action**, with `add` or `observe`. One that is to go through actions gets `read`.
 
 ## A folder of papers
 

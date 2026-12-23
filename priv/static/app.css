@@ -16,7 +16,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
 [hidden] { display: none !important; }
 * { scrollbar-width: thin; scrollbar-color: #324054 transparent; }
-input, select { width: 100%; font: inherit; color: var(--text); background: var(--ground); border: 1px solid var(--edge); border-radius: 8px; padding: 8px 12px; }
+input, select, textarea { width: 100%; font: inherit; color: var(--text); background: var(--ground); border: 1px solid var(--edge); border-radius: 8px; padding: 8px 12px; }
 input::placeholder { color: var(--quiet); }
 .quiet { font-size: 13px; color: var(--quiet); }
 .count { color: var(--quiet); font-weight: 400; font-variant-numeric: tabular-nums; }
@@ -183,7 +183,7 @@ footer.bar > .plain { margin-left: auto; }
 .do:hover { filter: brightness(1.1); }
 .wrong { color: #ffa79b; }
 label { font-size: 14px; color: var(--quiet); }
-label input, label select { display: block; margin-top: 4px; font-size: 15px; }
+label input, label select, label textarea { display: block; margin-top: 4px; font-size: 15px; }
 .sign-in { display: grid; place-items: center; padding: 16px; }
 .sign-in .card { width: min(360px, 100%); display: grid; gap: 16px; padding: 24px; }
 .sign-in h1 { font-size: 21px; }
@@ -216,3 +216,8 @@ label input, label select { display: block; margin-top: 4px; font-size: 15px; }
 .row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; margin: 12px 0; }
 .row label { flex: 1 1 140px; }
 .row .do { flex: none; padding: 9px 18px; }
+#actions details { border-top: 1px solid var(--edge); padding: 8px 0; }
+#actions summary { cursor: pointer; }
+#actions form, #waiting form { display: grid; gap: 10px; margin-top: 8px; }
+#waiting form + form { margin-top: 18px; border-top: 1px solid var(--edge); padding-top: 14px; }
+textarea { field-sizing: content; resize: none; overflow-wrap: anywhere; }
