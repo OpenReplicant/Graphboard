@@ -23,6 +23,16 @@ defmodule Graphboard.Changes do
     end
   end
 
+  @doc "The last changes that `principal` may see, up to `most`, oldest first; with a time, only those from then on."
+  def last(principal, from \\ nil, most \\ 500) do
+    sql = """
+    select seq, at, board, op, what, id, by, data from graphboard.change
+     where $1::timestamptz is null or at >= $1 order by tx desc, seq desc limit $2
+    """
+
+    with {:ok, rows} <- DB.as(principal, fn -> DB.all(sql, [from, min(most, @most)]) end), do: {:ok, Enum.reverse(rows)}
+  end
+
   @doc "As `since/3`; when there is nothing, waits up to `ms` for something."
   def wait(principal, cursor, most, 0), do: since(principal, cursor, most)
 

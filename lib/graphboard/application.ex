@@ -21,6 +21,7 @@ defmodule Graphboard.Application do
             {Phoenix.PubSub, name: Graphboard.PubSub},
             Graphboard.SignIn,
             Graphboard.Changes,
+            Graphboard.Glow,
             Graphboard.Index,
             Graphboard.Web.Endpoint.child()
           ]
