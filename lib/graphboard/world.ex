@@ -16,7 +16,7 @@ defmodule Graphboard.World do
 
   When two things are done at almost the same time, what follows is counted for both.
   """
-  alias Graphboard.{DB, Graph}
+  alias Graphboard.{Belief, DB, Graph}
 
   # so many times it counts as if the wider group had been seen; and what a rule is worth before it was ever used
   @weight 2
@@ -38,6 +38,31 @@ defmodule Graphboard.World do
   @doc false
   # as `observe/3`, inside `Graphboard.DB.as/2`
   def told(board, seen) do
+    ids = Graph.ids(board, Enum.map(seen, & &1["thing"]))
+
+    # where others have said what it is, to have looked is one more word on it; what is done is so (`Graphboard.Belief`)
+    {said, seen} =
+      Enum.split_with(seen, fn o ->
+        o["acted"] != true and is_binary(o["value"]) and is_binary(o["property"]) and ids[o["thing"]] != nil and
+          Belief.heard?(board, ids[o["thing"]], o["property"])
+      end)
+
+    with %{} = done <- kept(board, seen),
+         stated when is_list(stated) <- if(said == [], do: [], else: Belief.stated(board, said)) do
+      for %{"acted" => true, "property" => "answer", "value" => answer} = o <- seen, question?(ids[o["thing"]]) do
+        Belief.answered(board, ids[o["thing"]], answer)
+      end
+
+      Map.update!(done, "changed", &(&1 + length(stated)))
+    end
+  end
+
+  defp question?(id),
+    do: DB.one("select type = 'Question' as yes from graphboard.node where id = $1::text::uuid", [id])["yes"]
+
+  @doc false
+  # what is so from now on, whoever says what
+  def kept(board, seen) do
     known = Graph.ids(board, Enum.map(seen, & &1["thing"]))
 
     with [] <- for(%{"thing" => t} <- seen, known[t] == nil, do: t),

@@ -612,7 +612,7 @@ defmodule Graphboard.Graph do
     about =
       """
       select e.source, e.target from graphboard.edge e join graphboard.node n on n.id = e.source
-       where e.source = any($1::text[]::uuid[]) and e.relation = 'about' and e.status <> 'retired' and n.type = 'Discrepancy' and e.board = n.board
+       where e.source = any($1::text[]::uuid[]) and e.relation = 'about' and e.status <> 'retired' and n.type in ('Discrepancy', 'Question') and e.board = n.board
       """
       |> DB.all([Enum.filter(ids, &uuid?/1)])
       |> Map.new(&{&1["source"], &1["target"]})
@@ -716,6 +716,9 @@ defmodule Graphboard.Graph do
         facts -> ["- #{facts |> Enum.take(12) |> Enum.map_join("; ", &(&1 |> line() |> shorten(200)))}"]
       end
 
+    # what is said of it that does not agree
+    told = if boards == nil or n["board"] in boards, do: Graphboard.Belief.lines(n["board"], n["id"]), else: []
+
     # what was last seen of it
     now =
       for o <-
@@ -728,7 +731,7 @@ defmodule Graphboard.Graph do
 
     [
       "**#{line(n["name"])}** (#{n["type"]})#{title}"
-      | may ++ called ++ cells ++ facts ++ now ++ Enum.take(said, 1) ++ links ++ Enum.drop(said, 1)
+      | may ++ called ++ cells ++ facts ++ now ++ told ++ Enum.take(said, 1) ++ links ++ Enum.drop(said, 1)
     ]
   end
 

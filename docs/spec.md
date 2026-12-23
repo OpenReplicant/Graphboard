@@ -189,6 +189,34 @@ third example.
 **Tried on 2026-12-23** with made-up data. 2,000 quotes, 1,171 invoices and 1,069 payments in watched .csv files: 41 late and 61 waiting, as counted from the files by other means, and a
 payment written in the file ended the discrepancy of its invoice in 6 s. 5,000 invoices and 4,450 payments: right, in about 1 s, just after they were added.
 
+## Who says so, and what is believed
+
+`lib/graphboard/belief.ex`, `priv/sql/021_belief.sql`, over the API. No model. A sheet says that an invoice is 900 and a mail says 620: which is it?
+
+    POST /api/state     {"board": "papers", "said": [{"thing": ["Row", "..."], "property": "Amount", "value": "620", "source": ["Author", "ada@bell.example"],
+                         "evidence": "office/ada.eml", "sure": 0.9, "at": "2026-12-21"}]}
+    POST /api/believed  {"board": "papers", "thing": ["Row", "..."], "property": "Amount"}     and "known" or "valid", a moment
+    POST /api/belief    {"board": "papers", "resolve": "weighed", "half_life": 90}             how the board settles it; without any of these: how it does
+    POST /api/trust     {"board": "papers", "who": ["Author", "ada@bell.example"], "trust": 0.9}
+    POST /api/sources   {"board": "papers"}                                                    how far each is trusted, and how often they were right
+
+- **What was said stays**: by whom (`source`, a thing; else whoever tells it), from where, how sure, when it was said and when it was known here. So it can be asked what
+  was believed on a day (`known`), and what was so on a day (`valid`). It can be taken back, and is forgotten with the thing or with its source.
+- **How it is settled** is for the board to choose (`resolve`). `newest`, unless something else is chosen: the last word counts. `trusted`: the word of the most trusted.
+  `weighed`: all of it together, by Dempster's rule. One source alone is believed as far as it is trusted; two that agree, more; those that do not agree take from each other.
+- **Settings**, beside that: `margin` (0.1: ahead by less is not settled; not for `newest`), `trust` (0.8: in whom nothing is known of), `weight` (2: as many answers as that counts for) and
+  `half_life` (in days; none).
+- **Trust moves** with what was answered: (trust at first × `weight` + times right) / (`weight` + times answered). Only an answer counts, never what is believed, which would prove itself.
+- **Copies count once**: statements with the same `evidence` are one word. Two papers that copy a third without saying so are two.
+- **What is not settled** stays as it was, and is a `Question` in the graph, `about` the thing, with the answers there are. A step that `wants` it is told. The action `answer it` ends it; then the
+  open questions are looked at again, since the trust in some has moved. What was said before an answer counts no more; what is said later does.
+- **What is believed is an observation**, so expectations, rules and views go by it. Where something was stated of a property, an `observe` of it is one more statement; an act is so.
+- **It is worked out when something is said, answered or set**, not as time goes by: with a `half_life` a question can stay open longer than it must.
+- **Belief gives no rights.** To state takes `write`, to choose how it is settled and whom to trust takes `manage`. Whoever may write may name any source; `by` is who it was, and trust set for them counts too.
+
+**What it does not do yet**: the sources that are loaded (folders, tables, mails) state nothing here, and of what they say of a thing the last one loaded still counts. Links are not
+stated. Trust is one number for all that a source speaks of. How well each way finds what is right has not been measured.
+
 ## What may be done about it
 
 An **action** (`lib/graphboard/action.ex`, `priv/sql/018_actions.sql`, `020_action_changed.sql`) is of a kind of thing, or of a wider kind and then of all that are narrower. It is said once, by

@@ -47,7 +47,7 @@ defmodule Graphboard.SignInTest do
       :ok
     end
 
-    @tables ~w(node edge document passage mention board access principal member term password failed session expectation observation act board_action)
+    @tables ~w(node edge document passage mention board access principal member term password failed session expectation observation act board_action statement trust verdict belief_rule)
 
     test "reads no board, key, password or session by itself", %{ann: ann} do
       assert [%{"session_user" => "graphboard_server", "current_user" => "graphboard_server"}] =

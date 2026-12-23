@@ -17,6 +17,15 @@ defmodule Graphboard.AccessTest do
     {:ok, _} = Graphboard.World.rule(ann["id"], b, rule)
     seen = %{"thing" => ["Thing", "secret#{n}"], "property" => "works", "value" => "as the secret#{n} does"}
     {:ok, _} = Graphboard.World.observe(ann["id"], b, [seen])
+
+    said = %{
+      "thing" => ["Thing", "secret#{n}"],
+      "property" => "worth",
+      "value" => "secret#{n}",
+      "source" => ["Thing", "other#{n}"]
+    }
+
+    {:ok, _} = Graphboard.Belief.state(ann["id"], b, [said])
     due = %{"name" => "done", "of" => %{"type" => "Thing"}, "from" => "began", "days" => 1, "until" => "ended"}
     {:ok, _} = Graphboard.Expectation.set(ann["id"], b, due)
     {:ok, _} = Graphboard.Action.allow(ann["id"], b, "draft a follow-up")
@@ -83,6 +92,12 @@ defmodule Graphboard.AccessTest do
         {:error, :not_found} -> nil
       end
 
+    believed =
+      with {:ok, what} <- Graphboard.Belief.of(bob["id"], board_of(id), id, "worth"), do: what, else: (_ -> nil)
+
+    {:ok, sources} = Graphboard.Belief.sources(bob["id"], board_of(id))
+    assert believed == nil == (sources == [])
+
     {:ok, standing} = Graphboard.Expectation.standing(bob["id"], board_of(id))
 
     {:ok, due} =
@@ -118,6 +133,7 @@ defmodule Graphboard.AccessTest do
         kept,
         expected,
         observed,
+        believed,
         standing,
         due,
         acts,

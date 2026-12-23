@@ -118,10 +118,12 @@ defmodule Graphboard.ExpectationTest do
     put(ann, b, "invoices", [{"I-1", %{"Issued" => ago(50), "Paid on" => ago(1)}}, {"I-2", %{"Issued" => ago(45)}}])
     wait_for(fn -> discrepancies(ann, b) == ["invoices!I-2"] end)
 
-    # it is a change like any other
-    {:ok, %{"changes" => changes}} = Changes.since(ann["id"], cursor)
-    assert Enum.any?(changes, &(&1["op"] == "added" and &1["data"]["type"] == "Discrepancy"))
-    assert Enum.any?(changes, &(&1["op"] == "removed" and &1["data"]["type"] == "Discrepancy"))
+    # it is a change like any other; what is new is held back while something older is still being written, here by another test
+    wait_for(fn ->
+      {:ok, %{"changes" => changes}} = Changes.since(ann["id"], cursor)
+      ops = for %{"op" => op, "data" => %{"type" => "Discrepancy"}} <- changes, do: op
+      "added" in ops and "removed" in ops
+    end)
 
     # a date that was wrong
     put(ann, b, "invoices", [{"I-2", %{"Issued" => ago(60)}}])
