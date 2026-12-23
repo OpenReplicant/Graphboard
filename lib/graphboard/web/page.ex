@@ -26,17 +26,15 @@ defmodule Graphboard.Web.Page do
         for {who, things} <- Glow.subscribe(id), do: send(self(), {Glow, who, things})
       end
 
-    {:ok, terms} = Graph.terms(id)
-
     {:ok,
-     assign(socket,
+     socket
+     |> assign(
        page_title: "Graphboard",
        me: Access.me(id),
        beside: Companion.beside(id),
        beside?: false,
        boards: boards,
        hidden: [],
-       kinds: for(%{"kind" => "thing"} = t <- terms, do: t["name"]),
        query: "",
        found: nil,
        open: nil,
@@ -48,7 +46,8 @@ defmodule Graphboard.Web.Page do
        since: nil,
        glow: if(glow, do: %{}),
        periods: @periods
-     )}
+     )
+     |> legend()}
   end
 
   @impl true
@@ -56,8 +55,7 @@ defmodule Graphboard.Web.Page do
     if String.trim(query) == "" do
       {:noreply, s |> assign(query: "", found: nil) |> push_event("asked", %{ids: nil})}
     else
-      shown = for b <- s.assigns.boards, b["name"] not in s.assigns.hidden, do: b["name"]
-      {:ok, found} = Graph.recall(s.assigns.me["id"], query, boards: shown, limit: 6)
+      {:ok, found} = Graph.recall(s.assigns.me["id"], query, boards: shown(s), limit: 6)
 
       {:noreply,
        s |> assign(query: query, found: found) |> push_event("asked", %{ids: Enum.map(found["named"], & &1["id"])})}
@@ -69,7 +67,7 @@ defmodule Graphboard.Web.Page do
 
   def handle_event("board", %{"name" => name}, s) do
     hidden = if name in s.assigns.hidden, do: List.delete(s.assigns.hidden, name), else: [name | s.assigns.hidden]
-    {:noreply, s |> assign(hidden: hidden) |> push_event("hide", %{boards: hidden})}
+    {:noreply, s |> assign(hidden: hidden) |> legend() |> push_event("hide", %{boards: hidden})}
   end
 
   # the list of what changed, over what is open
@@ -126,11 +124,20 @@ defmodule Graphboard.Web.Page do
     boards = Access.boards(s.assigns.me["id"])
     new = Enum.map(boards, & &1["id"]) -- Enum.map(s.assigns.boards, & &1["id"])
     Enum.each(new, &Changes.subscribe/1)
-    s = assign(s, boards: boards)
+    s = s |> assign(boards: boards) |> legend()
     {:noreply, if(new == [], do: s, else: push_event(s, "again", %{}))}
   end
 
   def handle_info(_, s), do: {:noreply, s}
+
+  # the names of the boards that are not hidden
+  defp shown(s), do: for(b <- s.assigns.boards, b["name"] not in s.assigns.hidden, do: b["name"])
+
+  # the legend names only the kinds of the things that are in the picture
+  defp legend(s) do
+    {:ok, kinds} = Graph.kinds(s.assigns.me["id"], shown(s))
+    assign(s, kinds: kinds)
+  end
 
   defp changed(changes, s) do
     me = s.assigns.me["id"]

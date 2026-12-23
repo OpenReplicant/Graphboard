@@ -130,7 +130,8 @@ footer.bar { bottom: 10px; z-index: 2; font-size: 13px; }
 .boards button { flex: none; padding: 6px 10px; border-radius: 8px; color: var(--text); }
 .boards button:hover { background: #1b2431; }
 .boards button[aria-pressed=false] { color: var(--quiet); text-decoration: line-through; }
-.legend { list-style: none; display: none; flex-wrap: wrap; gap: 2px 14px; margin-left: 10px; color: var(--quiet); }
+/* it takes only the room that the boards leave, so that their counts stay in sight */
+.legend { list-style: none; display: none; flex: 1 1 0; min-width: 0; overflow: hidden; flex-wrap: wrap; gap: 2px 14px; margin-left: 10px; color: var(--quiet); }
 .legend li { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 footer.bar > .plain { margin-left: auto; }
 :where(.chip, .kind, .legend li) { --k: var(--Thing); }

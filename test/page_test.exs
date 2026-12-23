@@ -205,6 +205,20 @@ defmodule Graphboard.PageTest do
     refute render(bobs) =~ "new#{n}"
   end
 
+  test "the legend names the kinds that are in the picture, and follows it", %{ann: ann, board: b, n: n} do
+    page = open(ann)
+    assert has_element?(page, ".legend li.k-Thing")
+    refute has_element?(page, ".legend li.k-Decision")
+    {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [%{"type" => "Decision", "key" => "d#{n}", "name" => "d#{n}"}]})
+    assert Enum.any?(1..60, fn _ -> has_element?(page, ".legend li.k-Decision") || (Process.sleep(50) && false) end)
+    render_click(page, "board", %{"name" => "anns#{n}"})
+    refute has_element?(page, ".legend li")
+    render_click(page, "board", %{"name" => "anns#{n}"})
+    assert has_element?(page, ".legend li.k-Decision")
+    {:ok, _} = Graph.forget(ann["id"], "anns#{n}", %{"nodes" => [["Decision", "d#{n}"]]})
+    assert Enum.any?(1..60, fn _ -> !has_element?(page, ".legend li.k-Decision") || (Process.sleep(50) && false) end)
+  end
+
   # what others did just before may be told with it, or by itself first
   defp pushed_by(page, name) do
     assert_push_event page, "changed", %{"by" => by}, 3_000
