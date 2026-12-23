@@ -37,7 +37,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | --- | --- | --- |
 | `add` | things, links and documents in one call, all or nothing; the same call again changes nothing | tests |
 | `forget` | things, links and documents are gone, with their links and words, also from the change log, which keeps only that something of that kind was there, and who removed it when | tests |
-| `recall` | the passages that fit a question best: by words, by likeness when there is an embedder, by the things it names; each with its document and where it stands in it (`place`: a page, or the headings above it) | tests; the look-up questions, against Cognee |
+| `recall` | the passages that fit a question best: by words, by likeness when there is an embedder, by the things it names; each with its document and where it stands in it (`place`: a page, or the headings above it); no more of one document than `per_document`, when given | tests; the look-up questions and the conversation questions, against Cognee |
 | `neighbours` | what is linked to these things, a few links out; or along chosen links only, one way, to the end | tests |
 | `vocabularies` | a link joins only what its term allows, and a board that keeps to some vocabularies gets nothing of another | tests |
 | `world` | what follows from a value is predicted when it is seen, and counted as held or not only when somebody looked; a link is learned only as `provisional`, never again once a person took it back | tests; a trial on copies of a real stack |
@@ -171,6 +171,33 @@ The step `embed` gives each passage a vector, one at a time, on the boards where
 waits 1 s at most; without it, words and names answer alone. The 60 nearest passages are a third ranking beside those two, joined by reciprocal rank.
 Whoever may read fewer than 20,000 passages has each of them compared (0.05 s for 6,600). Above that the index (HNSW) is used, which holds everyone's passages
 and drops afterwards what may not be read; it goes on looking until it has 60, but a few that lie far from all others may be missed.
+
+## The memory of an assistant
+
+What was said to an assistant is on a board of its own, `conversations`: for each exchange a `Turn` and a document, `ledger:NAME/SEQ`, with the words
+"On DATE PERSON wrote: ... The assistant answered: ...", each side cut at 3,000 characters. Cascode writes it as it goes
+(`Cascode.System2.Graphboard`), and `bin/graphboard-load URL ledger FILE NAME PERSON` reads the same from the loop's ledger, under the same names and in
+the same words, so either may come first and nothing is there twice. An answer that was called bad is left out, or forgotten. The assistant is an
+`agent` with a key of its own and `write` on that board only; `embed` needs `write` there too.
+
+**Measured on 2026-12-23 against Cognee 1.6.12,** as Substrate has it, with the same embedder: 150 questions of LongMemEval (those whose evidence is
+known), all their conversations in one memory of 1,651 exchanges. Settings were chosen on 50 of them; these are the other 100. Counted is what the model is
+given, cut where Cascode cuts it:
+
+| | Cognee | Graphboard |
+| --- | --- | --- |
+| with a message, 4,000 characters: an exchange with the evidence is there | 53 of 100 | 69 of 100 |
+| the answer is there, word for word (44 questions where that can be checked) | 25 | 30 |
+| for the tool `recall`, 8,000 characters: an exchange with the evidence is there | 63 of 100 | 80 of 100 |
+| the answer is there, word for word | 34 | 34 |
+
+- Of an exchange only the best piece is given (`per_document: 1`), 4 with a message and 10 for `recall`. Without that bound the answer was there for 17 of the
+  22 questions that could be checked among the 50, with it for 21.
+- Without vectors the first three passages had the evidence for 33 of the 50, with them for 39.
+- Part of the difference is size: Cognee gives an exchange whole, so fewer fit. With 16,000 characters Cognee's ten had the answer for 38 of 44, Graphboard's
+  for 34, since a piece can be the wrong half of an exchange.
+- Not measured: Cognee's search over its graph (its passages were asked for, which did better on the look-up questions), and how good the answers of a model
+  are with either.
 
 ## Milestones
 
