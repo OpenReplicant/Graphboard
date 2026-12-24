@@ -197,6 +197,26 @@ defmodule Graphboard.Action do
     "\"#{name}\"#{if action["called"], do: " (as #{action["called"]})"}: #{about}#{if given != "", do: " Inputs: #{given}."}#{if action["waits"], do: " It then waits for the yes of a person."}"
   end
 
+  @doc false
+  # inside `DB.as/2`: what waits for a yes about this thing, and what was refused, of each the newest ten
+  def asked_of(thing) do
+    DB.all(
+      """
+      select action, inputs, state from (select a.*, row_number() over (partition by a.state order by a.at desc) as n
+        from graphboard.act a where a.node = $1::text::uuid and a.state in ('proposed', 'dismissed')) a
+       where n <= 10 order by state desc, at desc
+      """,
+      [thing]
+    )
+  end
+
+  @doc "What waits or was refused, as one line for a model."
+  def asked_in_words(%{"action" => name, "inputs" => inputs, "state" => state}) do
+    given = Enum.map_join(Enum.sort(inputs), "; ", fn {k, v} -> "#{k}: #{v}" end)
+
+    "#{if state == "proposed", do: "proposed already, and waits for a yes", else: "proposed before, and refused"}: \"#{name}\"#{if given != "", do: ", #{given}"}"
+  end
+
   @doc "Whether anything at all may be done on a board that this one may read."
   def any?(by) do
     match?(

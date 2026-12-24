@@ -582,7 +582,7 @@ defmodule Graphboard.Graph do
   first what a source wrote about the thing itself, then the newest that names it. `"boards"` (names) keeps to what is on those. `"max"`
   (4,000) caps the characters: each thing gets an equal part, and what one leaves goes to the next; whole lines are left out, from the end.
   After a `Discrepancy` comes the thing that it is about. With `"actions" => true` each is told with what may be done about it by the one who
-  asks (`Graphboard.Action`).
+  asks (`Graphboard.Action`), what was proposed and waits for a yes, and what was refused.
   """
   def view(principal, name, params)
 
@@ -652,9 +652,11 @@ defmodule Graphboard.Graph do
   defp may(n, asked, true) do
     others = for %{"id" => id} <- asked, id != n["id"], do: id
 
-    for a <- Action.may_be_done(n["id"]),
-        a["thing"] not in others,
-        do: "- may be done, with `act`: #{a |> Action.in_words() |> line()}"
+    # what waits or was refused too, so that it is not proposed again in other words
+    for(a <- Action.asked_of(n["id"]), do: "- #{a |> Action.asked_in_words() |> line() |> shorten(300)}") ++
+      for a <- Action.may_be_done(n["id"]),
+          a["thing"] not in others,
+          do: "- may be done, with `act`: #{a |> Action.in_words() |> line()}"
   end
 
   defp may(_, _, _), do: []
