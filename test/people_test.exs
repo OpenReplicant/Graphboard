@@ -52,6 +52,31 @@ defmodule Graphboard.PeopleTest do
     assert {:ok, %{"state" => "proposed"}} = note(bot, b, "prefers mornings", "yes")
   end
 
+  test "who may propose is told what waits and what was refused", %{ann: ann, bot: bot, board: b} do
+    told = fn who, more ->
+      {:ok, %{"text" => text}} = Graph.view(who["id"], "about", Map.merge(%{"ids" => [id(who, b, "ann")]}, more))
+      text
+    end
+
+    {:ok, _} = note(bot, b, "prefers answers", "short")
+    {:ok, %{"id" => id}} = note(bot, b, "prefers mornings", "yes")
+    {:ok, _} = Action.decide(ann["id"], id, false)
+    {:ok, _} = note(ann, b, "is called", "Annie")
+
+    text = told.(bot, %{"actions" => true})
+
+    assert text =~
+             ~s(- proposed already, and waits for a yes: "note about them", heard: said; value: short; what: prefers answers)
+
+    assert text =~
+             ~s(- proposed before, and refused: "note about them", heard: said; value: yes; what: prefers mornings)
+
+    # what is so is told as such
+    refute text =~ "value: Annie"
+    assert text =~ "- now is called: Annie"
+    refute told.(bot, %{}) =~ "proposed"
+  end
+
   test "what is too long is told when it is proposed", %{bot: bot, board: b} do
     assert {:error, why} = note(bot, b, "prefers", String.duplicate("a", 201))
     assert why =~ "value is a text of at most 200 characters"

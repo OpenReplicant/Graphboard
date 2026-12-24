@@ -253,6 +253,7 @@ an admin: what it is given, when it fits, and what it does. **A board turns on t
   not late any more. Nor is a yes taken when the action itself was changed after it was proposed. The words may be changed before the yes, and what was proposed is kept beside them.
 - **An agent is told** what may be done with what `about` tells of a thing, over MCP always and from `POST /api/view` with `"actions": true`: only what this agent may do or
   propose, and what each is given. So a new action needs no change in the agent. To name the invoice is enough where one thing about it is not as expected.
+  It is told too what waits there for a yes and what was refused, of each the newest ten, so that it does not propose the same in other words.
 - **What is kept.** `GET /api/acts` has each with who, when, why and how it was decided, also a no. What was done is an `Action` in the graph too (PROV's activity),
   `about` the thing. The list is what counts, since whoever may write may change what is in the graph. Forgetting the thing forgets both.
 - **What it can do** so far is set a property, which keeps what it was before and since when, and add things and links. It does not remove, undo, send, or act on
