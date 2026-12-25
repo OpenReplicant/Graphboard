@@ -12,6 +12,8 @@ defmodule Graphboard.MixProject do
       package: [licenses: ["Apache-2.0"], links: %{"GitHub" => "https://github.com/OpenReplicant/Graphboard"}],
       elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
+      # a release is taken when it is a week old, by when most that were tampered with have been found
+      hex: [cooldown: "7d"],
       deps: [
         {:postgrex, "0.23.1"},
         {:phoenix, "1.8.19"},

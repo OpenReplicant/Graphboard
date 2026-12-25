@@ -15,6 +15,8 @@ Apache-2.0, whose text is `/app/licenses/LICENSE`.
 | yamerl | BSD-2-Clause |
 | db_connection, decimal, hpax, mime, plug, plug_crypto, postgrex, telemetry | Apache-2.0 |
 | [force-graph](https://github.com/vasturiano/force-graph) 1.52.1, in `priv/static` | MIT (`force-graph.LICENSE` beside it) |
+| [G6](https://github.com/antvis/G6) 5.1.1, in `priv/static` | MIT (`g6.LICENSE` beside it) |
+| `priv/static/map.js`, as it is in [Cascode](https://github.com/OpenReplicant/Cascode) at edbd33e | Apache-2.0 |
 
 The base is Alpine 3.22, with its packages under their own licences (`apk list -I` in the image says which). Among them musl (MIT), BusyBox
 (GPL-2.0-only), OpenSSL (Apache-2.0), ncurses (X11), libstdc++ (GPL with the GCC runtime exception) and poppler-utils

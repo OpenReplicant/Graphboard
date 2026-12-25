@@ -6,6 +6,9 @@ The first tagged release.
 
 - The graph on Postgres 17 with pgvector and pgGraph: boards, things, links and documents, kept apart by row security.
 - Recall by words, names and, with an embedder, likeness; neighbours, views, GQL queries, and every change in order.
+- A thing that is open can be laid out with what it is linked to: in lanes by kind of link, as a web, or in rings. Drawn by G6 5.1.1.
+- The connector reads JSON with simplejson: every orjson up to 3.13.0, the newest, can write past its buffer.
+- A new release of an Elixir package is taken when it is a week old.
 - The live page, sign-in, and `/people` for access and keys; a chat of another program can be beside the graph.
 - MCP for agents, with an event when a board changes.
 - Steps, sources, and a connector for services with dlt. The sources: git, decisions, an agent's ledger, SysML, data in RDF, Backstage

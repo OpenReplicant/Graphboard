@@ -99,6 +99,15 @@ article .from { font-size: 12.5px; color: var(--quiet); }
 .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 10px 3px 8px; border-radius: 7px; background: #1b2431; font-size: 13px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip:hover { background: #283446; }
 
+/* a thing laid out with what it is linked to, over the graph; map.js takes its colours from these names */
+#laid { position: absolute; inset: 54px 372px 54px 0; z-index: 2; overflow: auto; padding: 4px 12px; background: var(--ground); animation: rise .28s var(--soft); }
+/* the graph and what is said of it wait behind; what was found is there while one asks */
+#stage:has(#laid) :is(#graph, #light, #told), #stage:has(#laid):not(:has(#ask :focus)) .found { visibility: hidden; }
+#map {
+  --color-background-primary: var(--raised); --color-background-secondary: #10161f; --color-background-info: #17293a; --color-background-warning: #332812;
+  --color-text-primary: var(--text); --color-text-secondary: var(--quiet); --color-border-primary: #3a4860; --color-active: var(--person);
+}
+
 /* what changed: an agent's line begins with a diamond, a person's with a dot */
 .news { list-style: none; }
 .by b { font-weight: 600; }
@@ -161,6 +170,7 @@ footer.bar > .plain { margin-left: auto; }
 @container stage (max-width: 780px) { #stage .found:has(~ .side) { display: none; } }
 @container stage (max-width: 700px) { #stage > header h1 { position: absolute; clip-path: inset(50%); } #ask kbd { display: none; } .found { max-height: 46%; } }
 @container stage (max-width: 520px) {
+  #laid { inset: 54px 0 calc(52% + 60px); }
   .side { top: auto; bottom: 54px; right: 12px; left: 12px; width: auto; max-height: 52%; }
   #me summary { max-width: 72px; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 34px; }
 }

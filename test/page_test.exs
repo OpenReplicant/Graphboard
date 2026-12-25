@@ -36,10 +36,36 @@ defmodule Graphboard.PageTest do
     page
   end
 
+  defp laid(page) do
+    [_, json] = Regex.run(~r/data-map="([^"]*)"/, page |> element("#map") |> render())
+    json |> String.replace("&quot;", "\"") |> JSON.decode!()
+  end
+
   defp soon(page, text), do: Enum.any?(1..60, fn _ -> render(page) =~ text || (Process.sleep(50) && false) end)
 
   defp beside(fun), do: Application.put_env(:graphboard, :companion, fun)
   defp given(session), do: %{view: Beside, session: session, title: "Helper", assets: Beside, script: "h.js"}
+
+  describe "a thing laid out" do
+    test "has what leads to it on one side and where it leads on the other", %{ann: ann, oak: oak, elm: elm} do
+      page = open(ann)
+      refute render_click(page, "open", %{"id" => elm}) =~ ~s(id="laid")
+      page |> element("#thing button", "Lanes") |> render_click()
+      map = laid(page)
+
+      assert %{"layout" => "lanes", "groups" => [%{"title" => "depends on this", "column" => 0}, %{"id" => "this"}]} =
+               map
+
+      assert map["links"] == [%{"from" => "in:depends_on", "to" => elm}]
+      assert Enum.map(map["parts"], & &1["id"]) == [elm, oak]
+      # it stays so for the next one that is opened
+      render_click(page, "open", %{"id" => oak})
+      assert [%{"from" => ^oak, "to" => "out:depends_on"}] = laid(page)["links"]
+      page |> element("#thing button", "Rings") |> render_click()
+      assert %{"layout" => "rings", "links" => [%{"from" => ^oak, "to" => ^elm}]} = laid(page)
+      refute render_click(page, "laid", %{"as" => "graph"}) =~ ~s(id="laid")
+    end
+  end
 
   describe "what is active" do
     test "is told to whom it is for, and of that only what they may see", %{ann: ann, bob: bob, oak: oak, n: n} do
