@@ -139,7 +139,8 @@ defmodule Graphboard.Load do
       for %{"source" => a, "target" => b} = l <- links,
           l["origin"] == data["origin"],
           [_, k] <- [known[a]],
-          String.starts_with?(k, under),
+          # from a thing of this folder, or to one: a person is part of the organisation that a card of it names
+          String.starts_with?(k, under) or (known[b] != nil and String.starts_with?(List.last(known[b]), under)),
           {known[a], l["relation"], known[b]} not in linked,
           known[a] not in gone and known[b] not in gone,
           do: l

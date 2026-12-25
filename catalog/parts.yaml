@@ -95,7 +95,7 @@ spec:
   system: graphboard
   definition: see lib/graphboard/source.ex
   morphogen:
-    tests: ./test.sh test/source_test.exs test/folder_test.exs test/sheet_test.exs test/mail_test.exs
+    tests: ./test.sh test/source_test.exs test/folder_test.exs test/sheet_test.exs test/mail_test.exs test/files_test.exs
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -470,7 +470,7 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: source-folder
-  description: 'A folder of papers, mails and spreadsheets: PDF, Word, text, Markdown, .eml, Excel and CSV; read once or watched.'
+  description: 'A folder of papers: PDF, Word, PowerPoint, text, Markdown, web pages, mails and mailboxes, spreadsheets, calendars and contacts; read once or watched.'
   annotations: {backstage.io/source-location: 'dir:lib/graphboard/source/folder.ex, lib/graphboard/source/folder/, lib/graphboard/watch.ex'}
 spec:
   type: library

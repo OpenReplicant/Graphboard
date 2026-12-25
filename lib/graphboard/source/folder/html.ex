@@ -43,15 +43,87 @@ defmodule Graphboard.Source.Folder.Html do
             })
 
   @doc "`html` is valid UTF-8."
-  def text(html) do
-    html
-    |> walk([])
+  def text(html), do: html |> walk([]) |> Enum.reject(&(is_atom(&1) or is_tuple(&1))) |> plain()
+
+  @links 200
+
+  @doc """
+  A saved page: `%{title:, heading:, text:, links:, more:}`: what its `<title>` and its first `<h1>` say, its words, and the addresses of the web
+  that it links to, at most 200. `html` is valid UTF-8.
+  """
+  def page(html) do
+    found = walk(html, [])
+    {words, marks} = Enum.split_with(found, &(is_binary(&1) or is_list(&1)))
+
+    heading =
+      case Enum.split_while(found, &(&1 != :h1)) do
+        {_, [:h1 | rest]} ->
+          rest
+          |> Enum.take_while(&(&1 != :end_h1))
+          |> Enum.reject(&(is_atom(&1) or is_tuple(&1)))
+          |> plain()
+          |> one_line()
+
+        _ ->
+          nil
+      end
+
+    {links, more} =
+      for({:href, to} <- marks, link = link(to), do: link) |> Enum.uniq() |> Enum.split(@links)
+
+    title =
+      with [_, title] <-
+             Regex.run(
+               ~r/<title(?:\s[^<>]{0,500})?>([^<]{1,1000})<\/title/i,
+               binary_part(html, 0, min(byte_size(html), 200_000)) |> String.replace_invalid()
+             ),
+           do: title |> words() |> one_line(),
+           else: (_ -> nil)
+
+    %{title: title, heading: heading, text: plain(words), links: links, more: length(more)}
+  end
+
+  defp one_line(text),
+    do: text |> String.replace(~r/\s+/u, " ") |> String.trim() |> then(&if(&1 != "", do: String.slice(&1, 0, 200)))
+
+  # only an address of the web: the others are places in the page, files beside it, or programs
+  defp link(to) do
+    to = to |> words() |> String.trim()
+    if byte_size(to) <= 2_000 and to =~ ~r{\Ahttps?://[^\s<>"]+\z}i, do: to
+  end
+
+  defp href(tag) do
+    tag = binary_part(tag, 0, min(byte_size(tag), 4_000))
+
+    case Regex.run(~r/[\s\/"']href\s*=\s*(?|"([^"]*)"|'([^']*)'|([^\s>"']+))/i, String.replace_invalid(tag)) do
+      [_, to] -> {:href, to}
+      _ -> :no_href
+    end
+  end
+
+  defp plain(found) do
+    found
     |> IO.iodata_to_binary()
     |> String.split("\n")
-    |> Enum.map_join("\n", &(&1 |> String.replace(~r/[ \t]+/, " ") |> String.trim() |> String.trim_trailing(" |")))
+    |> Enum.map(&(&1 |> String.replace(~r/[ \t]+/, " ") |> String.trim() |> String.trim_trailing(" |")))
+    |> rows([])
+    |> Enum.join("\n")
     |> String.replace(~r/\n{3,}/, "\n\n")
     |> String.trim()
   end
+
+  # a cell whose words are in a paragraph of their own leaves its mark on a line of its own: what is after it stands on its row all the
+  # same. `done` is newest first
+  defp rows([], done), do: Enum.reverse(done)
+
+  defp rows(["|" | rest], done) do
+    case {Enum.drop_while(done, &(&1 == "")), Enum.drop_while(rest, &(&1 == ""))} do
+      {[before | done], [next | rest]} when next != "|" -> rows([before <> " | " <> next | rest], done)
+      {done, rest} -> rows(rest, done)
+    end
+  end
+
+  defp rows([line | rest], done), do: rows(rest, [line | done])
 
   defp walk(html, done) do
     case :binary.split(html, "<") do
@@ -70,12 +142,34 @@ defmodule Graphboard.Source.Folder.Html do
         name = String.downcase(name)
 
         cond do
-          close == "" and name in @passed -> walk(passed(rest, name), done)
-          close == "" and name == "li" -> walk(rest, ["\n- " | done])
-          name in @paragraph -> walk(rest, ["\n\n" | done])
-          name in @line -> walk(rest, ["\n" | done])
-          close == "/" and name in ["td", "th"] -> walk(rest, [" | " | done])
-          true -> walk(rest, done)
+          name == "h1" and close == "" ->
+            walk(rest, [:h1, "\n\n" | done])
+
+          name == "h1" ->
+            walk(rest, ["\n\n", :end_h1 | done])
+
+          close == "" and name == "a" ->
+            walk(rest, [
+              href(binary_part(html, byte_size(all), byte_size(html) - byte_size(all) - byte_size(rest))) | done
+            ])
+
+          close == "" and name in @passed ->
+            walk(passed(rest, name), done)
+
+          close == "" and name == "li" ->
+            walk(rest, ["\n- " | done])
+
+          name in @paragraph ->
+            walk(rest, ["\n\n" | done])
+
+          name in @line ->
+            walk(rest, ["\n" | done])
+
+          close == "/" and name in ["td", "th"] ->
+            walk(rest, [" | " | done])
+
+          true ->
+            walk(rest, done)
         end
 
       # a < that begins no tag is a < of the text

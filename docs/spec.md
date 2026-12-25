@@ -312,7 +312,8 @@ somebody is what is so of them now, as of any thing: since when, by whom, and wh
 
 ## A folder of papers
 
-`bin/graphboard-load URL folder DIR NAME` reads PDF, Word (.docx), plain text, Markdown, saved mails (.eml) and spreadsheets (.xlsx, .csv, .tsv) below `DIR` (`lib/graphboard/source/folder.ex`). No model.
+`bin/graphboard-load URL folder DIR NAME` reads PDF, Word (.docx), PowerPoint (.pptx), plain text, Markdown, saved web pages (.html), saved mails (.eml) and mailboxes (.mbox),
+spreadsheets (.xlsx, .ods, .csv, .tsv), calendars (.ics) and contacts (.vcf) below `DIR` (`lib/graphboard/source/folder.ex`). No model.
 
 - Each file is a `Paper`, part of its `Folder`. Its key is `NAME/` and where it lies, so two folders on one board need two names.
 - **Again** changes nothing if no file changed. A file that changed is taken in again; one that is gone is forgotten, with its links and words. One
@@ -322,13 +323,14 @@ somebody is what is so of them now, as of any thing: since when, by whom, and wh
 - **What a file says of itself** is often a template's. A title and a date are taken only where the paper's own text or name says the same, a
   person or an organisation as its author only where the text names them, and then `provisional`. A paper that names another by its file's name is linked to
   it (`mentions`, `provisional`). Numbers such as "PPN 02/18" are not followed: each office writes them in its own way.
-- **Lost**: pictures and what is written in them; a PDF's tables come cell by cell, not always along the row; in Word files the numbers that Word itself
+- **Lost**: pictures and what is written in them; in PowerPoint files charts, diagrams and comments; a PDF's tables come cell by cell, not always along the row; in Word files the numbers that Word itself
   gives to clauses, comments, and the heads and feet of pages.
 
 Strangers write papers, so what reads them is kept apart. `pdftotext`, `pdfinfo` and `unzip` each run as a process of their own, on a copy named `in` in
 an empty directory, with 60 s, 1 GB of memory, 50 MB to write and none of the server's environment; no shell sees a file's name. They have no
-network where the system lets an ordinary user take it away: in the image under Podman it does, on Ubuntu itself it does not, and the load says so. The XML in a Word
-or Excel file is read here, by Erlang's parser, which fetches nothing and refuses entities. Links are not followed. This does not guard the files
+network where the system lets an ordinary user take it away: in the image under Podman it does, on Ubuntu itself it does not, and the load says so. The XML in a Word,
+Excel, PowerPoint or OpenDocument file is read here, by Erlang's parser, which fetches nothing and refuses entities. All else is read by this
+program's own code, which fetches and runs nothing, and what takes a file apart runs in a process with at most 2 GB and 60 s. Links are not followed. This does not guard the files
 of the user who loads against a fault in `pdftotext` that lets a paper run code: load strangers' papers through the image, which sees only their folder.
 
 ### Mails
@@ -342,12 +344,19 @@ UTF-8 as in RFC 6532). No model.
 - Its title is the Subject, and the Date is when it was said. The text begins with From, To, Cc, Bcc, Date, Subject and the names of what is attached, so
   that a question finds a mail by any of them. Then comes what it says: the plain text where a mail has it in two forms, else the words of the HTML
   (`source/folder/html.ex`). What a reply quotes is part of what it says.
+- **A reply** `refers_to` the mail it answers (`as` is `reply`), when both are in what is read: the one that In-Reply-To names, and else the nearest
+  of those that References names. Both are the mail's own word, and a Message-ID can be copied.
 - **Not read, and said**: attachments, attached and forwarded mails too (they are named); what is encrypted; text in a character set other than UTF-8,
   US-ASCII, ISO-8859-1 and -15, Windows-1252 and UTF-16; a date that is not understood; more than 200 of those it is to, or from.
-- **Not read, and not said**: the other headers (Reply-To, Sender, In-Reply-To, mailing lists); pictures that the HTML shows; the addresses of links;
-  what HTML hides is read like the rest. Signatures are not checked. A reply is not linked to what it answers.
+- **Not read, and not said**: the other headers (Reply-To, Sender, mailing lists); pictures that the HTML shows; the addresses of links;
+  what HTML hides is read like the rest. Signatures are not checked.
 - Somebody who is in mails stays on the board when those mails are gone, as the author of any paper does; only the links and the texts go.
-- Outlook's .msg and mailbox files (mbox) are not read.
+- Outlook's .msg is not read.
+
+A **mailbox** (.mbox, .mbx; RFC 4155, `source/folder/mbox.ex`) is a `Paper`, and each mail in it a `Paper` that is part of it, read as a saved one
+is. A mail is known by its Message-ID, so that one that is taken out of the file does not make all after it other mails. A line `From ` begins
+a mail when an empty line is above it and a header below it; a line that was quoted as `>From ` loses the `>` (mboxrd). At most 5,000 mails and
+30 MB of text, and the file at most 100 MB as any other; `read` says what was left.
 
 ### Spreadsheets
 
@@ -365,7 +374,52 @@ the columns (`lib/graphboard/source/folder/table.ex`; the kinds are those of the
 - **Days** from Excel are written 2026-12-23. In a .csv a value stays as it is written, since 03/04 may be either day.
 - **At most** 5,000 rows of a table (`GRAPHBOARD_ROWS`); `read` says when there were more.
 - **Lost**: formulas (their saved results are read), colours, comments, merged cells but for the first, and charts. Two tables side by side on one sheet are
-  read as one. Not read: .xls, .xlsb and .ods.
+  read as one. Not read: .xls and .xlsb.
+- **.ods** (OpenDocument) is read as .xlsx is. A cell or row written once and repeated counts as often as it is there, to 1,000,000 cells.
+
+### Calendars
+
+An .ics file (RFC 5545, `source/folder/calendar.ex`) is a `Paper`, and each event an `Event` (schema.org's), part of it. No model.
+
+- An event has `start`, `end`, `time_zone`, `all_day`, `duration`, `location`, `status`, and a document with these, its description and who is
+  in it. Its name has its day, "Committee (2026-01-07)". It is known by its UID. What the file no longer states of it is taken away.
+- It is `organised_by` its organiser and `attended_by` those it asks (`answer` and `role` as the file says), each an `Author` **known by the
+  address, as in mails**. Who has no address is in the text, and gets no link.
+- **A repeating event is one event**, with its rule (`rule`) and the rule in words (`repeats`). It is **never unrolled**, so no list of its
+  times is made, and none of them is a thing. Times that are left out or added, and ones that were moved or cancelled, are told with it.
+- **Times are as written**: `+00:00` for UTC, and else the local time with its zone's name beside it, if it has one. They are not moved to
+  another zone, and the file's own rules of a zone (`VTIMEZONE`) are not read. Of whole days, `end` is the last day.
+- **Not read**: to-dos, journals, free and busy times (`read` counts them), alarms, attached files. At most 5,000 events, 200 people to each.
+
+### Contacts
+
+A .vcf file (vCard 4.0 of RFC 6350, and 3.0, `source/folder/contacts.ex`) is a `Paper` whose text has each card under its name: organisation,
+title, addresses, telephone numbers, postal address, web, birthday, categories and note. No model.
+
+- A card with e-mail addresses is **the `Author` known by the address**, the same as in mails and calendars, and is called as the card calls it.
+  With several addresses there are several Authors of that name: one card does not prove that mail from another address is from the same one.
+- A card without an address is an `Author` known by its file and name. One of `KIND:org` is an organisation, and a person `part_of` what
+  their `ORG` names: the card of that organisation, or else an Author made for the name.
+- Telephone numbers and the rest are **in the paper's text only**, not properties of the Author, so they go when the file goes. The Author,
+  its name and address stay, as with mails. An organisation that was left, where it has a card with an address of its own, stays linked
+  unless the folder is watched.
+- Pictures and keys are not read, nor what vCard 2.1 writes as quoted-printable. A group is text only. At most 5,000 cards.
+
+### Saved web pages
+
+Of an .html file the title (its `<title>` where its words have it, else its first heading), its words, and under "Links out" the addresses of
+the web that it links to, at most 200. Nothing is fetched or run, so a page that a program draws in the browser has no text. Character sets
+as for text files; a page that says it is in another is not read.
+
+### Notes
+
+A Markdown file is text like any other, and also:
+
+- It `refers_to` the files that it links to, with `[[name]]` or `[words](other.md)`: a name is looked for beside the note first, then anywhere in
+  the folder, and is not followed when two have it. A link that leads out of the folder, or nowhere, is not one. Links in code are passed over.
+- **Front matter** gives `tags` and `fields` of the paper, and its title, author and date by the rule for what a file says of itself. It is YAML,
+  of which a small part is read, without a library: `key: value`, `[a, b]`, lines of `- item`, quotes. **Not read**, and said: what is nested,
+  written over several lines, or uses anchors, aliases or tags. `#tags` in the text are not read.
 
 ### Watching
 

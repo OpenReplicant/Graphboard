@@ -44,7 +44,7 @@ defmodule Graphboard.Source.Folder.Mail do
 
   @doc """
   `{:mail, what}` or `{:error, why}`, from the bytes of the file. `what` has `from` and `to`, each `%{name, address, as}` (name or
-  address may be nil), `subject`, `day` and `at` (nil when not said or not understood), `text`, and `left`: what was not read.
+  address may be nil), `id` (its Message-ID), `replies` (the ids of what it answers, the nearest first), `subject`, `day` and `at` (nil when not said or not understood), `text`, and `left`: what was not read.
   """
   def read(<<0xD0, 0xCF, _::binary>>), do: {:error, "it is an Outlook mail (.msg) under another name, or locked"}
 
@@ -142,6 +142,8 @@ defmodule Graphboard.Source.Folder.Mail do
 
     {:mail,
      %{
+       id: fields |> ids("message-id") |> List.first(),
+       replies: replies(fields),
        from: Enum.take(from, @recipients),
        to: Enum.take(to, @recipients),
        subject: if(subject != "", do: subject),
@@ -151,6 +153,14 @@ defmodule Graphboard.Source.Folder.Mail do
        left: left
      }}
   end
+
+  # what a mail answers (RFC 5322, 3.6.4): the mail that In-Reply-To names, and else the nearest of those that References names
+  defp replies(fields) do
+    Enum.uniq(ids(fields, "in-reply-to") ++ (fields |> ids("references") |> Enum.reverse() |> Enum.take(@parts)))
+  end
+
+  defp ids(fields, name),
+    do: for([id] <- Regex.scan(~r/<[^<>\s]{1,300}>/u, fields |> Map.get(name, []) |> Enum.join(" ")), do: id)
 
   defp shown(people) do
     Enum.map_join(people, ", ", fn
@@ -269,8 +279,9 @@ defmodule Graphboard.Source.Folder.Mail do
     |> String.trim()
   end
 
+  @doc "An address as it is known by, or nil where the text is not one."
   # small letters: in principle the part before the @ may tell them apart, in practice nobody's does
-  defp address(text) do
+  def address(text) do
     if byte_size(text) <= 254 and text =~ ~r/\A("[^"]*"|[^\s@"<>(),;:]+)@[^\s@"<>(),;:]+\z/u,
       do: String.downcase(text)
   end
