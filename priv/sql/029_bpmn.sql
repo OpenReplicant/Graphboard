@@ -22,7 +22,8 @@ select t.name, t.kind, 'bpmn', 0.5, 'http://www.omg.org/spec/BPMN/20100524/MODEL
   ('BusinessRuleTask',       'thing', 'BusinessRuleTask',      'a task that asks business rules'),
   ('SubProcess',             'thing', 'SubProcess',            'an activity with a process inside'),
   ('CallActivity',           'thing', 'CallActivity',          'an activity that calls a process or a task defined elsewhere'),
-  ('Event',                  'thing', 'Event',                 'something that happens'),
+  ('CatchEvent',             'thing', 'CatchEvent',            'an event that is waited for: it starts something or lets it go on'),
+  ('ThrowEvent',             'thing', 'ThrowEvent',            'an event that the process makes happen'),
   ('StartEvent',             'thing', 'StartEvent',            'where a process begins'),
   ('EndEvent',               'thing', 'EndEvent',              'where a process ends'),
   ('IntermediateCatchEvent', 'thing', 'IntermediateCatchEvent', 'where a process waits for something'),
@@ -48,8 +49,8 @@ select t.name, t.kind, 'bpmn', 0.5, 'http://www.omg.org/spec/BPMN/20100524/MODEL
 update term set parent = w.parent from (values
   ('Task', 'Activity'), ('SubProcess', 'Activity'), ('CallActivity', 'Activity'), ('UserTask', 'Task'), ('ServiceTask', 'Task'),
   ('ScriptTask', 'Task'), ('ManualTask', 'Task'), ('SendTask', 'Task'), ('ReceiveTask', 'Task'), ('BusinessRuleTask', 'Task'),
-  ('StartEvent', 'Event'), ('EndEvent', 'Event'), ('IntermediateCatchEvent', 'Event'), ('IntermediateThrowEvent', 'Event'),
-  ('BoundaryEvent', 'Event'), ('ExclusiveGateway', 'Gateway'), ('ParallelGateway', 'Gateway'), ('InclusiveGateway', 'Gateway'),
+  ('StartEvent', 'CatchEvent'), ('IntermediateCatchEvent', 'CatchEvent'), ('BoundaryEvent', 'CatchEvent'),
+  ('EndEvent', 'ThrowEvent'), ('IntermediateThrowEvent', 'ThrowEvent'), ('ExclusiveGateway', 'Gateway'), ('ParallelGateway', 'Gateway'), ('InclusiveGateway', 'Gateway'),
   ('EventBasedGateway', 'Gateway'), ('ComplexGateway', 'Gateway')
 ) as w(name, parent)
  where term.name = w.name and term.vocabulary = 'bpmn' and exists (select from term p where p.name = w.parent and p.vocabulary = 'bpmn');

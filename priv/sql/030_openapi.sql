@@ -1,5 +1,5 @@
 -- What a service offers, from its OpenAPI 3 description (`lib/graphboard/source/openapi.ex`), by OpenAPI's own names. The API itself is
--- the kind `API` of the vocabulary `catalog` (026). A name that another vocabulary has taken before stays that one's kind.
+-- the kind `API` of the vocabulary `catalog` (028). A name that another vocabulary has taken before stays that one's kind.
 set search_path = graphboard, public;
 
 -- `taken_at`: from a published standard, so its kinds are listed where those of ontologies are, not in every conversation's tool list
