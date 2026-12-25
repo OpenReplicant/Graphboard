@@ -109,6 +109,7 @@ defmodule Graphboard.Web.People do
     <main class="people">
       <header>
         <h1><.link navigate="/">Graphboard</.link></h1>
+        <.link navigate="/ontologies" class="quiet">Ontologies</.link>
         <span class="quiet">{@me["name"]}</span>
         <form method="post" action="/sign-out"><button>Sign out</button></form>
       </header>

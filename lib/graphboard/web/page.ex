@@ -382,6 +382,7 @@ defmodule Graphboard.Web.Page do
             <summary class="plain" title="Your password, people and access">{@me["name"]}</summary>
             <div class="panel">
               <.link navigate="/people">People and access</.link>
+              <.link navigate="/ontologies">Ontologies</.link>
               <form method="post" action="/sign-out"><button>Sign out</button></form>
             </div>
           </details>

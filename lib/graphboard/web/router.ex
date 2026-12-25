@@ -59,6 +59,7 @@ defmodule Graphboard.Web.Router do
     live_session :page, root_layout: {Graphboard.Web.Page, :root}, session: {SignIn, :held, []}, on_mount: SignIn do
       live "/", Graphboard.Web.Page
       live "/people", Graphboard.Web.People
+      live "/ontologies", Graphboard.Web.Ontologies
     end
   end
 end

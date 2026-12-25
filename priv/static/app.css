@@ -221,3 +221,21 @@ label input, label select, label textarea { display: block; margin-top: 4px; fon
 #actions form, #waiting form { display: grid; gap: 10px; margin-top: 8px; }
 #waiting form + form { margin-top: 18px; border-top: 1px solid var(--edge); padding-top: 14px; }
 textarea { field-sizing: content; resize: none; overflow-wrap: anywhere; }
+
+/* /ontologies, laid out as /people */
+.ontologies h3 { font-size: 15px; font-weight: 600; margin: 16px 0 6px; }
+.ontologies a { color: inherit; text-decoration-color: #4a5870; text-underline-offset: 3px; }
+.ontologies .rows .more { flex-basis: 100%; overflow-wrap: anywhere; margin: 0; }
+.ontologies .rows .act a { font-size: 14px; color: var(--quiet); }
+.ontologies .rows .status { font-size: 13px; color: var(--quiet); }
+.ontologies .rows .status.clash { color: var(--light); }
+.ontologies .row { align-items: end; }
+.ontologies .row > button:not(.do) { flex: none; padding: 9px 4px; color: var(--quiet); }
+.ontologies input[type=checkbox] { width: auto; margin: 0 6px 0 0; }
+.ontologies label.who { color: var(--text); }
+.ontologies label.who input { display: inline; }
+.ontologies .ticks { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 4px 0; }
+.ontologies .ticks label input { display: inline; }
+.ontologies table { border-collapse: collapse; font-size: 13px; }
+.ontologies th, .ontologies td { text-align: left; vertical-align: top; padding: 4px 8px 4px 0; border-top: 1px solid var(--edge); overflow-wrap: anywhere; }
+.ontologies th { color: var(--quiet); font-weight: 600; }
