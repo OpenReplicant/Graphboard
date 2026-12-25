@@ -102,7 +102,7 @@ Access is kept in Postgres (row security), so no interface can forget it.
 ## The ontology
 
 Which kinds there are depends on what is described, so they come in vocabularies (`priv/sql/014_concepts.sql`, `lib/graphboard/vocabulary.ex`), each
-after a published one: `common`, `concepts` (SKOS), `work` (DOAP), `papers` (Dublin Core), `systems` (a small part of SysML v2). A term's `iri` is the
+after a published one: `common`, `concepts` (SKOS), `work` (DOAP), `papers` (Dublin Core), `systems` (a small part of SysML v2), `catalog` (Backstage). A term's `iri` is the
 published term, where there is one that means the same.
 
 - **A board selects.** `POST /api/keep` names the vocabularies of a board, beside `common` and `concepts`; without it, a board may use all.
@@ -173,6 +173,23 @@ has its predicate, and the other values of a thing its properties; its name is i
 - **Read again** under the same name (the file's, or a second word after the file), it takes back what it no longer says. Only what it brought
   in itself: a thing that was on the board before stays. A property that is gone from the file stays on the thing.
 - At most 20 MB, 300,000 triples and 100,000 things. An XML DTD is skipped; only entities that the file declares as plain text are put in.
+
+## A system's catalog
+
+`bin/graphboard-load URL catalog DIR/catalog-info.yaml` reads a system as Backstage's entity files describe it
+(`lib/graphboard/source/catalog.ex`), into the board `systems`: Component, API, Resource, System, Domain, Group and User, kinds of the
+vocabularies `catalog` and `systems`. Their relations become `depends_on`, `part_of`, `owned_by`, `provides_api`, `consumes_api` and
+`member_of`; who consumes an API of another component `depends_on` it too.
+
+- **A thing's key is its name** (`namespace/name` outside `default`), its name the title, its properties `about`, `type`, `lifecycle` and
+  `tags`. These are the kinds and keys of a map that Morphogen keeps, so what was put on a board from one is the same thing here.
+- **A `Location`** is followed to files below the first file's directory, at most 200; an address is not fetched, a link not followed.
+- **YAML** is read by [yaml_elixir](https://hex.pm/packages/yaml_elixir), so the files need no other program first. It is read in a
+  process of its own, to 30 s and 1 GB; a file is at most 5 MB, and its aliases may not expand to more than 500,000 values. An alias inside
+  `[ ]` or `{ }` is refused, since the parser under it reads that wrongly.
+- **Read again** under the same name (a second word after the file; else the name of its first System), it takes back what it no longer
+  says, and leaves what was on the board before. A board that keeps to vocabularies needs `catalog` and `systems`.
+- **Left out**, and said: other kinds, and ends of links that the files do not describe and the board does not have.
 
 ## What is so, and what is expected
 

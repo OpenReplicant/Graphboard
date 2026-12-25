@@ -92,7 +92,14 @@ defmodule Graphboard.ModelsTest do
     assert {:ok, %{"nodes" => 5, "edges" => 3, "missing" => []}} = give(ann, copy, read)
     assert board_of(ann, "copy#{n}") == board_of(ann, name)
     {:ok, again} = Export.board(ann["id"], "copy#{n}")
-    ids = &(&1 |> String.replace(~r/urn:uuid:[0-9a-f-]+/, "x") |> String.split("\n\n") |> Enum.sort())
+
+    ids =
+      &(&1
+        |> String.replace(~r/urn:uuid:[0-9a-f-]+/, "x")
+        |> String.split("\n\n")
+        |> Enum.map(fn s -> String.trim(s) end)
+        |> Enum.sort())
+
     assert ids.(again) == ids.(turtle)
   end
 
@@ -234,5 +241,168 @@ defmodule Graphboard.ModelsTest do
     said = load(ann["key"], name, ["rdf", file])
     assert said =~ "of no kind that the board has: 1"
     assert said =~ "1 things"
+  end
+
+  @catalog """
+  apiVersion: backstage.io/v1alpha1
+  kind: System
+  metadata: {name: bakery, description: Bakes and sells.}
+  spec: {owner: group:default/bakers, domain: food}
+  ---
+  apiVersion: backstage.io/v1alpha1
+  kind: Component
+  metadata: {name: oven, title: The oven, tags: [hot]}
+  spec: {type: service, lifecycle: production, owner: Bakers, system: bakery, providesApis: [heat], dependsOn: [resource:flour]}
+  ---
+  apiVersion: backstage.io/v1alpha1
+  kind: Component
+  metadata: {name: shop, description: Sells the bread.}
+  spec: {type: website, owner: user:ida, consumesApis: [heat, "api:other/till"], subcomponentOf: oven}
+  ---
+  apiVersion: backstage.io/v1alpha1
+  kind: Location
+  metadata: {name: more}
+  spec: {targets: [./more/*.yaml, https://example.org/x.yaml, ../outside.yaml, ./link.yaml]}
+  """
+
+  @more """
+  apiVersion: backstage.io/v1alpha1
+  kind: API
+  metadata: {name: heat}
+  spec: {type: openapi, owner: bakers, system: bakery}
+  ---
+  apiVersion: backstage.io/v1alpha1
+  kind: Resource
+  metadata: {name: flour}
+  spec: {type: stock, owner: bakers}
+  ---
+  apiVersion: backstage.io/v1alpha1
+  kind: Group
+  metadata: {name: bakers}
+  spec: {type: team, children: [night], members: [ida], profile: {displayName: The bakers}}
+  ---
+  apiVersion: backstage.io/v1alpha1
+  kind: Group
+  metadata: {name: night}
+  spec: {type: team, children: []}
+  ---
+  apiVersion: backstage.io/v1alpha1
+  kind: User
+  metadata: {name: ida}
+  spec: {memberOf: [night]}
+  ---
+  apiVersion: backstage.io/v1alpha1
+  kind: Domain
+  metadata: {name: food}
+  spec: {owner: bakers}
+  ---
+  apiVersion: backstage.io/v1alpha1
+  kind: Template
+  metadata: {name: t}
+  """
+
+  defp bakery do
+    file = tmp("bakery/catalog-info.yaml", @catalog)
+    dir = Path.dirname(file)
+    File.mkdir_p!(Path.join(dir, "more"))
+    File.write!(Path.join(dir, "more/a.yaml"), @more)
+    # a file that is not below, and a link to it, are not read
+    File.write!(Path.join(dir, "../outside.yaml"), "nonsense: [")
+    File.ln_s!(Path.join(dir, "../outside.yaml"), Path.join(dir, "link.yaml"))
+    file
+  end
+
+  test "a catalog: its entities and relations, by Backstage's names", %{ann: ann, board: b} do
+    d = Source.Catalog.read([bakery()])
+    assert d["origin"] == "catalog bakery"
+    things = Map.new(d["nodes"], &{[&1["type"], &1["key"]], &1})
+    assert map_size(things) == 9
+
+    assert %{"name" => "The oven", "props" => %{"type" => "service", "lifecycle" => "production", "tags" => ["hot"]}} =
+             things[["Component", "oven"]]
+
+    assert %{"name" => "The bakers"} = things[["Group", "bakers"]]
+    assert things[["Component", "shop"]]["props"] == %{"about" => "Sells the bread.", "type" => "website"}
+
+    links = for %{"source" => [_, a], "relation" => r, "target" => [_, b]} <- d["edges"], do: {a, r, b}
+
+    for link <- [
+          {"oven", "provides_api", "heat"},
+          {"shop", "consumes_api", "heat"},
+          {"shop", "depends_on", "oven"},
+          {"oven", "depends_on", "flour"},
+          {"shop", "part_of", "oven"},
+          {"oven", "part_of", "bakery"},
+          {"bakery", "part_of", "food"},
+          {"oven", "owned_by", "bakers"},
+          {"shop", "owned_by", "ida"},
+          {"night", "part_of", "bakers"},
+          {"ida", "member_of", "bakers"},
+          {"ida", "member_of", "night"},
+          {"shop", "consumes_api", "other/till"}
+        ],
+        do: assert(link in links, inspect(link))
+
+    said = Enum.join(d["say"], "\n")
+    assert said =~ "a kind that is not read: 1 (Template)"
+    assert said =~ "named but not described here (linked if the board has it): 1 (api:other/till)"
+    assert said =~ "a target that is not a file below the first one's directory: 3"
+
+    count = length(d["edges"]) - 1
+    assert {:ok, %{"nodes" => 9, "edges" => ^count, "missing" => [["API", "other/till"]]}} = give(ann, b, d)
+    assert {:ok, %{"nodes" => 0, "edges" => 0}} = give(ann, b, d)
+  end
+
+  test "a catalog read again takes back what it no longer says, and leaves what was there before", c do
+    %{ann: ann, board: b, n: n} = c
+    name = "anns#{n}"
+    # as a script puts a component there from a map
+    there = %{"type" => "Component", "key" => "oven", "name" => "The oven"}
+    {:ok, _} = Graph.add(ann["id"], b, %{"origin" => "map", "nodes" => [there, thing("mine")]})
+    file = bakery()
+    assert load(ann["key"], name, ["catalog", file]) =~ "catalog: 9 things"
+
+    File.write!(file, """
+    apiVersion: backstage.io/v1alpha1
+    kind: Component
+    metadata: {name: shop}
+    spec: {type: website, owner: user:ida}
+    """)
+
+    said = load(ann["key"], name, ["catalog", file, "bakery"])
+    assert said =~ "gone, and forgotten: flour"
+    {things, links} = board_of(ann, name)
+    # the oven was there before the catalog was read: it stays
+    assert Enum.sort(for {_, key, _, _, _} <- things, do: key) == ["mine", "oven", "shop"]
+    assert links == []
+  end
+
+  test "a catalog that is broken or hostile is refused" do
+    bomb =
+      "a: &a [x, x, x, x, x, x, x, x, x]\n" <>
+        Enum.map_join(Enum.zip(~w(b c d e f g h i), ~w(a b c d e f g h)), "", fn {k, was} ->
+          "#{k}: &#{k}\n" <> String.duplicate("  - *#{was}\n", 9)
+        end)
+
+    for {text, why} <- [
+          {bomb, "expands to more than"},
+          {"a: [", "not YAML"},
+          {"a: &a x\nb: [*a, *a]\n", "alias inside"},
+          {"kind: Component\n", "not an entity"},
+          {<<0xFF>>, "UTF-8"},
+          {String.duplicate("#", 5_000_001), "larger than 5 MB"}
+        ] do
+      file = tmp("catalog-info.yaml", text)
+      assert_raise RuntimeError, ~r/#{why}/, fn -> Source.Catalog.read([file]) end
+    end
+
+    assert_raise RuntimeError, ~r/no such file/, fn -> Source.Catalog.read(["/nonexistent"]) end
+
+    # deep nesting ends, and tags that would make atoms make none
+    deep = "a: " <> String.duplicate("[", 5_000) <> String.duplicate("]", 5_000)
+    assert_raise RuntimeError, fn -> Source.Catalog.read([tmp("catalog-info.yaml", deep)]) end
+    atoms = tmp("catalog-info.yaml", "apiVersion: backstage.io/v1alpha1\nkind: !!erl/atom never_an_atom_here\n")
+    catch_error(Source.Catalog.read([atoms]))
+    assert_raise ArgumentError, fn -> String.to_existing_atom("never_an_atom" <> "_here") end
   end
 end

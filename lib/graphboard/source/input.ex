@@ -8,6 +8,9 @@ defmodule Graphboard.Source.Input do
   @bytes 20_000_000
   @values 500_000
   @text 10_000
+  @wait 30_000
+  # 1 GB on a 64-bit machine
+  @words 128_000_000
 
   @doc "The text of a file: a regular file of at most `:most` bytes (20 MB), in UTF-8, without a byte order mark."
   def file!(path, most \\ @bytes) do
@@ -27,13 +30,36 @@ defmodule Graphboard.Source.Input do
     end
   end
 
-  @doc "The documents of a YAML text (JSON is one too). No atom is made of what is in it, and nothing is fetched."
+  @doc """
+  The documents of a YAML text (JSON is one too). No atom is made of what is in it, and nothing is fetched. It is read in a process of
+  its own, with a bound on its time and memory: yamerl takes time by the square of how deeply a text is nested.
+  """
   def yaml!(text, path) do
     {:ok, _} = Application.ensure_all_started(:yaml_elixir)
 
-    case YamlElixir.read_all_from_string(text, max_nodes: @values) do
-      {:ok, documents} -> documents
-      {:error, e} -> raise "#{path} is not YAML that is understood: #{String.slice(Exception.message(e), 0, 200)}"
+    # yamerl 0.10.0 gives another value than the one meant for an alias inside brackets: better refused than read wrongly
+    if text =~ ~r/[\[{,][ \t]*\*[A-Za-z0-9_\-]+[ \t]*[\]},]/,
+      do: raise("#{path}: an alias inside [ ] or { } is not read")
+
+    {pid, ref} =
+      :erlang.spawn_opt(
+        fn -> exit({:read, YamlElixir.read_all_from_string(text, max_nodes: @values)}) end,
+        [:monitor, max_heap_size: %{size: @words, kill: true, error_logger: false}]
+      )
+
+    receive do
+      {:DOWN, ^ref, :process, ^pid, {:read, {:ok, documents}}} ->
+        documents
+
+      {:DOWN, ^ref, :process, ^pid, {:read, {:error, e}}} ->
+        raise "#{path} is not YAML that is understood: #{String.slice(Exception.message(e), 0, 200)}"
+
+      {:DOWN, ^ref, :process, ^pid, _} ->
+        raise "#{path} is not YAML that can be read: it takes too much memory, or what reads it failed"
+    after
+      @wait ->
+        Process.exit(pid, :kill)
+        raise "#{path} takes more than #{div(@wait, 1000)} s to read"
     end
   end
 
