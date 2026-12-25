@@ -5,7 +5,8 @@ Graphboard itself is Apache-2.0 (`LICENSE`). No image is published: they are bui
 
 ## The server (`Containerfile`)
 
-Licences of the Elixir packages are in the image under `/app/licenses`.
+The licence files that the Elixir packages bring are in the image under `/app/licenses`. db_connection and postgrex bring none: theirs is
+Apache-2.0, whose text is `/app/licenses/LICENSE`.
 
 | Part | Licence |
 | --- | --- |
