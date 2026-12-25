@@ -2,11 +2,16 @@ defmodule Graphboard.Ontology.Export do
   @moduledoc """
   A vocabulary or a board as Turtle, of what the caller may read.
 
-  A kind taken from an ontology, or added by an admin, is written with its `iri`. One that came with Graphboard is
-  `urn:graphboard:term:NAME`, with `skos:closeMatch` to the published term that its `iri` means, since it is not quite that term. A
-  thing is `urn:uuid:ID`. A link's pairs become one `rdfs:domain` and one `rdfs:range`, each a union, so which goes with which is lost.
+  A kind that is the published term of its `iri` is written as that: one taken from an ontology, added by an admin, or of those
+  that came with Graphboard the ones that mean the same. One that is only near its term (`match`) is `urn:graphboard:term:NAME`, with
+  `skos:broadMatch` or `skos:closeMatch` to it; so is one with no `iri`. Of a kind that came with Graphboard and is a term, nothing is
+  said of what it joins or how it is followed: that is the publisher's to say.
+
+  Where a vocabulary's descriptions are under a share-alike licence, the file says so, at its top and as `dcterms:rights`.
+
+  A thing is `urn:uuid:ID`. A link's pairs become one `rdfs:domain` and one `rdfs:range`, each a union, so which goes with which is lost.
   """
-  alias Graphboard.DB
+  alias Graphboard.{DB, Ontology}
   alias Graphboard.RDF
 
   @rdf "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
@@ -41,10 +46,44 @@ defmodule Graphboard.Ontology.Export do
                   value not in [nil, ""],
                   do: {head, p, text(value)}
 
-          {:ok, RDF.write(head_triples ++ lists(Enum.flat_map(own, &term(&1, terms))))}
+          licence = own != [] && share_alike(v)
+          {comment, rights} = if licence, do: notice(v, head, licence), else: {"", []}
+          {:ok, comment <> RDF.write(head_triples ++ rights ++ lists(Enum.flat_map(own, &term(&1, terms))))}
       end
     end)
     |> unwrap()
+  end
+
+  @doc """
+  The share-alike licence that the descriptions of a vocabulary (as `Graphboard.Vocabulary.list/1` gives it) are under, or `nil`: what
+  was kept of it says so, or the catalog does for an ontology of its IRI, since a file need not say.
+  """
+  def share_alike(%{"taken_at" => nil}), do: nil
+
+  def share_alike(v) do
+    listed = Enum.find(Ontology.catalog()["ontologies"], &(&1["namespace"] == v["iri"]))
+
+    Enum.find([v["licence"], listed && listed["licence"]], fn licence ->
+      is_binary(licence) and licence =~ ~r/by[- ]sa\b|share[- ]?alike|\bODbL\b|\bGFDL\b/i
+    end)
+  end
+
+  # for whoever reads the file, and for programs that keep only what is stated
+  defp notice(v, head, licence) do
+    # a licence that a file states may be long, or of several lines
+    licence = licence |> String.replace(~r/\s+/, " ") |> String.slice(0, 200)
+
+    said =
+      "The descriptions (rdfs:comment) of the terms here are from #{v["iri"]}, under #{licence}, a share-alike licence: " <>
+        "who passes them on, changed or not, does so under the same licence and names where they are from."
+
+    link =
+      case Regex.run(~r/\ACC BY-SA (\d\.\d)/i, licence) do
+        [_, n] -> [{head, @dc <> "license", "https://creativecommons.org/licenses/by-sa/#{n}/"}]
+        nil -> []
+      end
+
+    {"# " <> said <> "\n\n", [{head, @dc <> "rights", text(said)} | link]}
   end
 
   @doc """
@@ -119,7 +158,7 @@ defmodule Graphboard.Ontology.Export do
   defp terms do
     for t <-
           DB.all("""
-          select t.name, t.kind, t.parent, t.iri, t.about, t.transitive, t.vocabulary, v.builtin,
+          select t.name, t.kind, t.parent, t.iri, t.match, t.about, t.transitive, t.vocabulary, v.builtin,
                  (select coalesce(jsonb_agg(jsonb_build_array(e.source, e.target) order by e.source, e.target), '[]') from graphboard.term_ends e where e.relation = t.name) as ends
             from graphboard.term t join graphboard.vocabulary v on v.name = t.vocabulary
           """),
@@ -127,7 +166,7 @@ defmodule Graphboard.Ontology.Export do
         do: {t["name"], t}
   end
 
-  defp iri(%{"builtin" => false, "iri" => iri}) when is_binary(iri), do: iri
+  defp iri(%{"match" => nil, "iri" => iri}) when is_binary(iri), do: iri
   defp iri(%{"name" => name}), do: "urn:graphboard:term:" <> URI.encode(name, &URI.char_unreserved?/1)
 
   defp term(t, terms) do
@@ -136,8 +175,13 @@ defmodule Graphboard.Ontology.Export do
 
     [{s, @rdf <> "type", class}, {s, @rdfs <> "label", text(t["name"])}] ++
       if(t["about"] != "", do: [{s, @rdfs <> "comment", text(t["about"])}], else: []) ++
-      if(t["builtin"] && t["iri"], do: [{s, @skos <> "closeMatch", t["iri"]}], else: []) ++
-      if(t["parent"], do: [{s, @rdfs <> "subClassOf", iri(terms[t["parent"]])}], else: []) ++
+      if(t["match"] && t["iri"], do: [{s, @skos <> t["match"], t["iri"]}], else: []) ++
+      if(t["builtin"] && s == t["iri"], do: [], else: axioms(s, t, terms))
+  end
+
+  # what holds of a kind: its wider kind, whether it is followed all the way, and what it joins
+  defp axioms(s, t, terms) do
+    if(t["parent"], do: [{s, @rdfs <> "subClassOf", iri(terms[t["parent"]])}], else: []) ++
       if(t["transitive"], do: [{s, @rdf <> "type", @owl <> "TransitiveProperty"}], else: []) ++
       for {predicate, side} <- [{@rdfs <> "domain", 0}, {@rdfs <> "range", 1}],
           names = Enum.map(t["ends"], &Enum.at(&1, side)),

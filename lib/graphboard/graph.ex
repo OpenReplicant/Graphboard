@@ -916,7 +916,7 @@ defmodule Graphboard.Graph do
     do:
       DB.as(principal, fn ->
         DB.all("""
-        select name, vocabulary, kind, parent, spread::float8 as spread, transitive, iri, about,
+        select name, vocabulary, kind, parent, spread::float8 as spread, transitive, iri, match, about,
                exists (select from graphboard.vocabulary v where v.name = t.vocabulary and v.taken_at is not null) as taken,
                (select coalesce(jsonb_agg(jsonb_build_array(e.source, e.target) order by e.source, e.target), '[]') from graphboard.term_ends e where e.relation = t.name) as ends
           from graphboard.term t order by kind, name

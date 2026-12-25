@@ -103,7 +103,8 @@ Access is kept in Postgres (row security), so no interface can forget it.
 
 Which kinds there are depends on what is described, so they come in vocabularies (`priv/sql/014_concepts.sql`, `lib/graphboard/vocabulary.ex`), each
 after a published one: `common`, `concepts` (SKOS), `work` (DOAP), `papers` (Dublin Core), `systems` (a small part of SysML v2). A term's `iri` is the
-published term, where there is one that means the same.
+published term, where there is one. Where that term is only near the kind, `match` says how, in SKOS's words: `broadMatch` (the term is
+wider, as `prov:Entity` is than `Decision`) or `closeMatch` (`priv/sql/026_iri_match.sql`). Without a `match`, the kind is that term.
 
 - **A board selects.** `POST /api/keep` names the vocabularies of a board, beside `common` and `concepts`; without it, a board may use all.
 - **A question selects.** `neighbours` follows the links it is given, or those of a vocabulary, `out`, `in` or both ways. If all of them are
@@ -130,25 +131,29 @@ pairs, `rdfs:subClassOf` its `parent`, each with its IRI. What a board may do wi
 - **Read, preview, take.** An admin reads one from the catalog, from an address, or gives the file, sees what each term would be, and
   takes what is wanted. The wider kinds that a term needs come along, and for a link the kinds it joins, when none of them was chosen.
 - **A name is used once.** A term whose name another kind has gets the vocabulary's name in front (`prov_Person`), or a name the admin
-  gives. A term whose IRI a kind has already is that kind, if their names agree or that kind came from an ontology. Else it is said
-  (`Decision` has the IRI of `prov:Entity`, which is wider), and it is that kind only when the admin gives it that name. Nothing that is
-  there is changed by taking.
+  gives. A term whose IRI a kind has already is that kind, if the kind has no `match` and their names agree or it came from an ontology.
+  Else it is said (`Decision` has the IRI of `prov:Entity`, which is wider), and it is that kind only when the admin gives it that name.
+  Nothing that is there is changed by taking.
 - **What is kept:** the ontology's IRI, version, licence and address, a hash of the file and the time.
 - **A newer version** shows what it changes of what was taken before anything is written. Taking it brings those terms up to date; what the
   file no longer has stays.
 - **Taking out** is only for what nothing uses: no thing or link, no board that keeps to it, no action, expectation or other vocabulary.
   What came with Graphboard stays.
-- **Turtle:** `GET /api/vocabularies/NAME/turtle` and `/api/boards/NAME/turtle`. A kind that came with Graphboard is
-  `urn:graphboard:term:NAME`, with `skos:closeMatch` to the published term. Of a board: its things and its confirmed links; not its
+- **Turtle:** `GET /api/vocabularies/NAME/turtle` and `/api/boards/NAME/turtle`. A kind is written as the published term that it is; one
+  that is only near its term, or has none, is `urn:graphboard:term:NAME`, with its `skos:broadMatch` or `skos:closeMatch`. Where a
+  vocabulary's descriptions are under a share-alike licence (schema.org: CC BY-SA), the file says so, and so does the page. Of a board: its things and its confirmed links; not its
   documents. A link's pairs become one domain and one range, each a union.
 - **Fetching:** only https on port 443, only when everything the name resolves to is a public address, again after each redirect, and to the
   address that was looked at. To 20 MB, 30 s, 5 redirects, 300,000 triples. No proxy of the environment is used, so behind one give the file.
   Nothing that a file imports or names is fetched, and XML's DTD is skipped.
-- **What is read:** Turtle and RDF/XML, not JSON-LD. Turtle is read by `lib/graphboard/rdf.ex`: RDF.ex makes an atom of every prefix.
+- **What is read:** Turtle and RDF/XML, not JSON-LD. Turtle is read by our own `lib/graphboard/rdf.ex`, not by RDF.ex, which makes an atom
+  of every prefix: atoms are never freed, so files from outside could bring the server down.
 - **What is not taken:** properties whose values are texts, numbers or days (a thing has those without a kind), a second wider kind, one
   link's narrower-than another, restrictions, and concepts of a SKOS scheme.
-- **For agents** the kinds of ontologies are not named in the tool list, which they pay for in every conversation; they are in the resource
-  `graphboard://kinds`. The words for them are the publisher's, and an agent reads them there.
+- **For agents** (MCP) a kind of an ontology is told only where a board that they may read can use it: its vocabulary is one that the board
+  keeps to, or the board keeps to none. The description of `remember`, and the answer to a wrong kind, name at most 40 of them for things
+  and 40 for links, since an agent pays for that list in every conversation; the resource `graphboard://kinds` has them all, with their
+  meanings in the publisher's words.
 
 ## A system's model
 

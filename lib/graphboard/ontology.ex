@@ -285,7 +285,7 @@ defmodule Graphboard.Ontology do
 
     for t <-
           DB.all("""
-          select t.name, t.kind, t.vocabulary, t.iri, t.parent, t.about,
+          select t.name, t.kind, t.vocabulary, t.iri, t.match, t.parent, t.about,
                  exists (select from graphboard.vocabulary v where v.name = t.vocabulary and v.taken_at is not null) as taken,
                  (select coalesce(jsonb_agg(jsonb_build_array(e.source, e.target) order by e.source, e.target), '[]') from graphboard.term_ends e where e.relation = t.name) as ends
             from graphboard.term t
@@ -373,11 +373,11 @@ defmodule Graphboard.Ontology do
     terms
   end
 
-  # The `iri` of a kind that was not taken from an ontology says which published term is meant, which may be a wider or a looser one
-  # (`Decision` has that of `prov:Entity`). Such a kind is the term on its own only when the names agree too.
+  # A kind with a `match` is not the term of its `iri`, only near it (`Decision`, of which `prov:Entity` is wider). One that was not taken
+  # from an ontology is the term on its own only when the names agree too.
   defp same?(kind, local) do
     bare = &(&1 |> String.downcase() |> String.replace("_", ""))
-    kind["taken"] or bare.(kind["name"]) == bare.(local)
+    kind["match"] == nil and (kind["taken"] or bare.(kind["name"]) == bare.(local))
   end
 
   # the name that the standard gives it; where that is a number, as in OBO's ontologies, its label

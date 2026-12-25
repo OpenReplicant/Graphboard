@@ -3,7 +3,7 @@ defmodule Graphboard.Web.MCP.Resources do
   What an agent can read and watch over MCP, beside the tools (`Graphboard.Web.MCP.Tools`): a board, a thing and the kinds as resources,
   and one event, that a board changed. As the one who asks.
   """
-  alias Graphboard.{Access, Changes, DB, Graph}
+  alias Graphboard.{Access, Changes, DB, Graph, Vocabulary}
   alias Graphboard.Web.MCP.Tools
 
   @doc "The kinds, and the boards that `me` may read. A thing is read by its id, through the template."
@@ -268,9 +268,19 @@ defmodule Graphboard.Web.MCP.Resources do
   end
 
   @doc false
+  # The kinds of things and of links that `me` is told. Of those of published ontologies, only what a board that `me` may read can use;
+  # nor is another of them named as what a link joins.
   def kinds(me) do
     {:ok, terms} = Graph.terms(me)
-    Enum.split_with(terms, &(&1["kind"] == "thing"))
+    {:ok, usable} = Vocabulary.usable(me)
+    {hidden, shown} = Enum.split_with(terms, &(&1["taken"] and &1["vocabulary"] not in usable))
+    hidden = MapSet.new(hidden, & &1["name"])
+
+    shown
+    |> Enum.map(fn t ->
+      Map.update!(t, "ends", &Enum.reject(&1, fn pair -> Enum.any?(pair, fn kind -> kind in hidden end) end))
+    end)
+    |> Enum.split_with(&(&1["kind"] == "thing"))
   end
 
   def term(t) do

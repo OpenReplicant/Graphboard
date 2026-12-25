@@ -5,6 +5,7 @@ defmodule Graphboard.Web.Ontologies do
   """
   use Phoenix.LiveView
   alias Graphboard.{Access, Ontology, Vocabulary}
+  alias Graphboard.Ontology.Export
 
   # the most terms of a preview that are shown at once
   @shown 200
@@ -307,6 +308,10 @@ defmodule Graphboard.Web.Ontologies do
               <button :if={@me["admin"] && !v["builtin"]} phx-click="ask" phx-value-name={v["name"]}>Take out</button>
             </span>
             <p class="more quiet">{v["about"]}</p>
+            <p :if={licence = Export.share_alike(v)} class="more quiet share-alike">
+              Its Turtle carries descriptions under {String.slice(licence, 0, 200)}, a share-alike licence: pass them on under the same, and say
+              where they are from.
+            </p>
             <p :if={v["taken_at"]} class="more quiet">
               {v["iri"]}<br />Licence: {String.slice(v["licence"] || "not stated", 0, 200)}. Taken {Calendar.strftime(v["taken_at"], "%-d %b %Y")}
               from {v["source"] || "a file"}.
@@ -319,7 +324,7 @@ defmodule Graphboard.Web.Ontologies do
             <table :if={@open && elem(@open, 0) == v["name"]} class="more terms">
               <tr><th>Term</th><th>Kind</th><th>Narrower than, or joins</th><th>Used</th></tr>
               <tr :for={t <- elem(@open, 1)}>
-                <td title={t["iri"]}>{t["name"]}</td>
+                <td title={if t["match"], do: "#{t["match"]}: #{t["iri"]}", else: t["iri"]}>{t["name"]}</td>
                 <td>{t["kind"]}</td>
                 <td>{if t["kind"] == "thing", do: t["parent"], else: ends(t["ends"])}</td>
                 <td>{t["used"]}</td>

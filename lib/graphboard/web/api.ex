@@ -35,7 +35,7 @@ defmodule Graphboard.Web.API do
   | `GET /vocabularies` | | the sets of kinds that there are |
   | `POST /vocabularies` | `name`, `iri`, `about`, `terms` | adds one or brings it up to date, for an admin (`Graphboard.Vocabulary`) |
   | `POST /keep` | `board`, `vocabularies` (names) | the board takes only what is of these |
-  | `GET /vocabularies/NAME` | | its kinds, each with how many things or links are of it |
+  | `GET /vocabularies/NAME` | | its kinds, each with `iri`, `match` (how it stands to that, if it is not it) and how many things or links are of it |
   | `DELETE /vocabularies/NAME` | | takes it out, when nothing uses it, for an admin |
   | `GET /vocabularies/NAME/turtle`, `GET /boards/NAME/turtle` | | it as Turtle (`Graphboard.Ontology.Export`) |
   | `GET /ontologies` | `q`, `topic` | the catalog of published ontologies and repositories (`Graphboard.Ontology`) |

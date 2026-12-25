@@ -214,11 +214,85 @@ defmodule Graphboard.OntologyTest do
     assert parked["sources"] == [ns <> "Vehicle#{n}"]
     assert Enum.sort(parked["targets"]) == [ns <> "Depot#{n}", ns <> "Yard#{n}"]
 
-    # a kind that came with it is not said to be the published term
-    {:ok, work} = Export.vocabulary(ann["id"], "work")
-    assert work =~ "<urn:graphboard:term:Decision>"
-    assert work =~ "skos:closeMatch <http://www.w3.org/ns/prov#Entity>"
     assert {:error, :not_found} = Export.vocabulary(ann["id"], "nope")
+  end
+
+  test "a kind that only roughly fits a term is said to be near it, one that means the same is it", %{
+    ann: ann,
+    board: b,
+    n: n
+  } do
+    skos = "http://www.w3.org/2004/02/skos/core#"
+    prov = "http://www.w3.org/ns/prov#"
+    part_of = "http://purl.org/dc/terms/isPartOf"
+    urn = &("urn:graphboard:term:" <> &1)
+    type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+
+    read = fn name ->
+      {:ok, text} = Export.vocabulary(ann["id"], name)
+      {:ok, triples} = RDF.read(text, format: "turtle")
+      triples
+    end
+
+    work = read.("work")
+    assert {urn.("Decision"), skos <> "broadMatch", prov <> "Entity"} in work
+    assert {urn.("changes"), skos <> "closeMatch", prov <> "generated"} in work
+    # Project is doap:Project
+    assert {"http://usefulinc.com/ns/doap#Project", type, "http://www.w3.org/2002/07/owl#Class"} in work
+    refute Enum.any?(work, &match?({"urn:graphboard:term:Project", _, _}, &1))
+    # nothing is said of the publisher's term that they do not say: here `part_of` is followed all the way
+    common = read.("common")
+    assert {part_of, "http://www.w3.org/2000/01/rdf-schema#label", {:literal, "part_of", nil, nil}} in common
+    refute {part_of, type, "http://www.w3.org/2002/07/owl#TransitiveProperty"} in common
+
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "nodes" => [
+          %{"type" => "Person", "key" => "p", "name" => "p"},
+          %{"type" => "Decision", "key" => "d", "name" => "d"}
+        ]
+      })
+
+    {:ok, text} = Export.board(ann["id"], "anns#{n}")
+    {:ok, triples} = RDF.read(text, format: "turtle")
+    assert Enum.any?(triples, &match?({_, ^type, "http://xmlns.com/foaf/0.1/Person"}, &1))
+    assert Enum.any?(triples, &match?({_, ^type, "urn:graphboard:term:Decision"}, &1))
+  end
+
+  test "a share-alike licence is said in the file, and only there", %{owner: owner, ann: ann, n: n} do
+    ns = "http://example.org/shared#{n}#"
+
+    file = """
+    @prefix owl: <http://www.w3.org/2002/07/owl#> .
+    @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+    @prefix dc: <http://purl.org/dc/terms/> .
+    <#{ns}> a owl:Ontology ; dc:license "CC BY-SA 3.0" .
+    <#{ns}Kite#{n}> a owl:Class ; rdfs:comment "it flies" .
+    """
+
+    {:ok, _} = Ontology.take(owner, read!(owner, %{"file" => file, "vocabulary" => "kites#{n}"}), [ns <> "Kite#{n}"])
+    {:ok, text} = Export.vocabulary(ann["id"], "kites#{n}")
+    assert text =~ "# The descriptions (rdfs:comment) of the terms here are from #{ns}, under CC BY-SA 3.0"
+    {:ok, triples} = RDF.read(text, format: "turtle")
+    assert {ns, "http://purl.org/dc/terms/license", "https://creativecommons.org/licenses/by-sa/3.0/"} in triples
+
+    assert Enum.any?(
+             triples,
+             &match?({^ns, "http://purl.org/dc/terms/rights", {:literal, "The descriptions" <> _, _, _}}, &1)
+           )
+
+    {:ok, plain} = Export.vocabulary(ann["id"], "work")
+    refute plain =~ "share-alike"
+
+    # the catalog knows it of an ontology whose file does not say
+    assert Export.share_alike(%{
+             "taken_at" => DateTime.utc_now(),
+             "licence" => "not stated",
+             "iri" => "https://schema.org/"
+           }) ==
+             "CC BY-SA 3.0"
+
+    refute Export.share_alike(%{"taken_at" => DateTime.utc_now(), "licence" => "CC BY 4.0", "iri" => ns})
   end
 
   test "a board as Turtle holds only what the caller may read", %{ann: ann, bob: bob, board: b, bobs: bobs, n: n} do
@@ -245,8 +319,8 @@ defmodule Graphboard.OntologyTest do
     {:ok, triples} = RDF.read(text, format: "turtle")
     oak = "urn:uuid:" <> id(ann, b, "oak#{n}")
     assert {oak, "http://www.w3.org/2004/02/skos/core#altLabel", {:literal, "tree", nil, nil}} in triples
-    assert Enum.any?(triples, &match?({^oak, "urn:graphboard:term:depends_on", _}, &1))
-    assert Enum.any?(triples, &match?({^oak, "urn:graphboard:term:about", ^secret}, &1))
+    assert Enum.any?(triples, &match?({^oak, "http://purl.org/dc/terms/requires", _}, &1))
+    assert Enum.any?(triples, &match?({^oak, "https://schema.org/about", ^secret}, &1))
 
     Access.grant(bob["id"], "bobs#{n}", ann["name"], nil)
     {:ok, text} = Export.board(ann["id"], "anns#{n}")

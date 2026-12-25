@@ -44,7 +44,8 @@ defmodule Graphboard.Vocabulary do
           insert into graphboard.term as t (name, kind, vocabulary, spread, transitive, iri, about)
           values ($1, $2, $3, coalesce($4, 0.5), coalesce($5, false), $6, coalesce($7, ''))
           on conflict (name) do update set spread = coalesce($4, t.spread), transitive = coalesce($5, t.transitive),
-                 iri = coalesce($6, t.iri), about = coalesce($7, t.about)
+                 iri = coalesce($6, t.iri), about = coalesce($7, t.about),
+                 match = case when $6 is null or $6 = t.iri then t.match end
            where t.vocabulary = $3 and t.kind = $2 returning name
           """,
           [t["name"], t["kind"], given["name"], t["spread"], t["transitive"], t["iri"], t["about"]]
@@ -90,6 +91,19 @@ defmodule Graphboard.Vocabulary do
         [unknown | _] -> {:error, "there is no vocabulary #{unknown}"}
         error -> error
       end
+    end)
+  end
+
+  @doc "The vocabularies that a board which `by` may read can use: those it keeps to, or all, where it keeps to none."
+  def usable(by) do
+    DB.as(by, fn ->
+      """
+      select v.name from graphboard.vocabulary v
+       where exists (select from graphboard.board b where not exists (select from graphboard.board_vocabulary k where k.board = b.id))
+          or exists (select from graphboard.board b join graphboard.board_vocabulary k on k.board = b.id where k.vocabulary = v.name)
+      """
+      |> DB.all()
+      |> Enum.map(& &1["name"])
     end)
   end
 
