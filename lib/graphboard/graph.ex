@@ -3,7 +3,7 @@ defmodule Graphboard.Graph do
   The graph: `add/3`, `recall/3`, `neighbours/3`, `view/4`, `gql/3`, each for a principal, who sees and changes only what they may
   (`Graphboard.DB.as/2`). `docs/spec.md` says what each promises.
   """
-  alias Graphboard.{Action, DB, Embedder, Names}
+  alias Graphboard.{Access, Action, DB, Embedder, Names}
 
   # how recall ranks: the least and most that each number may be, and what it is when nobody says
   @ranking %{
@@ -388,7 +388,8 @@ defmodule Graphboard.Graph do
   @doc """
   The passages that fit `query` best, and the things it names. Rankings are joined (reciprocal rank): the words in common; the
   passages on what the query names, above all those whose document is about it; and, when there is an embedder that answers in time
-  (`Graphboard.Embedder`), those that are most like it. Options: `:boards` (names; all that the caller may read), `:limit` (8),
+  (`Graphboard.Embedder`), those that are most like it. Options: `:boards` (names; all that the caller may read),
+  `:visibility` (only boards that are for these: `["public"]`; what is named is then of those too), `:limit` (8),
   `:per_document` (the most passages of one document; no bound without it. 1 suits short documents, such as what was said in a conversation),
   and `:ranking`, for whoever compares ways to rank: a map of any of `"k1"` (1.2) and `"b"` (0.75), BM25's numbers for a word that is repeated and for a
   long passage; `"rrf_k"` (20), how little the first places count above the later ones when the rankings are joined; `"depth"` (60), how many places of
@@ -420,8 +421,9 @@ defmodule Graphboard.Graph do
     vector = Embedder.question(query)
 
     DB.as(principal, fn ->
-      named = Names.in_text(query)
-      alike = if vector, do: alike(vector, opts[:boards], ranking["depth"]), else: []
+      boards = Access.among(opts[:boards], opts[:visibility])
+      named = query |> Names.in_text() |> Enum.filter(&(opts[:visibility] == nil or &1["on"] in boards))
+      alike = if vector, do: alike(vector, boards, ranking["depth"]), else: []
 
       passages =
         DB.all(
@@ -451,7 +453,7 @@ defmodule Graphboard.Graph do
             from best join graphboard.passage p on p.id = best.id join graphboard.document d on d.id = p.document join graphboard.board b on b.id = p.board
            order by best.score desc, p.id
           """,
-          [query, Enum.map(named, & &1["id"]), opts[:boards], opts[:limit] || 8, alike, opts[:per_document]] ++
+          [query, Enum.map(named, & &1["id"]), boards, opts[:limit] || 8, alike, opts[:per_document]] ++
             Enum.map(~w(k1 b rrf_k depth common), &ranking[&1])
         )
 
@@ -579,7 +581,7 @@ defmodule Graphboard.Graph do
   @doc """
   A question to the graph, answered as text for a model's context. `"about"` takes `"ids"` (or `"text"`, whose names it looks up, the
   first five) and tells of each what it is, what it is linked to, the newest first, and what was said of it, each with where that is from:
-  first what a source wrote about the thing itself, then the newest that names it. `"boards"` (names) keeps to what is on those. `"max"`
+  first what a source wrote about the thing itself, then the newest that names it. `"boards"` (names) keeps to what is on those, and `"visibility"` to boards that are for these. `"max"`
   (4,000) caps the characters: each thing gets an equal part, and what one leaves goes to the next; whole lines are left out, from the end.
   After a `Discrepancy` comes the thing that it is about. With `"actions" => true` each is told with what may be done about it by the one who
   asks (`Graphboard.Action`), what was proposed and waits for a yes, and what was refused.
@@ -589,8 +591,8 @@ defmodule Graphboard.Graph do
   def view(principal, "about", params) do
     DB.as(principal, fn ->
       boards =
-        params["boards"] &&
-          for(b <- DB.all("select id from graphboard.board where name = any($1)", [params["boards"]]), do: b["id"])
+        if names = Access.among(params["boards"], params["visibility"]),
+          do: for(b <- DB.all("select id from graphboard.board where name = any($1)", [names]), do: b["id"])
 
       here? = &(boards == nil or &1["board"] in boards)
 
@@ -777,6 +779,8 @@ defmodule Graphboard.Graph do
   @doc "All of the boards named, for a page to draw: the things that are most linked, up to `:limit` (3,000), and the links between them."
   def picture(principal, opts \\ []) do
     DB.as(principal, fn ->
+      boards = Access.among(opts[:boards], opts[:visibility])
+
       nodes =
         DB.all(
           """
@@ -785,7 +789,7 @@ defmodule Graphboard.Graph do
             left join (select id, count(*) as c from (select source as id from graphboard.edge union all select target from graphboard.edge) x group by id) e on e.id = n.id
            where n.status <> 'retired' and ($1::text[] is null or b.name = any($1)) order by links desc, n.id limit $2
           """,
-          [opts[:boards], min(opts[:limit] || 3_000, 100_000)]
+          [boards, min(opts[:limit] || 3_000, 100_000)]
         )
 
       ids = Enum.map(nodes, & &1["id"])

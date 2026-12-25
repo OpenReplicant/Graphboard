@@ -260,6 +260,16 @@ an admin: what it is given, when it fits, and what it does. **A board turns on t
   many things or on none.
 - **An agent that may write can still write past an action**, with `add` or `observe`. One that is to go through actions gets `read`.
 
+## For whom a board is
+
+`priv/sql/023_visibility.sql`: each board has a word that says for whom it is, its `visibility`. It is `private` until somebody says otherwise; `public`, `team`, or the name of a customer
+are as good. Who may read a board is still what `access` says, and this word lets nobody in. It is for a program that passes on what it reads, such as an assistant that asks a model of
+somebody else's: `recall`, `view` and `graph` take `visibility`, a list of words, and then nothing comes from any other board, nor the name of a thing that is there.
+
+- **Only a person sets it**, and only the board's owner or an admin: over the API, or on the page of people. An agent that owns a board cannot open it.
+- **The caller has to ask.** Without `visibility` it is given all that its key may read. Where the caller is not to be trusted with that, give it a key of its own that may read less.
+- **It says nothing of what is written there.** Whoever may write to a public board can put something private on it.
+
 ## What is known of a person
 
 `priv/sql/022_people.sql`: the vocabulary `people`, with one kind, `Person` (FOAF), and the action `note about them`. The field calls it a user model. What is known of

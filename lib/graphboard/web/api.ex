@@ -93,6 +93,7 @@ defmodule Graphboard.Web.API do
           conn,
           Graph.recall(me(conn), p["query"],
             boards: p["boards"],
+            visibility: p["visibility"],
             limit: p["limit"],
             per_document: p["per_document"],
             ranking: p["ranking"]
@@ -191,6 +192,7 @@ defmodule Graphboard.Web.API do
       conn,
       Graph.picture(me(conn),
         boards: if(q["boards"] not in [nil, ""], do: String.split(q["boards"], ",")),
+        visibility: if(q["visibility"] not in [nil, ""], do: String.split(q["visibility"], ",")),
         limit: number(q["limit"], 3_000)
       )
     )
@@ -209,6 +211,11 @@ defmodule Graphboard.Web.API do
   )
 
   get("/boards", do: answer(conn, {:ok, Access.boards(me(conn))}))
+
+  post("/boards",
+    do: answer(conn, Access.visible(me(conn), to_string(conn.body_params["board"]), conn.body_params["visibility"]))
+  )
+
   get("/me", do: answer(conn, {:ok, Access.me(me(conn))}))
 
   post("/access",

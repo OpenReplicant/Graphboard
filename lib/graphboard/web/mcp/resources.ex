@@ -66,7 +66,7 @@ defmodule Graphboard.Web.MCP.Resources do
         about = if b["about"] == "", do: "", else: b["about"] <> "\n"
 
         {:ok,
-         "# #{b["name"]}\n#{about}#{b["nodes"]} things. It is #{b["owner"]}'s, and you may #{if b["write"], do: "read and write", else: "read"} it.\n\nMost linked:\n#{Enum.join(lines, "\n")}"}
+         "# #{b["name"]}\n#{about}#{b["nodes"]} things. It is #{b["owner"]}'s, its visibility is #{b["visibility"]}, and you may #{if b["write"], do: "read and write", else: "read"} it.\n\nMost linked:\n#{Enum.join(lines, "\n")}"}
 
       {:thing, id} ->
         {:ok, %{"text" => text}} = Graph.view(me, "about", %{"ids" => [id], "max" => 6_000})

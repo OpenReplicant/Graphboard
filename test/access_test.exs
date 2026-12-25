@@ -232,6 +232,53 @@ defmodule Graphboard.AccessTest do
     refute inspect(near) =~ "secret#{n}"
   end
 
+  test "who asks for public boards is given nothing of the others, by any way to read that takes it", c do
+    %{ann: ann, n: n, id: id} = c
+
+    told = fn words ->
+      {:ok, recall} = Graph.recall(ann["id"], "secret#{n} word", visibility: words)
+      {:ok, both} = Graph.recall(ann["id"], "secret#{n} word", visibility: words, boards: ["anns#{n}"])
+      {:ok, view} = Graph.view(ann["id"], "about", %{"ids" => [id], "visibility" => words})
+      {:ok, named} = Graph.view(ann["id"], "about", %{"text" => "secret#{n}", "visibility" => words})
+      {:ok, picture} = Graph.picture(ann["id"], limit: 20_000, visibility: words)
+
+      for part <- [recall, both, view, named, picture],
+          do: inspect(part, limit: :infinity, printable_limit: :infinity) =~ "secret#{n}"
+    end
+
+    assert told.(["public"]) == List.duplicate(false, 5)
+    assert told.([]) == List.duplicate(false, 5)
+    assert told.(["private"]) == List.duplicate(true, 5)
+    assert {:ok, :ok} = Access.visible(ann["id"], "anns#{n}", " Public ")
+    assert told.(["public"]) == List.duplicate(true, 5)
+    assert told.(["private"]) == List.duplicate(false, 5)
+    # another board does not open what is on this one
+    {:ok, %{"passages" => []}} = Graph.recall(ann["id"], "secret#{n}", visibility: ["public"], boards: ["bobs#{n}"])
+  end
+
+  test "for whom a board is, only its owner or an admin says, and never an agent", c do
+    %{owner: owner, ann: ann, bob: bob, n: n} = c
+    word = fn -> Enum.find(Access.boards(owner), &(&1["name"] == "anns#{n}"))["visibility"] end
+    assert word.() == "private"
+    assert {:error, :not_found} = Access.visible(bob["id"], "anns#{n}", "public")
+    Access.grant(ann["id"], "anns#{n}", bob["name"], "manage")
+    assert {:error, :forbidden} = Access.visible(bob["id"], "anns#{n}", "public")
+
+    for bad <- ["", " ", "a\nb", "<b>", String.duplicate("a", 41)],
+        do: assert({:error, _} = Access.visible(ann["id"], "anns#{n}", bad))
+
+    assert word.() == "private"
+    assert {:ok, :ok} = Access.visible(owner, "anns#{n}", "team 2")
+    assert word.() == "team 2"
+
+    {:ok, bot} = Access.principal(owner, "bot#{n}", "agent")
+    {:ok, _} = Access.board(bot["id"], "bots#{n}")
+    assert {:error, :forbidden} = Access.visible(bot["id"], "bots#{n}", "public")
+    # nor by writing to the table itself
+    sql = "insert into graphboard.board (name, owner, visibility) values ($1, graphboard.me(), 'public') returning id"
+    assert {:error, :forbidden} = DB.as(bot["id"], fn -> DB.all(sql, ["more#{n}"]) end)
+  end
+
   test "a role passes its access on to its members", %{owner: owner, ann: ann, bob: bob, n: n, id: id} do
     {:ok, role} = Access.principal(owner, "team#{n}", "role")
     assert role["key"] == nil

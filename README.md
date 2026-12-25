@@ -67,6 +67,7 @@ Programs use the API in `lib/graphboard/web/api.ex`, with the key as a bearer to
     POST /api/add         {"board": "work", "nodes": [{"type": "Project", "key": "x", "name": "X"}], "edges": [], "documents": []}
     POST /api/recall      {"query": "what did we decide about X?"}
     POST /api/view        {"text": "what is X?"}
+    POST /api/boards      {"board": "work", "visibility": "public"}
     GET  /api/changes     ?after=CURSOR&wait=25
     POST /api/steps       {"name": "mine", "runs": "http://127.0.0.1:9000", "wants": {"what": ["document"]}}
 
