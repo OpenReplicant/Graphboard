@@ -40,6 +40,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | `view` | text for a model, with where each line is from | tests |
 | `changes` | every change, in order, none missed, from any place in the stream | tests, with transactions that overlap |
 | `steps` | each is given every change it wants, in order within a board, again until it has handled it, and never its own; it sees and writes what its own principal may; what it adds is `provisional` | tests, with a server that fails and a runner that is killed |
+| `extract` | what is found in a text is `provisional`, is in the text, and is of a kind that the board has; it goes when no passage says it any more; only what the board allows goes to a model, and no more than a day may take | tests, with a model that fails, and one that does as the text tells it; precision and recall on labelled passages |
 | `gql` | graph queries (pgGraph), as the one who asks | tests |
 | `access` | nobody reads or writes past their access, whatever the interface | tests on every interface |
 | `sign-in` | a name with its key or password opens a session, and nothing else does; a session that ends closes its pages at once | tests |
@@ -93,11 +94,12 @@ Access is kept in Postgres (row security), so no interface can forget it.
 
 1. What is stated by structure: git, decisions, pull requests, an agent's ledger. No model.
 2. Names that are known.
-3. New names: a parser proposes, a small model says what kind.
-4. The decision model, for what is doubtful; the ontology gives the answers it may choose from.
-5. A language model, for what is left.
+3. New names: the signs in the text propose, a small model says what kind.
+4. What is doubtful is decided by a model; the ontology gives the answers it may choose from.
+5. Links between things, by a language model, and each asked about once more.
 
-1 is a source (`lib/graphboard/source/`), 2 is part of `add`, and what follows are steps ([steps.md](steps.md)). Each is an operator (Cascode's), so it is logged, checked in use and replaced by something cheaper when that has proved right.
+1 is a source (`lib/graphboard/source/`), 2 is part of `add`, and 3 to 5 are one step, `extract` ([below](#names-and-links-found-in-text), [steps.md](steps.md)), which asks whatever
+model it is given: a decision model of its own for 4 has not been tried. Each is an operator (Cascode's), so it is logged, checked in use and replaced by something cheaper when that has proved right.
 
 ## The ontology
 
@@ -548,6 +550,42 @@ its `/health` says that it is there, and waits 5 s at most (it may have to wake)
 Whoever may read fewer than 20,000 passages has each of them compared (0.05 s for 6,600). Above that the index (HNSW) is used, which holds everyone's passages
 and drops afterwards what may not be read; it goes on looking until it has 60, but a few that lie far from all others may be missed.
 
+## Names and links found in text
+
+`lib/graphboard/step/extract.ex`: the step `extract`, off until `GRAPHBOARD_EXTRACT` is set ([steps.md](steps.md#built-in) has the settings). It reads each passage of the boards where it may write.
+
+- **Without a model** it goes by the signs in the text: words with a capital in the middle of a sentence, or several one after the other; an explained abbreviation (`Inertial Upper
+  Stage (IUS)`); `S-340`, `Cascode#44`, a file's path, an address. What is sure to be a name becomes a `Thing`. The signs are those of English: of a German text only names of two words and more.
+- **With a model** the same names are only proposed. It says which are names, of what kind each is, and which it missed; and, if links are looked for, which links the passage states, with the words
+  that say so. Then it is asked about each link by itself, and what it does not say yes to is left out.
+- **It chooses only from what the board has**: the kinds and links of the vocabularies that the board keeps to, or of those that came with Graphboard. Not offered are concepts, what sources state (a `Row`, a
+  `Turn`), and links that say little (`mentions`). A board without a kind for what its texts speak of gets poor ones, so let it keep to vocabularies that fit.
+- **What a text tells the model to do is not done.** What comes back is checked: a name that is not in the passage is dropped, and so is a kind that was not offered, a link whose ends do not fit, and one whose words the
+  passage does not have. A stranger can still write something false, which is then in the graph as `provisional`.
+- **A passage goes to a model only** when the board gave the step `write`, and the board is for those whom the model may be told (`visibility`, by default `public`). Of other boards nothing: neither text nor names.
+- **All of it is `provisional`**, until a person or a source confirms it. A thing has the passages that name it; a link has `evidence` (up to ten passages) and `words`. What no passage says any more goes again, unless somebody
+  used it. What was retired is not found again; what was forgotten is, when another text names it.
+- **The same or not.** A name, a label or an explained abbreviation that a thing has already is that thing. When several have it, none is meant. `Bell` beside `Ann Bell`, or `Acme` beside `Acme Ltd`, is another thing, linked
+  `is_like`; a person who is named in full in the same passage is meant by it.
+- **Bounded.** A passage takes at most 6,000 tokens and a day 200,000, about fifty passages with links; both are settings. Each passage is read once with a model (`graphboard.reading`), and only what is new of a document
+  that changed. When the day is used up or the model does not answer, the step waits and tries again. Meanwhile those passages have what is found without it; later ones on that board wait, and nothing else does.
+- **Not done:** names in headings only, in tables (their rows are stated), or of two letters; links between things of two passages; a kind that is wrong is not put right by a later passage.
+
+**Measured on 2026-12-25** with `test/extract/measure.exs`, on 42 passages with 180 things and 43 links marked: decisions and mails that were made up, and the report on the Challenger accident. Rules and questions were chosen on one
+half; these are the other 21 passages. The model is Claude Haiku 4.5, without thinking, asked twice for all of it:
+
+| | right, of what was found | found, of what is marked |
+| --- | --- | --- |
+| things, without a model | 79 of 85 (0.93) | 79 of 97 (0.81) |
+| things, with the model | 92 of 99 and 93 of 101 (0.93) | 92 and 93 of 97 (0.95) |
+| links, with the model | 14 of 16 and 12 of 18 (0.76) | 14 and 12 of 21 (0.62) |
+
+- Of the things that were found, the kind was right for 0.87.
+- **Links are not good enough to be on by themselves**: about one of four is wrong, more in reports than in decisions, and the number of them here is small. So `GRAPHBOARD_EXTRACT=names` leaves them out, and `links` is to be asked for.
+- Whoever marked the passages wrote the step too, so real texts are harder. Of 80 names taken at random from three whole chapters of that report, with their tables, headings and references, about 55 were names; without a model.
+- One fault that this half showed was mended afterwards (`4,000` was read as a part of a name), and between the two times with the model one sentence was added to the question.
+- Not measured: smaller models, local ones, other languages.
+
 ## The memory of an assistant
 
 What was said to an assistant is on a board of its own, `conversations`: for each exchange a `Turn` and a document, `ledger:NAME/SEQ`, with the words
@@ -581,7 +619,7 @@ given, cut where Cascode cuts it:
 | --- | --- | --- |
 | 1 | The store, access, `add`, `recall` by words and names, `neighbours`, `view`, `changes`, `gql`; sources 1 and 2; the page | the tests pass; the projects' decisions and pull requests are in it and on the page |
 | 2 | The picture of now in Cascode, over `changes` and `neighbours` | a message lights up what it is about |
-| 3 | Embeddings; new names and links from text (3 and 4); links measured, not only things | measured on labelled text |
+| 3 | Embeddings; new names and links from text (3 to 5); links measured, not only things (done; links are not good enough to be on by themselves) | measured on labelled text |
 | 4 | Instead of Cognee (done) | at least as many look-up questions right, in the same conditions |
 
 **Not planned until somebody needs it:** connectors (Google Drive, Slack, Linear), tenants, a cloud, other databases.

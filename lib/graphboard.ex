@@ -16,6 +16,7 @@ defmodule Graphboard do
     `:embedder_wait` (5,000 ms), how long a recall waits at the most for one that says it is well; without one it goes by words and names alone;
   - `:passage_chars` (1,200), about how long the passages of a document are that is added from now on;
   - `:time_zone` ("UTC"), such as "Europe/Berlin": where a day begins and ends, for what is due (`Graphboard.Expectation`);
+  - `:extract`, for names and links that are found in texts: a list of settings (`Graphboard.Step.Extract.set/1`). Without it nothing is looked for;
   - `:companion`, what is beside the graph on the page (`Graphboard.Web.Companion`).
 
   Give `:url` and `:key` as functions of no arguments, which are called where they are used, so no child specification,
@@ -46,6 +47,7 @@ defmodule Graphboard do
         embedder_url: nil,
         embedder_model: "qwen3-embedding-0.6b",
         embedder_wait: 5_000,
+        extract: nil,
         passage_chars: 1_200,
         time_zone: "UTC"
       ])
@@ -65,6 +67,7 @@ defmodule Graphboard do
         do: raise(ArgumentError, "#{inspect(k)} is a whole number above 0")
 
     Graphboard.Embedder.set(opts[:embedder_url], opts[:embedder_model], opts[:embedder_wait])
+    Graphboard.Step.Extract.set(opts[:extract])
     Application.put_env(:graphboard, :passage_chars, opts[:passage_chars])
     Application.put_env(:graphboard, :time_zone, opts[:time_zone])
 
