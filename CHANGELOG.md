@@ -8,7 +8,16 @@ The first tagged release.
 - Recall by words, names and, with an embedder, likeness; neighbours, views, GQL queries, and every change in order.
 - The live page, sign-in, and `/people` for access and keys; a chat of another program can be beside the graph.
 - MCP for agents, with an event when a board changes.
-- Steps, sources (git, decisions, an agent's ledger, SysML, folders of papers, mails and spreadsheets), a connector for services with dlt.
+- Steps, sources, and a connector for services with dlt. The sources: git, decisions, an agent's ledger, SysML, data in RDF, Backstage
+  catalog files, BPMN 2.0 processes, OpenAPI 3 descriptions, and a folder of papers, which may hold PDF, Word, PowerPoint, text, Markdown,
+  web pages, mails, mailboxes, spreadsheets, calendars and contacts. New dependency: yaml_elixir (with yamerl).
+- `connect/` can sign in (bearer, API key, basic, OAuth2 client credentials; the key from a file or the environment, sent to that
+  address only) and ask only for what is new. It reads PostgreSQL and SQLite too, and has ready settings for GitHub, GitLab, Jira and Notion.
+- The step `extract` finds new names in texts and, if asked for, the links that a text states (`GRAPHBOARD_EXTRACT=names` or `links`; off
+  by default). It works with a model or without, bounded by passage and by day; a board's passages go to a model only if its
+  `visibility` allows it. On 21 labelled passages 0.93 of the things and 0.76 of the links were right. New kind of link: `is_like`.
+- A page of sources (`/sources`): what writes to each board, the steps (on, off, start again), and the sources there are with their
+  commands. Beside a thing: what is expected of it, what was learned (with a yes or a no for a learned link), and where sources disagree.
 - Published ontologies taken as vocabularies, term by term, from a catalog (`priv/ontologies.json`), an https address or a file (Turtle,
   RDF/XML), on the page `/ontologies` and over the API; a vocabulary or a board as Turtle. New dependency: saxy.
 - A kind that came with Graphboard and only roughly fits its published term says so (`match`: `broadMatch`, `closeMatch`), in the
