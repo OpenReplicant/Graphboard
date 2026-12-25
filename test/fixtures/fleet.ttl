@@ -14,8 +14,10 @@
 :Yard@N@ a owl:Class .
 # named as a kind of Graphboard is, with an IRI of its own
 :Port a owl:Class ; rdfs:comment "a harbour" .
-# the IRI that the kind Part has
+# the IRI that the kind Part has, under another name
 <https://www.omg.org/spec/SysML#PartUsage> a owl:Class .
+# the IRI and the name that the kind Concept has
+<http://www.w3.org/2004/02/skos/core#Concept> a owl:Class .
 
 :parkedAt@N@ a owl:ObjectProperty ; rdfs:domain :Vehicle@N@ ;
     rdfs:range [ a owl:Class ; owl:unionOf ( :Depot@N@ :Yard@N@ ) ] ; rdfs:comment "where it stands" .

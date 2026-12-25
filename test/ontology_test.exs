@@ -42,7 +42,9 @@ defmodule Graphboard.OntologyTest do
     assert parent == ns <> "Vehicle#{n}"
     assert %{"status" => "clash", "name" => name, "wanted" => "Port"} = term(p, "Port")
     assert name == "fleet#{n}_Port"
-    assert %{"status" => "existing", "name" => "Part", "of" => "systems"} = term(p, "PartUsage")
+    assert %{"status" => "existing", "name" => "Concept", "of" => "concepts"} = term(p, "Concept")
+    # the kind has its IRI under another name: it is said, and it is not taken to be that kind unasked
+    assert %{"status" => "new", "name" => "PartUsage", "same_iri" => "Part"} = term(p, "PartUsage")
     assert %{"kind" => "link", "sources" => [_], "targets" => [_, _]} = term(p, "parkedAt#{n}")
     assert %{"targets" => [], "transitive" => true} = term(p, "behind#{n}")
     assert {:error, :not_found} = Ontology.terms(owner, "fleet#{n}")
@@ -56,19 +58,19 @@ defmodule Graphboard.OntologyTest do
     assert {:error, "no term was chosen"} = Ontology.take(owner, onto, [])
     assert {:error, "there is no term urn:x in it"} = Ontology.take(owner, onto, ["urn:x"])
 
-    assert {:ok, taken} =
-             Ontology.take(owner, onto, [
-               ns <> "parkedAt#{n}",
-               ns <> van,
-               ns <> "Port",
-               "https://www.omg.org/spec/SysML#PartUsage"
-             ])
+    part = "https://www.omg.org/spec/SysML#PartUsage"
+    iris = [ns <> "parkedAt#{n}", ns <> van, ns <> "Port", "http://www.w3.org/2004/02/skos/core#Concept", part]
+    assert {:ok, taken} = Ontology.take(owner, onto, iris, %{part => "Part"})
 
     # Van needs its wider kind; parkedAt has its domain by that, and no kind of its range was chosen, so both come along
     assert Enum.sort(taken["added"]) ==
              Enum.sort(["Depot#{n}", "Van#{n}", "Vehicle#{n}", "Yard#{n}", "fleet#{n}_Port", "parkedAt#{n}"])
 
-    assert taken["used"] == [%{"name" => "Part", "of" => "systems"}]
+    assert Enum.sort_by(taken["used"], & &1["name"]) == [
+             %{"name" => "Concept", "of" => "concepts"},
+             %{"name" => "Part", "of" => "systems"}
+           ]
+
     assert taken["renamed"] == [%{"wanted" => "Port", "name" => "fleet#{n}_Port"}]
 
     kinds = kinds(owner, "fleet#{n}")

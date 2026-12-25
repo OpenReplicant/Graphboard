@@ -265,8 +265,12 @@ defmodule Graphboard.Web.Ontologies do
 
   defp status(%{"status" => "taken"}), do: "taken before"
   defp status(%{"status" => "existing"} = t), do: "is the kind #{t["name"]} of #{t["of"]}"
-  defp status(%{"status" => "clash"} = t), do: "#{t["wanted"]} is there already"
+  defp status(%{"status" => "clash"} = t), do: "#{t["wanted"]} is there already" <> also(t)
+  defp status(%{"same_iri" => name}), do: "the kind #{name} has this IRI"
   defp status(_), do: nil
+
+  defp also(%{"same_iri" => name}), do: "; the kind #{name} has this IRI"
+  defp also(_), do: ""
 
   defp ends(ends), do: Enum.map_join(ends, ", ", fn [a, b] -> "#{a || "anything"} to #{b || "anything"}" end)
 
@@ -456,7 +460,7 @@ defmodule Graphboard.Web.Ontologies do
             </label>
             <span class="quiet">{t["kind"]}<span :if={relation(t)}>, {relation(t)}</span></span>
             <span :if={status(t)} class={["act", "status", t["status"]]}>{status(t)}</span>
-            <p :if={t["status"] in ["clash", "existing"]} class="more">
+            <p :if={t["status"] in ["clash", "existing"] or t["same_iri"]} class="more">
               <label>
                 Name here
                 <input name={"names[#{t["iri"]}]"} value={@p.names[t["iri"]] || t["name"]} maxlength="60" autocomplete="off" phx-debounce="300" />

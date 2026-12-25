@@ -5,7 +5,7 @@ defmodule Graphboard.Ontology do
 
   An admin reads one (`read/2`: from the catalog, from an address, or the file itself), sees what it would be (`preview/2`) and takes
   what is wanted of it (`take/3`). A class becomes a kind of thing, an object property a kind of link. The name of a kind is used once,
-  whatever the vocabulary: a term whose IRI a kind has already is that kind, and one whose name another has is given the vocabulary's
+  whatever the vocabulary: a term whose IRI a kind has already can be that kind, and one whose name another has is given the vocabulary's
   name in front, unless the admin says otherwise. Nothing that is there is taken over.
   """
   alias Graphboard.{Access, DB, Graph, Vocabulary}
@@ -243,8 +243,9 @@ defmodule Graphboard.Ontology do
 
   @doc """
   What `onto` (of `read/2`) would be here, for an admin: it, with each term's `name`, its `status` (`taken`: of this vocabulary
-  already; `existing`: a kind of another vocabulary has its IRI, `of`, and it is that one; `clash`: the name is another's, and
-  `suggested` is in `name`; `new`), how many things are of it (`used`), and `differs`: what a newer file changes of what was taken.
+  already; `existing`: it is a kind of another vocabulary, `of`, which has its IRI; `clash`: the name is another's, and
+  `suggested` is in `name`; `new`), how many things are of it (`used`), and `differs`: what a newer file changes of what was taken. `same_iri` names a kind with its IRI
+  that it is not taken to be, unless the admin gives it that name.
   """
   def preview(by, onto) do
     if admin?(by) do
@@ -280,6 +281,7 @@ defmodule Graphboard.Ontology do
     for t <-
           DB.all("""
           select t.name, t.kind, t.vocabulary, t.iri, t.parent, t.about,
+                 exists (select from graphboard.vocabulary v where v.name = t.vocabulary and v.taken_at is not null) as taken,
                  (select coalesce(jsonb_agg(jsonb_build_array(e.source, e.target) order by e.source, e.target), '[]') from graphboard.term_ends e where e.relation = t.name) as ends
             from graphboard.term t
           """),
@@ -327,13 +329,16 @@ defmodule Graphboard.Ontology do
           own ->
             {Map.merge(t, %{"name" => own["name"], "status" => "taken", "used" => own["used"]}), used}
 
-          other && wanted in [nil, other["name"]] ->
+          other && (wanted == other["name"] or (wanted == nil and same?(other, local))) ->
             {Map.merge(t, %{
                "name" => other["name"],
                "status" => "existing",
                "of" => other["vocabulary"],
                "used" => other["used"]
              }), used}
+
+          other ->
+            {Map.put(t, "same_iri", other["name"]), used}
 
           true ->
             {t, used}
@@ -353,6 +358,13 @@ defmodule Graphboard.Ontology do
       end)
 
     terms
+  end
+
+  # The `iri` of a kind that was not taken from an ontology says which published term is meant, which may be a wider or a looser one
+  # (`Decision` has that of `prov:Entity`). Such a kind is the term on its own only when the names agree too.
+  defp same?(kind, local) do
+    bare = &(&1 |> String.downcase() |> String.replace("_", ""))
+    kind["taken"] or bare.(kind["name"]) == bare.(local)
   end
 
   # the name that the standard gives it; where that is a number, as in OBO's ontologies, its label
