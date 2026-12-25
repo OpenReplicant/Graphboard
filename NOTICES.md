@@ -1,0 +1,33 @@
+# What the images contain of others
+
+Graphboard itself is Apache-2.0 (`LICENSE`). No image is published: they are built where they run, from what is pinned in `Containerfile`,
+`db/Containerfile`, `connect/Containerfile` and `mix.lock`. Whoever passes an image on passes on what is in it, under its licence.
+
+## The server (`Containerfile`)
+
+Licences of the Elixir packages are in the image under `/app/licenses`.
+
+| Part | Licence |
+| --- | --- |
+| Erlang/OTP and Elixir, in the release | Apache-2.0 |
+| bandit, phoenix, phoenix_html, phoenix_live_view, phoenix_pubsub, phoenix_template, thousand_island, websock, websock_adapter | MIT |
+| db_connection, decimal, hpax, mime, plug, plug_crypto, postgrex, telemetry | Apache-2.0 |
+| [force-graph](https://github.com/vasturiano/force-graph) 1.52.1, in `priv/static` | MIT (`force-graph.LICENSE` beside it) |
+
+The base is Alpine 3.22, with its packages under their own licences (`apk list -I` in the image says which). Among them musl (MIT), BusyBox
+(GPL-2.0-only), OpenSSL (Apache-2.0), ncurses (X11), libstdc++ (GPL with the GCC runtime exception) and poppler-utils
+(GPL-2.0-or-later), which reads PDF and is run as a program of its own.
+
+## The database (`db/Containerfile`)
+
+| Part | Licence |
+| --- | --- |
+| PostgreSQL 17 | PostgreSQL License |
+| [pgvector](https://github.com/pgvector/pgvector) 1.0.0 | PostgreSQL License (`/usr/share/doc/pgvector`) |
+| [pgGraph](https://github.com/evokoa/pggraph) 1.2.1 | Apache-2.0 (`/usr/share/doc/pggraph`, with its notice) |
+
+The base is Debian bookworm; each package has its licence in `/usr/share/doc/PACKAGE/copyright`.
+
+## The connector (`connect/Containerfile`)
+
+[dlt](https://github.com/dlt-hub/dlt) (Apache-2.0) and what `connect/requirements.txt` pins, each under its own licence.

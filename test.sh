@@ -8,11 +8,13 @@ if [ "$1" = cognee ]; then
   exec uv run --offline --no-project --python 3.12 --with httpx==0.29.0 python -m unittest -q test_extractor "$@"
 fi
 run=${CONTAINER_ENGINE:-podman}
+# podman keeps a HEALTHCHECK only in Docker's format of an image
+format=; if [ "$run" = podman ]; then format="--format docker"; fi
 if [ "$1" = connect ]; then
-  $run build -q --format docker -t localhost/graphboard-connect:dev connect >/dev/null
+  $run build -q $format -t localhost/graphboard-connect:dev -f connect/Containerfile connect >/dev/null
   exec $run run --rm --network none -v "$PWD/connect/test_connect.py:/app/test_connect.py:ro" --entrypoint python localhost/graphboard-connect:dev -W ignore -m unittest test_connect
 fi
-$run build -q -t localhost/graphboard-db:dev db >/dev/null
+$run build -q -t localhost/graphboard-db:dev -f db/Containerfile db >/dev/null
 db=$($run run -d --rm -e POSTGRES_PASSWORD=test -p 127.0.0.1::5432 localhost/graphboard-db:dev)
 trap '$run rm -f -v -t 0 "$db" >/dev/null' EXIT   # -v: with the volume its data is in
 port=$($run port "$db" 5432 | sed 's/.*://')

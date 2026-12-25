@@ -1,10 +1,4 @@
-# Graphboard: what is being built
-
-Pete's words, 2026-12-22: "a proper clone/replacement in Elixir with a Postgres backing"; "make our UI snazzy"; "feature parity with
-the core very quickly as interfaces to Postgres (with user permissions)"; "everything being ingested into the same
-graph(blackboard) and an LLM agent's context could be serialized from a query result (or template filled by several) whilst at the
-same time algorithms could run over the same data, and we can build our own triggers on top of a change stream"; "building the
-graph WITHOUT an LLM"; "cognee's 'dataset' is graphboard's 'board'".
+# Graphboard: what each part promises
 
 **The goal: one graph that programs and people write to and read from at once, and that says what changed.** It takes over from
 Cognee in Substrate when it recalls at least as well on the same questions. Until then Cognee stays as it is.
@@ -388,7 +382,7 @@ given, cut where Cascode cuts it:
 
 | | What | Done when |
 | --- | --- | --- |
-| 1 | The store, access, `add`, `recall` by words and names, `neighbours`, `view`, `changes`, `gql`; sources 1 and 2; the page | the tests pass; Pete's decisions and pull requests are in it and on the page |
+| 1 | The store, access, `add`, `recall` by words and names, `neighbours`, `view`, `changes`, `gql`; sources 1 and 2; the page | the tests pass; the projects' decisions and pull requests are in it and on the page |
 | 2 | The picture of now in Cascode, over `changes` and `neighbours` | a message lights up what it is about |
 | 3 | Embeddings; new names and links from text (3 and 4); links measured, not only things | measured on labelled text |
 | 4 | Instead of Cognee | at least as many look-up questions right, in the same conditions |

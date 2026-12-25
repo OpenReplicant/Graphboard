@@ -1,87 +1,62 @@
 # Graphboard
 
-One graph that programs and people write to and read from at once, and that says what changed. It is Postgres, with
-[pgvector](https://github.com/pgvector/pgvector) and [pgGraph](https://github.com/evokoa/pggraph), behind a small Elixir server
-and a live page.
+A graph that people and programs share. Agents read it and write to it as their memory, people watch it on a live page, and whoever follows
+is told what changed. It is for somebody who runs an agent, or several, and wants to see and correct what they know. It is Postgres,
+with [pgvector](https://github.com/pgvector/pgvector) and [pgGraph](https://github.com/evokoa/pggraph), behind a small Elixir server.
 
 ![The page: an assistant on one side, and on the other the graph, with what it has in mind lit and what it has just added](docs/page.jpg)
 
-- **Things and links**, each of a kind that the ontology names, and each `confirmed` or `provisional`; **documents**, in passages
-  tied to the things they name. They are kept in **boards**, which are shared or kept apart.
-- **Recall** by words, by the things a question names and, with an embedder, by likeness; **neighbours** a few links out; **views**, which are text for a model's
-  context with where each line is from; **graph queries** in GQL.
-- **Every change, in order**, to whoever follows: a page, an agent, another program. None is missed, also after a time away.
-- **Steps**: programs in any language that are sent the changes they want and answer with what to add, which may be what the next step
-  wants. [docs/steps.md](docs/steps.md) has one in 25 lines.
-- **For agents**: any harness that speaks MCP (Claude Code, Qwen Code and others) can use it as its memory, and be told when a board
-  changes. [docs/mcp.md](docs/mcp.md) says how to connect one.
-- **Who says so, and what is believed**: when a sheet and a mail disagree, each board chooses how that is settled (the newest, the most trusted, all weighed), and what stays
-  too close is an open question. Trust in a source moves with how often its word turned out right.
-- **Services**: what an API holds becomes tables in a watched folder, by a file of settings and no code (`connect/`, with dlt).
-- **A page to watch it on.** What an agent has in mind glows, what it adds is marked as its own, and a slider plays the board from its start.
-  A chat with the agent can be beside it.
-- **People, agents, roles and keys.** What each may see and change is kept by Postgres itself (row security), so no interface can forget it.
-  So are passwords and sessions, for signing in to the page.
-- **No model is needed.** Git, decisions, a folder of papers, a system's model in SysML and an agent's ledger state their own links; known names are looked up.
+*The chat on the left is another program's ([Cascode](https://github.com/OpenReplicant/Cascode)). By itself Graphboard shows the graph.*
 
-It is new (2026-12-22). [docs/spec.md](docs/spec.md) says what each interface promises and what comes next, and
-[catalog-info.yaml](catalog-info.yaml) is the map of its parts.
+- **Things, links and documents**, kept in **boards** that are shared or kept apart. Each thing and link is of a kind that the ontology
+  names.
+- **Recall** by words, by the things a question names and, with an embedder, by likeness. **Every change, in order**, to whoever follows.
+- **Agents** connect over MCP. **Programs** use a JSON API, and **steps** in any language are sent the changes and answer with what to add.
+- **Access is kept by Postgres** (row security), so no interface can forget it.
+- **No model is needed.** What is read in states its own links; known names are looked up.
 
-## Run it
+## Start
 
-    podman build -t graphboard-db db && podman build -t graphboard .
-    podman network create graphboard
-    podman run -d --name graphboard-db --network graphboard -e POSTGRES_PASSWORD -v graphboard:/var/lib/postgresql/data graphboard-db
-    podman run -d --name graphboard --network graphboard -p 127.0.0.1:8120:8120 -e GRAPHBOARD_DATABASE_URL -e GRAPHBOARD_OWNER_KEY graphboard
+It needs Docker or Podman, with Compose.
 
-`GRAPHBOARD_DATABASE_URL` is `postgres://postgres:PASSWORD@graphboard-db/postgres`, and `GRAPHBOARD_OWNER_KEY` a long random text: it is
-the key of `owner` (`GRAPHBOARD_OWNER`), who sees everything. The superuser is used only while the server starts; after that the server has
-a login of its own that may do little by itself. Open http://127.0.0.1:8120 and sign in with that name and key. Under your name there
-(`/people`) you choose a password, give others access to your boards, and add people, agents and roles.
-Then read something in; `bin/graphboard-load` says how (`lib/graphboard/load.ex`), and needs Elixir here.
+    git clone https://github.com/OpenReplicant/Graphboard && cd Graphboard
+    docker compose up -d --build                                 # or: podman compose up -d --build
+    docker compose exec graphboard cat /secrets/owner; echo      # the key of `owner`, made at the first start
 
-A folder of papers (PDF, Word, text, Markdown), saved mails (.eml) and spreadsheets (.xlsx, .csv, .tsv) is best read through the image, which has what that needs and sees nothing but the folder. With
-the key of somebody who may write to the board `papers` in `GRAPHBOARD_KEY`:
+Open http://127.0.0.1:8120 and sign in with the name `owner` and that key. The page is empty. Load a made-up board, a bakery that takes
+orders online:
 
-    podman run --rm --userns=keep-id:uid=1000,gid=1000 --network graphboard -v ~/Documents:/papers:ro -e GRAPHBOARD_KEY \
-      graphboard /app/bin/graphboard eval 'Graphboard.Load.main(~w(http://graphboard:8120 folder /papers office))'
+    KEY=$(docker compose exec -T graphboard cat /secrets/owner)
+    curl -H "authorization: Bearer $KEY" -H 'content-type: application/json' http://127.0.0.1:8120/api/add -d @example/board.json
 
-`office` is the name that the folder has in the graph. Again, it takes in what changed and forgets what is gone. It says which files it could not read,
-and why ([docs/spec.md](docs/spec.md#a-folder-of-papers)). With `watch folder /papers office` instead of `folder /papers office` it goes on, and
-takes in each change within seconds.
+Type `how are orders paid?` into the page. Another port is `GRAPHBOARD_HOST_PORT=8130 docker compose up -d`. `docker compose down` stops it
+and keeps the data; `down -v` removes the data and the keys.
 
-With `GRAPHBOARD_EMBEDDER_URL` (a server with OpenAI's `/v1/embeddings` and vectors of 1,024 numbers, such as llama.cpp with
-Qwen3-Embedding-0.6B) there is a step `embed`; give it `write` on the boards that recall should search by likeness.
-A recall asks its `/health` first: when it is away or still starting, words and names answer
-alone, at once. `GRAPHBOARD_EMBEDDER_WAIT` (5000 ms) is the most that is waited for one that is well but does not answer, and `GRAPHBOARD_PASSAGE_CHARS` (1200)
-about how long a passage is, in what is added from then on.
+## Connect an agent
 
-What should be so is said once and then watched, of anything in the graph: an invoice is paid within 30 days, each part has an owner, what runs works,
-payments go on coming ([docs/spec.md](docs/spec.md#what-should-be-so-and-is-not)). `GRAPHBOARD_TIME_ZONE`, such as `America/Los_Angeles`, says where a day begins (UTC).
+On the page, under your name, add an agent, copy its key, and let it `write` with the board `sample`. Put the key in `GRAPHBOARD_KEY`, and this
+in `.mcp.json` where you start Claude Code:
 
-What may be done about it is an action: `expect it later` and `draft a follow-up` come with it, and a board turns on those it wants. An agent proposes, a person says yes
-or no, and each is kept with who and when ([docs/spec.md](docs/spec.md#what-may-be-done-about-it)). Nothing is sent to anybody yet.
+    {"mcpServers": {"graphboard": {"type": "http", "url": "http://127.0.0.1:8120/mcp",
+                                   "headers": {"Authorization": "Bearer ${GRAPHBOARD_KEY}"}}}}
 
-Programs use the API in `lib/graphboard/web/api.ex`, with the key as a bearer token:
+Then ask it how orders are paid. [docs/mcp.md](docs/mcp.md) has Qwen Code, the tools, and how an agent is woken when a board changes.
 
-    POST /api/add         {"board": "work", "nodes": [{"type": "Project", "key": "x", "name": "X"}], "edges": [], "documents": []}
-    POST /api/recall      {"query": "what did we decide about X?"}
-    POST /api/view        {"text": "what is X?"}
-    POST /api/boards      {"board": "work", "visibility": "public"}
-    GET  /api/changes     ?after=CURSOR&wait=25
-    POST /api/steps       {"name": "mine", "runs": "http://127.0.0.1:9000", "wants": {"what": ["document"]}}
+## What is young
 
-In another Elixir program it is one child of a supervisor, with the same settings as options and no container of its own
-(`lib/graphboard.ex`): `{Graphboard, url: fn -> ... end, key: fn -> ... end, port: 8120}`.
-An Elixir program that also runs an agent can put the chat with it beside the graph, and what it has in mind on it as light:
-[docs/spec.md](docs/spec.md#the-page).
+This is the first release (0.1.0). Interfaces may still change.
 
-`./test.sh` runs the tests against a database of their own.
+- No image is published: the first start builds both.
+- It listens on 127.0.0.1 only, over plain HTTP. To reach it from elsewhere, put a proxy with TLS in front.
+- A backup and its restore are not yet described.
+- Recall by likeness needs a model server of your own.
+- A service that needs a sign-in cannot be read yet, and no action sends anything.
 
-## For Cognee
+## Read on
 
-`graphboard_cognee/` is the extractor that [Substrate](https://github.com/OpenReplicant/Substrate) runs in
-[Cognee](https://github.com/topoteretes/cognee), with NuExtract 2.0: an entity, and both ends of a relation, must appear word for
-word in the passage. It stays until this graph recalls at least as well as Cognee does on the same questions. `./test.sh cognee` tests it.
+- [docs/run.md](docs/run.md): settings, reading in your own files, the API, updating, use inside an Elixir program, tests.
+- [docs/spec.md](docs/spec.md): what each interface promises, and what is not planned.
+- [docs/mcp.md](docs/mcp.md), [docs/steps.md](docs/steps.md): for agents, and for programs that react to changes.
+- [CHANGELOG.md](CHANGELOG.md), [NOTICES.md](NOTICES.md). [catalog-info.yaml](catalog-info.yaml) is the map of the parts.
 
-What Graphboard was before is at the tags `archive/boards-1`, `archive/app-1` and `archive/app-2`. Apache-2.0 (`LICENSE`).
+Apache-2.0 (`LICENSE`).
