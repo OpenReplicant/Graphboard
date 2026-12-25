@@ -4,7 +4,8 @@ defmodule Graphboard.ChangesTest do
   test "subscribers get what was committed, in order", %{ann: ann, board: b} do
     Changes.subscribe(b)
     {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("a"), thing("b")], "edges" => [link("a", "about", "b")]})
-    assert_receive {Changes, ^b, changes}, 2000
+    # a change is told once no older transaction is open, and the other tests have theirs
+    assert_receive {Changes, ^b, changes}, 10_000
     assert ["node", "node", "edge"] = Enum.map(changes, & &1["what"])
     assert Enum.all?(changes, &(&1["op"] == "added" and &1["by"] == ann["id"]))
     assert %{"name" => "a", "origin" => _} = hd(changes)["data"]

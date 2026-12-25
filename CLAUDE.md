@@ -15,5 +15,5 @@ what is not planned.
 - What a source states is `confirmed`; what is found in text is `provisional`.
 - Cheapest first: structure, known names, a parser and small models, the decision model, and a language model last.
 - `./test.sh` before a commit (a container, some seconds); after a change to anything that waits or runs at the same time,
-  `./test.sh --repeat-until-failure 40`. `./test.sh cognee` for `graphboard_cognee/`, which is Python because Cognee is.
+  `./test.sh --repeat-until-failure 40`.
 - Keep `catalog/parts.yaml` in step with the parts. Changes go by pull request.

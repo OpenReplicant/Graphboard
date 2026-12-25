@@ -50,6 +50,10 @@ defmodule Graphboard.Web.People do
     {:noreply, done(s, Access.grant(me(s), board, name, level), text)}
   end
 
+  def handle_event("visible", %{"board" => board, "visibility" => word}, s),
+    do:
+      {:noreply, done(s, Access.visible(me(s), board, word), "#{board} is #{String.downcase(String.trim(word))} now.")}
+
   def handle_event("add", %{"name" => name, "kind" => kind}, s) do
     name = String.trim(name)
 
@@ -144,6 +148,11 @@ defmodule Graphboard.Web.People do
         <h2>Boards you manage</h2>
         <section :for={b <- @boards} class="board">
           <h3>{b["name"]} <span class="quiet">owned by {b["owner"]}</span></h3>
+          <form :if={@me["admin"] || b["owner"] == @me["name"]} id={"visible-#{b["id"]}-#{@forms}"} phx-submit="visible" class="row">
+            <input type="hidden" name="board" value={b["name"]} />
+            <label>Visibility <input name="visibility" value={b["visibility"]} list="visibilities" maxlength="40" autocomplete="off" required /></label>
+            <button>Set it</button>
+          </form>
           <ul class="rows">
             <li :for={g <- @grants[b["name"]] || []}>
               <span class="who">{g["name"]}</span>
@@ -158,6 +167,8 @@ defmodule Graphboard.Web.People do
             </li>
           </ul>
         </section>
+        <datalist id="visibilities"><option :for={v <- Enum.uniq(["private", "public" | Enum.map(@boards, & &1["visibility"])])} value={v} /></datalist>
+        <p class="quiet">Visibility lets nobody in. It tells an assistant which boards it may pass on to a service outside: those that are public, or any other word it is set to.</p>
         <form id={"grant-#{@forms}"} phx-submit="grant" phx-update="ignore" class="row">
           <label>
             Let

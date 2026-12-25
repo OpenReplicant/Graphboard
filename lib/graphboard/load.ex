@@ -4,7 +4,7 @@ defmodule Graphboard.Load do
 
       bin/graphboard-load http://127.0.0.1:8120 git DIR Cascode https://github.com/OpenReplicant/Cascode
       bin/graphboard-load http://127.0.0.1:8120 decisions DIR/DECISIONS.md substrate https://github.com/OpenReplicant/Substrate/blob/main/DECISIONS.md
-      bin/graphboard-load http://127.0.0.1:8120 ledger FILE assistant Pete
+      bin/graphboard-load http://127.0.0.1:8120 ledger FILE assistant Ann
       bin/graphboard-load http://127.0.0.1:8120 folder DIR office
       bin/graphboard-load http://127.0.0.1:8120 sysml model.json
       bin/graphboard-load http://127.0.0.1:8120 watch folder DIR office

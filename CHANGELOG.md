@@ -1,0 +1,18 @@
+# Changelog
+
+## 0.1.0 (not yet released)
+
+The first tagged release.
+
+- The graph on Postgres 17 with pgvector and pgGraph: boards, things, links and documents, kept apart by row security.
+- Recall by words, names and, with an embedder, likeness; neighbours, views, GQL queries, and every change in order.
+- The live page, sign-in, and `/people` for access and keys; a chat of another program can be beside the graph.
+- MCP for agents, with an event when a board changes.
+- Steps, sources (git, decisions, an agent's ledger, SysML, folders of papers, mails and spreadsheets), a connector for services with dlt.
+- What is expected and late, actions that wait for a person's yes, who says what and what is believed, what is known of a person,
+  and for whom each board is (`visibility`).
+- `compose.yaml` starts the database and the server in one command, with passwords made at the first start, and `example/board.json` is a
+  made-up board to load.
+- A proxy that knows who is there may send their key with a page, which signs them in.
+
+A database made by an earlier commit is brought up to date when the server starts. This was tried from commit `0ba2622`.

@@ -1,0 +1,40 @@
+name: CI
+on:
+  push: {branches: [main]}
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with: {elixir-version: "1.18.4", otp-version: "27.3.4", version-type: strict}
+      - run: mix deps.get --check-locked
+      - run: mix format --check-formatted
+      - run: mix hex.audit
+      - run: mix compile --warnings-as-errors
+      - run: sudo apt-get install -y -q poppler-utils   # pdftotext, with which papers are read
+      - run: ./test.sh --warnings-as-errors
+        env: {CONTAINER_ENGINE: docker}
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # as the README says to start: build, start, load the sample, ask it something
+      - run: docker compose up -d --build --wait
+      - run: |
+          key=$(docker compose exec -T graphboard cat /secrets/owner)
+          echo "::add-mask::$key"
+          curl -fsS -H "authorization: Bearer $key" -H 'content-type: application/json' http://127.0.0.1:8120/api/add -d @example/board.json
+          curl -fsS -H "authorization: Bearer $key" -H 'content-type: application/json' http://127.0.0.1:8120/api/recall \
+            -d '{"query": "how are orders paid?"}' | grep -q 'sample:D-2'
+      - if: failure()
+        run: docker compose logs
+  connect:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: ./test.sh connect
+        env: {CONTAINER_ENGINE: docker}

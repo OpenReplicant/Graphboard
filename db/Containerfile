@@ -4,4 +4,6 @@ FROM ghcr.io/evokoa/pggraph:1.2.1@sha256:2c85eb0f6b3abe5701edaa9cdb0265da56efd7b
 FROM docker.io/pgvector/pgvector:1.0.0-pg17-bookworm@sha256:0a878d7e36210c23fc5a08d526a399a0c27726ac33e739e3dbfc78f5dea106ba
 COPY --from=pggraph /usr/lib/postgresql/17/lib/graph.so /usr/lib/postgresql/17/lib/
 COPY --from=pggraph /usr/share/postgresql/17/extension/graph* /usr/share/postgresql/17/extension/
+# pgGraph's licence and notice go with its files; pgvector's are in the image already (/usr/share/doc/pgvector)
+COPY pggraph /usr/share/doc/pggraph
 CMD ["postgres", "-c", "shared_preload_libraries=graph"]

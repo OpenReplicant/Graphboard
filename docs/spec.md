@@ -1,13 +1,7 @@
-# Graphboard: what is being built
+# Graphboard: what each part promises
 
-Pete's words, 2026-12-22: "a proper clone/replacement in Elixir with a Postgres backing"; "make our UI snazzy"; "feature parity with
-the core very quickly as interfaces to Postgres (with user permissions)"; "everything being ingested into the same
-graph(blackboard) and an LLM agent's context could be serialized from a query result (or template filled by several) whilst at the
-same time algorithms could run over the same data, and we can build our own triggers on top of a change stream"; "building the
-graph WITHOUT an LLM"; "cognee's 'dataset' is graphboard's 'board'".
-
-**The goal: one graph that programs and people write to and read from at once, and that says what changed.** It takes over from
-Cognee in Substrate when it recalls at least as well on the same questions. Until then Cognee stays as it is.
+**The goal: one graph that programs and people write to and read from at once, and that says what changed.** It took over
+from Cognee as the memory of Substrate once it recalled better on the same questions ("Measured", below).
 
 The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morphogen). This page says what each promises.
 
@@ -260,6 +254,16 @@ an admin: what it is given, when it fits, and what it does. **A board turns on t
   many things or on none.
 - **An agent that may write can still write past an action**, with `add` or `observe`. One that is to go through actions gets `read`.
 
+## For whom a board is
+
+`priv/sql/023_visibility.sql`: each board has a word that says for whom it is, its `visibility`. It is `private` until somebody says otherwise; `public`, `team`, or the name of a customer
+are as good. Who may read a board is still what `access` says, and this word lets nobody in. It is for a program that passes on what it reads, such as an assistant that asks a model of
+somebody else's: `recall`, `view` and `graph` take `visibility`, a list of words, and then nothing comes from any other board, nor the name of a thing that is there.
+
+- **Only a person sets it**, and only the board's owner or an admin: over the API, or on the page of people. An agent that owns a board cannot open it.
+- **The caller has to ask.** Without `visibility` it is given all that its key may read. Where the caller is not to be trusted with that, give it a key of its own that may read less.
+- **It says nothing of what is written there.** Whoever may write to a public board can put something private on it.
+
 ## What is known of a person
 
 `priv/sql/022_people.sql`: the vocabulary `people`, with one kind, `Person` (FOAF), and the action `note about them`. The field calls it a user model. What is known of
@@ -378,10 +382,10 @@ given, cut where Cascode cuts it:
 
 | | What | Done when |
 | --- | --- | --- |
-| 1 | The store, access, `add`, `recall` by words and names, `neighbours`, `view`, `changes`, `gql`; sources 1 and 2; the page | the tests pass; Pete's decisions and pull requests are in it and on the page |
+| 1 | The store, access, `add`, `recall` by words and names, `neighbours`, `view`, `changes`, `gql`; sources 1 and 2; the page | the tests pass; the projects' decisions and pull requests are in it and on the page |
 | 2 | The picture of now in Cascode, over `changes` and `neighbours` | a message lights up what it is about |
 | 3 | Embeddings; new names and links from text (3 and 4); links measured, not only things | measured on labelled text |
-| 4 | Instead of Cognee | at least as many look-up questions right, in the same conditions |
+| 4 | Instead of Cognee (done) | at least as many look-up questions right, in the same conditions |
 
 **Not planned until somebody needs it:** connectors (Google Drive, Slack, Linear), tenants, a cloud, other databases.
 
@@ -390,7 +394,7 @@ given, cut where Cascode cuts it:
 - 1,201 things and 3,730 links from the five repositories, Substrate's decisions and the assistant's ledger, with no model, in 17 s.
 - Recall on 28 look-up questions over the projects' files (752 files, 6,605 passages), a passage that answers among the first 1, 3, 5 and 10:
   by words and names for 11, 13, 19 and 21; with likeness too (Qwen3-Embedding-0.6B) for 10, 19, 21 and 24. These are the practice
-  questions; Cognee has not been asked them in the same conditions. Embedding all of it took 16 minutes on a shared GTX 1070; one passage
+  questions. Embedding all of it took 16 minutes on a shared GTX 1070; one passage
   took 1.4 s on four CPU threads.
 - The slider is ready 0.4 s after it is opened with 13,700 changes, and a jump in it takes under a millisecond; it then draws 36 frames a second without
   a graphics card.

@@ -1,0 +1,39 @@
+{
+  "board": "sample",
+  "origin": "sample",
+  "nodes": [
+    {"type": "Project", "key": "bakery-orders", "name": "bakery-orders", "props": {"title": "Online orders for a made-up bakery"}},
+    {"type": "Component", "key": "shop page", "name": "shop page"},
+    {"type": "Component", "key": "order service", "name": "order service"},
+    {"type": "Component", "key": "orders database", "name": "orders database"},
+    {"type": "Component", "key": "mailer", "name": "mailer"},
+    {"type": "Decision", "key": "D-1", "name": "D-1", "props": {"title": "Orders are paid at pick-up"}},
+    {"type": "Decision", "key": "D-2", "name": "D-2", "props": {"title": "Orders are paid online"}},
+    {"type": "PullRequest", "key": "bakery-orders#12", "name": "bakery-orders#12", "props": {"title": "Take payment before an order is kept"}},
+    {"type": "File", "key": "orders/payment.py", "name": "orders/payment.py"},
+    {"type": "Concept", "key": "pre-order", "name": "pre-order", "props": {"labels": ["pre-orders", "preorder"]}}
+  ],
+  "edges": [
+    {"source": ["Component", "shop page"], "relation": "part_of", "target": ["Project", "bakery-orders"]},
+    {"source": ["Component", "order service"], "relation": "part_of", "target": ["Project", "bakery-orders"]},
+    {"source": ["Component", "orders database"], "relation": "part_of", "target": ["Project", "bakery-orders"]},
+    {"source": ["Component", "mailer"], "relation": "part_of", "target": ["Project", "bakery-orders"]},
+    {"source": ["Component", "shop page"], "relation": "depends_on", "target": ["Component", "order service"]},
+    {"source": ["Component", "order service"], "relation": "depends_on", "target": ["Component", "orders database"]},
+    {"source": ["Component", "mailer"], "relation": "depends_on", "target": ["Component", "orders database"]},
+    {"source": ["Decision", "D-1"], "relation": "part_of", "target": ["Project", "bakery-orders"]},
+    {"source": ["Decision", "D-2"], "relation": "part_of", "target": ["Project", "bakery-orders"]},
+    {"source": ["Decision", "D-2"], "relation": "supersedes", "target": ["Decision", "D-1"]},
+    {"source": ["Decision", "D-2"], "relation": "about", "target": ["Component", "order service"]},
+    {"source": ["PullRequest", "bakery-orders#12"], "relation": "part_of", "target": ["Project", "bakery-orders"]},
+    {"source": ["PullRequest", "bakery-orders#12"], "relation": "changes", "target": ["File", "orders/payment.py"]},
+    {"source": ["PullRequest", "bakery-orders#12"], "relation": "refers_to", "target": ["Decision", "D-2"]},
+    {"source": ["File", "orders/payment.py"], "relation": "part_of", "target": ["Component", "order service"]}
+  ],
+  "documents": [
+    {"uri": "sample:D-1", "title": "D-1: Orders are paid at pick-up", "about": ["Decision", "D-1"], "said_at": "2026-03-02",
+     "text": "A pre-order is paid at the counter when it is picked up. This keeps the shop page simple: the order service only writes the order to the orders database."},
+    {"uri": "sample:D-2", "title": "D-2: Orders are paid online", "about": ["Decision", "D-2"], "said_at": "2026-05-18",
+     "text": "Supersedes D-1. Too many pre-orders were never picked up, so the order service takes payment before it keeps an order. The mailer sends the receipt."}
+  ]
+}

@@ -6,6 +6,10 @@ defmodule Graphboard.MixProject do
     [
       app: :graphboard,
       version: "0.1.0",
+      description:
+        "A graph on Postgres that programs and people write to and read from at once, with a live page and MCP",
+      source_url: "https://github.com/OpenReplicant/Graphboard",
+      package: [licenses: ["Apache-2.0"], links: %{"GitHub" => "https://github.com/OpenReplicant/Graphboard"}],
       elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
       deps: [

@@ -212,6 +212,31 @@ defmodule Graphboard.SignInTest do
            |> response(401)
   end
 
+  test "a proxy that sends somebody's key with a page signs them in, once, and signing out holds until the page is asked for again",
+       c do
+    %{ann: ann, bob: bob} = c
+    by = fn conn, key -> put_req_header(conn, "authorization", "Bearer " <> key) end
+    first = build_conn() |> by.(ann["key"]) |> get("/people?x=1")
+    assert redirected_to(first) == "/people?x=1"
+    assert %{http_only: true, same_site: "Strict"} = first.resp_cookies["graphboard"]
+    # with the session, whatever key comes along opens no other
+    again = first |> recycle() |> by.(bob["key"]) |> get("/people?x=1")
+    assert html_response(again, 200) =~ ann["name"]
+    refute again.resp_cookies["graphboard"]
+    {:ok, _, html} = first |> recycle() |> get("/") |> live()
+    assert html =~ ann["name"]
+
+    for wrong <- ["x", ""] do
+      conn = build_conn() |> by.(wrong) |> get("/people")
+      assert redirected_to(conn) == "/sign-in?to=%2Fpeople"
+      refute conn.resp_cookies["graphboard"]
+    end
+
+    out = first |> recycle() |> by.(ann["key"]) |> post("/sign-out")
+    form = out |> recycle() |> by.(ann["key"]) |> get(redirected_to(out))
+    assert html_response(form, 200) =~ "Password or key"
+  end
+
   test "another site's page, or another port's, writes nothing with the session", %{ann: ann, n: n} do
     write = fn headers ->
       headers

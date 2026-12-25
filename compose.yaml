@@ -1,0 +1,53 @@
+# Graphboard and its database, on this machine only: `docker compose up -d --build`, or `podman compose`.
+# There is no password until the first start, which makes two at random in the volume `secrets`: the database's and the key of
+# `owner`. `docker compose exec graphboard cat /secrets/owner` shows the key. `down -v` removes them with the data.
+services:
+  db:
+    build: {context: db, dockerfile: Containerfile}
+    restart: unless-stopped
+    command:
+      - sh
+      - -euc
+      - |
+        cd /secrets
+        for s in database owner; do
+          [ -s $$s ] || head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > $$s
+        done
+        chown 1000 database owner && chmod 400 database owner
+        POSTGRES_PASSWORD_FILE=/secrets/database exec docker-entrypoint.sh postgres -c shared_preload_libraries=graph
+    volumes:
+      - data:/var/lib/postgresql/data
+      - secrets:/secrets
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      retries: 60
+
+  graphboard:
+    build: {context: ., dockerfile: Containerfile}
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+    command:
+      - sh
+      - -euc
+      - |
+        GRAPHBOARD_DATABASE_URL="postgres://postgres:$$(cat /secrets/database)@db/postgres"
+        GRAPHBOARD_OWNER_KEY="$$(cat /secrets/owner)"
+        export GRAPHBOARD_DATABASE_URL GRAPHBOARD_OWNER_KEY
+        exec /app/bin/graphboard start
+    environment:
+      GRAPHBOARD_EMBEDDER_URL: ${GRAPHBOARD_EMBEDDER_URL:-}
+      GRAPHBOARD_TIME_ZONE: ${GRAPHBOARD_TIME_ZONE:-UTC}
+    volumes:
+      - secrets:/secrets:ro
+    ports:
+      - "127.0.0.1:${GRAPHBOARD_HOST_PORT:-8120}:8120"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8120/health"]
+      interval: 2s
+      retries: 60
+
+volumes:
+  data:
+  secrets:

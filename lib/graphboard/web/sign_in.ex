@@ -1,7 +1,10 @@
 defmodule Graphboard.Web.SignIn do
   @moduledoc """
-  Who is asking, and the page where they sign in. A program gives its key as a bearer token, to `/api` only. A browser has a cookie
+  Who is asking, and the page where they sign in. A program gives its key as a bearer token, to `/api`. A browser has a cookie
   with the token of its session, which is in Postgres (`Graphboard.SignIn`), so it lasts over a restart of the server.
+
+  A proxy that knows who is there may send that person's key with the request for a page: it opens a session as the form does, when
+  the browser has none, so that somebody who has signed in to the proxy need not do it again.
   """
   use Phoenix.Component
   import Plug.Conn, except: [assign: 3]
@@ -41,16 +44,29 @@ defmodule Graphboard.Web.SignIn do
       else: conn |> put_resp_header("www-authenticate", "Bearer") |> send_resp(401, "a key is needed") |> halt()
   end
 
-  @doc "For the pages: by the browser's session, or first to `/sign-in`."
+  @doc "For the pages: by the browser's session, or a new one by the key that a proxy sent, or first to `/sign-in`."
   def by_session(conn, _) do
     case session(conn) do
       {hash, %{"principal" => principal, "id" => id}} ->
         Plug.Conn.assign(conn, :held, %{"principal" => principal, "session" => id, "hash" => hash})
 
       _ ->
-        conn |> redirect(to: "/sign-in?" <> URI.encode_query(to: current_path(conn))) |> halt()
+        by_key(conn) || conn |> redirect(to: "/sign-in?" <> URI.encode_query(to: current_path(conn))) |> halt()
     end
   end
+
+  # the page is asked for once more, now with the session
+  defp by_key(%{method: "GET"} = conn) do
+    with ["Bearer " <> key] <- get_req_header(conn, "authorization"),
+         id when id != nil <- Access.whose(key),
+         {:ok, token} <- SignIn.sign_in(Access.me(id)["name"], key, device(conn)) do
+      conn |> keep(token) |> redirect(to: back(current_path(conn))) |> halt()
+    else
+      _ -> nil
+    end
+  end
+
+  defp by_key(_), do: nil
 
   @doc "What a page that stays open knows of who has it. The hash is no use as a token."
   def held(conn), do: conn.assigns.held
@@ -88,16 +104,13 @@ defmodule Graphboard.Web.SignIn do
 
   def call(conn, :sign_in) do
     %{"name" => name, "to" => to} = p = Map.merge(%{"name" => "", "to" => "/"}, conn.body_params)
-    device = conn |> get_req_header("user-agent") |> List.first("")
 
-    case SignIn.sign_in(name, p["password"], device) do
+    case SignIn.sign_in(name, p["password"], device(conn)) do
       {:ok, token} ->
         # whoever was signed in here before is so no longer
         if old = elem(session(conn), 0), do: SignIn.sign_out(old)
 
-        conn
-        |> put_resp_cookie(@cookie, token, [max_age: 30 * 86_400, secure: conn.scheme == :https] ++ @cookie_options)
-        |> redirect(to: back(to))
+        conn |> keep(token) |> redirect(to: back(to))
 
       {:error, why} ->
         status = if why == :wait, do: 429, else: 401
@@ -109,6 +122,11 @@ defmodule Graphboard.Web.SignIn do
     if hash = elem(session(conn), 0), do: SignIn.sign_out(hash)
     conn |> delete_resp_cookie(@cookie, @cookie_options) |> redirect(to: "/sign-in")
   end
+
+  defp keep(conn, token),
+    do: put_resp_cookie(conn, @cookie, token, [max_age: 30 * 86_400, secure: conn.scheme == :https] ++ @cookie_options)
+
+  defp device(conn), do: conn |> get_req_header("user-agent") |> List.first("")
 
   defp session(conn) do
     case fetch_cookies(conn).cookies[@cookie] do

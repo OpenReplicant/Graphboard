@@ -113,7 +113,7 @@ defmodule Graphboard.Access do
     ok(
       DB.as(by, fn ->
         DB.all("""
-        select d.id, d.name, d.about, p.name as owner, d.id in (select graphboard.may(2)) as write, d.id in (select graphboard.may(3)) as manage,
+        select d.id, d.name, d.about, d.visibility, p.name as owner, d.id in (select graphboard.may(2)) as write, d.id in (select graphboard.may(3)) as manage,
                (select count(*) from graphboard.node n where n.board = d.id) as nodes
           from graphboard.board d join graphboard.principal p on p.id = d.owner order by d.name
         """)
@@ -134,6 +134,47 @@ defmodule Graphboard.Access do
       {:ok, %{"id" => id}} -> {:ok, id}
       error -> error
     end
+  end
+
+  @doc """
+  Says for whom a board (a name) is, in a word: `private`, as each is at first, `public`, or any other. Only its owner or an admin may, and only a
+  person. It changes nobody's access: it is what `:visibility` asks for in `Graphboard.Graph.recall/3`, `view/3` and `picture/2`.
+  """
+  def visible(by, board, word) do
+    word = word |> to_string() |> String.trim() |> String.downcase()
+
+    DB.as(by, fn ->
+      found =
+        DB.one(
+          "select id, owner = graphboard.me() or graphboard.is_admin() as mine from graphboard.board where name = $1",
+          [board]
+        )
+
+      cond do
+        found == nil ->
+          {:error, :not_found}
+
+        not found["mine"] ->
+          {:error, :forbidden}
+
+        not (word =~ ~r/\A[a-z0-9]([a-z0-9 _-]{0,38}[a-z0-9])?\z/) ->
+          {:error, "for whom a board is, is said with at most 40 letters, digits, spaces, - and _"}
+
+        true ->
+          DB.all("update graphboard.board set visibility = $2 where id = $1::text::uuid", [found["id"], word]) && :ok
+      end
+    end)
+  end
+
+  @doc false
+  # Inside `DB.as/2`: the names of the boards to look at, of those named (`nil` for all) the ones of these words (`nil` for any)
+  def among(boards, nil), do: boards
+
+  def among(boards, words) do
+    sql =
+      "select name from graphboard.board where visibility = any($1) and ($2::text[] is null or name = any($2))"
+
+    sql |> DB.all([words, boards]) |> Enum.map(& &1["name"])
   end
 
   @doc "Gives `principal` (a name) access to a board (a name): `read`, `write`, `manage`, or `nil` for none."
