@@ -401,6 +401,11 @@ an admin: what it is given, when it fits, and what it does. **A board turns on t
 | `expect it later` | anything late or missing | it is waited for until the day that was named; whether it was in time is still told by the first day |
 | `draft a follow-up` | anything late or missing | nothing but keep the words that a person said yes to: **nothing is sent** |
 | `note about them` | a person | it is so of them from now on ([below](#what-is-known-of-a-person)) |
+| `add a to-do` | a project | puts a `Todo` on its list, with who and by when if that is known |
+| `say how it stands`, `change its day`, `assign it` | a to-do | its status (needs action, in process, completed, cancelled), its day, who does it |
+
+A `Todo` is iCalendar's (VTODO, RFC 5545; `priv/sql/032_to_do.sql`), `part_of` its project. To be told of one whose day is over, let the board expect it:
+`{"name": "done by its day", "of": {"type": "Todo"}, "from": "Due", "days": 0, "until": {"property": "Status", "is": ["completed", "cancelled"]}}`.
 
 - **Who asks.** What an agent does waits for the yes of a person (`ask`: `agents`), or what everyone does waits for that of another person (`everyone`). A
   board may let those who only read propose (`propose`: `read`), so an agent needs no right to change anything.
