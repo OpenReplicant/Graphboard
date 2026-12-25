@@ -57,6 +57,9 @@ and takes in each change within seconds. The files must be readable to user 1000
 
 What a service's API holds becomes tables in such a folder with `connect/` ([spec.md](spec.md#what-a-service-holds)).
 
+A scanner of dependencies names orjson in `connect/requirements.txt`: its releases up to 3.13.0, the newest, have flaws. dlt 1.33.0 requires it
+to be installed, and the connector does not load it: `connect.py` and the image tell dlt to use simplejson (`DLT_USE_JSON`).
+
 ## Using it
 
 What should be so is said once and then watched: an invoice is paid within 30 days, each part has an owner, what runs works

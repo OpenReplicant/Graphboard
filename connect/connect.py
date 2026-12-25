@@ -25,6 +25,8 @@ from urllib.parse import urlsplit
 os.environ["RUNTIME__DLTHUB_TELEMETRY"] = "false"
 os.environ["RUNTIME__HTTP_SHOW_ERROR_BODY"] = "false"
 os.environ["RUNTIME__LOG_LEVEL"] = "WARNING"
+# not orjson, which dlt takes otherwise: it has flaws with no fixed release (docs/run.md). The image sets this too.
+os.environ.setdefault("DLT_USE_JSON", "simplejson")
 from dlt.sources.helpers.requests.retry import Client  # noqa: E402
 from dlt.sources.helpers.rest_client.auth import APIKeyAuth, BearerTokenAuth, HttpBasicAuth, OAuth2ClientCredentials  # noqa: E402
 from dlt.sources.rest_api import rest_api_resources  # noqa: E402

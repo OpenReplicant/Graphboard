@@ -153,6 +153,12 @@ class Connect(Base):
                 self.assertEqual([a for a in ASKED if a[0] == other.server_port], [])
                 self.assertFalse((self.folder / "orders.csv").exists())
 
+    def test_outside_the_image_too_orjson_is_not_loaded(self):
+        env = {k: v for k, v in os.environ.items() if k != "DLT_USE_JSON"}
+        ask = "import sys, connect; from dlt.common.json import json; print(json._impl_name, 'orjson' in sys.modules)"
+        done = subprocess.run([sys.executable, "-c", ask], cwd=Path(connect.__file__).parent, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.stdout.split(), ["simplejson", "False"], done.stderr)
+
     def test_nobody_else_is_asked(self):
         asked, real = set(), socket.getaddrinfo
 
