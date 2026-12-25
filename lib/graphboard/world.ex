@@ -298,7 +298,7 @@ defmodule Graphboard.World do
 
       %{
         "missing" => board |> unforeseen() |> nearest() |> Enum.flat_map(&link(board, &1)),
-        "doubtful" => doubtful(board)
+        "doubtful" => Enum.map(doubtful(board), &Map.drop(&1, ["source_id", "target_id"]))
       }
     end)
   end
@@ -357,23 +357,74 @@ defmodule Graphboard.World do
   defp doubtful(board) do
     DB.all(
       """
-      select a.name as source, r.links, r.way, b.name as target, count(*) as looked from graphboard.prediction p join graphboard.rule r on r.id = p.rule
+      select a.name as source, r.links, r.way, b.name as target, count(*) as looked, p.source as source_id, p.target as target_id from graphboard.prediction p join graphboard.rule r on r.id = p.rule
         join graphboard.node a on a.id = p.source join graphboard.node b on b.id = p.target
-       where p.board = $1::text::uuid and p.distance = 1 and p.held is not null group by 1, 2, 3, 4 having count(*) >= 3 and count(*) filter (where p.held) = 0
+       where p.board = $1::text::uuid and p.distance = 1 and p.held is not null
+         and exists (select from graphboard.edge e where e.status <> 'retired' and e.relation = any(r.links)
+                        and e.source in (p.source, p.target) and e.target in (p.source, p.target))
+       group by 1, 2, 3, 4, 6, 7 having count(*) >= 3 and count(*) filter (where p.held) = 0
       """,
       [board]
     )
+  end
+
+  @doc false
+  # inside `DB.as/2`, and nothing is written: what was learned that concerns this thing (its `id` and `board`). `"links"`: each link that
+  # `learn/2` added and that waits for a person (`waiting`, with `seen` and `of`), or whose promise never came (`looked`, the most times
+  # that any rule looked), or both; with `write` where this person may change it. `"scores"`: as `score/3`, of the rules that have
+  # predicted something of it or from it.
+  def of_thing(%{"id" => id, "board" => board}) do
+    # by the rule's `way`: what is done to the one end is expected of the other
+    never =
+      for d <- doubtful(board), id in [d["source_id"], d["target_id"]], reduce: %{} do
+        found ->
+          link =
+            DB.all(
+              "select id from graphboard.edge where status <> 'retired' and relation = any($1) and source in ($2::text::uuid, $3::text::uuid) and target in ($2::text::uuid, $3::text::uuid)",
+              [d["links"], d["source_id"], d["target_id"]]
+            )
+
+          Enum.reduce(link, found, fn %{"id" => edge}, acc ->
+            Map.update(acc, edge, d["looked"], &max(&1, d["looked"]))
+          end)
+      end
+
+    links =
+      DB.all(
+        """
+        select e.id, e.source, a.name as source_name, e.relation, e.target, b.name as target_name, e.board,
+               e.origin = 'learned' and e.status = 'provisional' as waiting, e.props->>'seen' as seen, e.props->>'of' as "of",
+               e.board in (select graphboard.may(2)) as write
+          from graphboard.edge e join graphboard.node a on a.id = e.source join graphboard.node b on b.id = e.target
+         where e.id = any($2::text[]::uuid[])
+            or (e.origin = 'learned' and e.status = 'provisional' and $1::text::uuid in (e.source, e.target))
+         order by waiting desc, a.name, e.relation, b.name
+        """,
+        [id, Map.keys(never)]
+      )
+
+    %{"links" => Enum.map(links, &Map.put(&1, "looked", never[&1["id"]])), "scores" => scores(board, id)}
   end
 
   @doc "How good the predictions on a board (its id) were, for each rule: how many were settled, how many held, and the mean of (p - what came)², where 0 is perfect."
   def score(by, board) do
     DB.as(by, fn ->
       settle(board)
-
-      DB.all(
-        "select r.name, count(*) as settled, count(*) filter (where p.held) as held, avg((p.p - p.held::int) ^ 2)::float8 as brier from graphboard.prediction p join graphboard.rule r on r.id = p.rule where p.board = $1::text::uuid and p.held is not null group by 1 order by 1",
-        [board]
-      )
+      scores(board, nil)
     end)
+  end
+
+  # of all rules, or of those that have predicted something of this thing or from it
+  defp scores(board, thing) do
+    DB.all(
+      """
+      select r.name, count(*) as settled, count(*) filter (where p.held) as held, avg((p.p - p.held::int) ^ 2)::float8 as brier
+        from graphboard.prediction p join graphboard.rule r on r.id = p.rule
+       where p.board = $1::text::uuid and p.held is not null
+         and ($2::text is null or p.rule in (select rule from graphboard.prediction where $2::text::uuid in (source, target)))
+       group by 1 order by 1
+      """,
+      [board, thing]
+    )
   end
 end

@@ -30,6 +30,12 @@ defmodule Graphboard.Source.BPMN do
   def board, do: "systems"
 
   @impl true
+  def about, do: "A process in BPMN 2.0: its tasks, events and gateways, and what follows what."
+
+  @impl true
+  def args, do: "process.bpmn [NAME]"
+
+  @impl true
   def read([file | name]) do
     default = Path.basename(file) |> Path.rootname()
     model(Input.bytes!(file, @bytes), Input.name(file, List.first(name) || default))

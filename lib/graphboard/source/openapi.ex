@@ -18,6 +18,12 @@ defmodule Graphboard.Source.OpenAPI do
   def board, do: "systems"
 
   @impl true
+  def about, do: "What a service offers, from its OpenAPI 3 description in JSON or YAML."
+
+  @impl true
+  def args, do: "openapi.yaml [NAME]"
+
+  @impl true
   def read([file | name]) do
     default = Path.basename(file) |> Path.rootname()
     model(Input.file!(file), Input.name(file, List.first(name) || default), file)

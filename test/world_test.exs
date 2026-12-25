@@ -98,6 +98,57 @@ defmodule Graphboard.WorldTest do
     assert Map.keys(trial(ann, b, things, 300, "gateway", down)) == ["assistant", "gateway", "page"]
   end
 
+  test "a link that a person said no to is not learned again, nor guessed back, but may be stated", %{
+    ann: ann,
+    board: b
+  } do
+    things = system(ann, b, @links -- [{"assistant", "gateway"}])
+    down = ["gateway", "assistant", "page"]
+    for t <- [100, 200], do: trial(ann, b, things, t, "gateway", down)
+    assert {:ok, %{"missing" => [_]}} = World.learn(ann["id"], b)
+
+    sql = """
+    select e.status, e.props from graphboard.edge e join graphboard.node s on s.id = e.source join graphboard.node t on t.id = e.target
+     where e.board = $1::text::uuid and s.key = 'assistant' and t.key = 'gateway'
+    """
+
+    there = fn ->
+      {:ok, rows} = DB.as(ann["id"], fn -> DB.all(sql, [b]) end)
+      rows
+    end
+
+    said = fn status, more ->
+      edge = Map.merge(link("assistant", "depends_on", "gateway"), Map.merge(more, %{"status" => status}))
+      {:ok, %{"edges" => n}} = Graph.add(ann["id"], b, %{"edges" => [edge]})
+      n
+    end
+
+    [%{"props" => props}] = there.()
+    assert said.("retired", %{"props" => %{"seen" => 9}}) == 1
+    assert there.() == [%{"status" => "retired", "props" => props}]
+    # and the stream says so, once the transactions of other tests let it
+    wait_for(fn ->
+      {:ok, %{"changes" => changes}} = Changes.since(ann["id"], nil, 1_000)
+      Enum.any?(changes, &match?(%{"op" => "changed", "what" => "edge", "data" => %{"status" => "retired"}}, &1))
+    end)
+
+    assert said.("retired", %{}) == 0
+
+    for t <- [300, 400] do
+      trial(ann, b, things, t, "gateway", down)
+      assert {:ok, %{"missing" => []}} = World.learn(ann["id"], b)
+    end
+
+    assert said.("provisional", %{}) == 0
+    assert [%{"status" => "retired"}] = there.()
+    assert said.("confirmed", %{}) == 1
+    assert [%{"status" => "confirmed"}] = there.()
+
+    # of a link that is not there nothing is made
+    edge = Map.put(link("notes", "depends_on", "model"), "status", "retired")
+    assert {:ok, %{"edges" => 0, "missing" => []}} = Graph.add(ann["id"], b, %{"edges" => [edge]})
+  end
+
   test "a link that promises what never comes is told, and stays", %{ann: ann, board: b} do
     things = system(ann, b, [{"notes", "model"} | @links])
     for i <- 1..3, do: trial(ann, b, things, 100 * i, "model", ["model", "gateway", "assistant", "page"])

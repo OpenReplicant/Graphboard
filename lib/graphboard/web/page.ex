@@ -6,7 +6,7 @@ defmodule Graphboard.Web.Page do
   """
   use Phoenix.LiveView
   alias Graphboard.{Access, Action, Changes, Glow, Graph, News}
-  alias Graphboard.Web.Companion
+  alias Graphboard.Web.{Companion, Known}
 
   # the periods that "what changed" may be asked for, in minutes; 0 is from now on
   @periods [{0, "From now"}, {10, "10 min"}, {60, "Hour"}, {1440, "Day"}]
@@ -89,6 +89,20 @@ defmodule Graphboard.Web.Page do
     end
   end
 
+  # somebody who may write says of a link that was learned that it is so, or of a link that it is not: as anybody adds a link
+  def handle_event(answer, %{"link" => id}, %{assigns: %{open: %{node: node, known: known}}} = s)
+      when answer in ["confirm", "retire"] do
+    status = if answer == "confirm", do: "confirmed", else: "retired"
+
+    with %{} = l <- known && Enum.find(known.learned["links"], &(&1["id"] == id and &1["write"])),
+         edge = %{"source" => l["source"], "relation" => l["relation"], "target" => l["target"], "status" => status},
+         {:ok, _} <- Graph.add(s.assigns.me["id"], l["board"], %{"edges" => [edge]}) do
+      {:noreply, open(s, node["id"])}
+    else
+      _ -> {:noreply, s}
+    end
+  end
+
   def handle_event("act", %{"action" => name} = p, %{assigns: %{open: %{node: node} = open}} = s) do
     with %{} = action <- Enum.find(open.actions, &(&1["name"] == name and &1["thing"] == p["thing"])),
          what = %{"action" => name, "thing" => action["thing"], "inputs" => typed(action["inputs"], p["inputs"] || %{})},
@@ -140,6 +154,14 @@ defmodule Graphboard.Web.Page do
 
     {:reply, %{rows: rows, people: for(id <- who, do: News.whose(people, id)), cursor: cursor, more: changes != []}, s}
   end
+
+  # what is expected, learned and disputed of the open thing comes after it, so that the thing does not wait
+  @impl true
+  def handle_async(:known, {:ok, {id, known}}, %{assigns: %{open: %{node: %{"id" => id}} = open}} = s),
+    do: {:noreply, assign(s, open: %{open | known: known})}
+
+  # of a thing that is no longer open, or that could not be read
+  def handle_async(:known, _, s), do: {:noreply, s}
 
   @impl true
   def handle_info(:companion, s), do: {:noreply, assign(s, beside?: true)}
@@ -212,8 +234,10 @@ defmodule Graphboard.Web.Page do
       for(%{"what" => ^what, "op" => op, "id" => id} <- changes, op in ops, do: id) |> Enum.uniq()
     end
 
-    gone = ids.("node", ["removed"]) ++ ids.("edge", ["removed"])
-    {:ok, now} = Graph.things(me, ids.("node", ["added", "changed"]), ids.("edge", ["added", "changed"]))
+    edges = ids.("edge", ["added", "changed"])
+    {:ok, now} = Graph.things(me, ids.("node", ["added", "changed"]), edges)
+    # a link that was retired is not given, and goes from the picture as one that was removed
+    gone = ids.("node", ["removed"]) ++ ids.("edge", ["removed"]) ++ (edges -- Enum.map(now["edges"], & &1["id"]))
     people = News.people(me, changes)
 
     by =
@@ -290,7 +314,13 @@ defmodule Graphboard.Web.Page do
         end)
         |> Enum.sort_by(fn {_, _, ns} -> length(ns) end)
 
-      s |> assign(open: %{node: node, links: links, said: said, actions: actions}) |> push_event("focus", %{id: id})
+      # until it is read anew, what was known of the same thing stays
+      known = with %{node: %{"id" => ^id}, known: known} <- s.assigns.open, do: known, else: (_ -> nil)
+
+      s
+      |> assign(open: %{node: node, links: links, said: said, actions: actions, known: known})
+      |> start_async(:known, fn -> {id, Known.read(me, node)} end)
+      |> push_event("focus", %{id: id})
     else
       _ -> s
     end
@@ -383,6 +413,7 @@ defmodule Graphboard.Web.Page do
             <div class="panel">
               <.link navigate="/people">People and access</.link>
               <.link navigate="/ontologies">Ontologies</.link>
+              <.link navigate="/sources">Sources</.link>
               <form method="post" action="/sign-out"><button>Sign out</button></form>
             </div>
           </details>
@@ -419,6 +450,7 @@ defmodule Graphboard.Web.Page do
               </form>
             </details>
           </section>
+          <Known.section :if={@open.known} known={@open.known} id={@open.node["id"]} />
           <section :for={{relation, out?, near} <- @open.links}>
             <h3>{if out?, do: words(relation), else: "#{words(relation)} this"} <span class="count">{length(near)}</span></h3>
             <p class="chips">

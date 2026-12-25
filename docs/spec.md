@@ -89,6 +89,22 @@ Access is kept in Postgres (row security), so no interface can forget it.
 - **The camera** goes to what is lit and to what an agent changes, until somebody moves the canvas by hand; "Follow" lets it lead again.
 - By keyboard: `/` to ask, Escape to close or clear, arrows and `+` `-` `0` on the canvas, arrows on the edge between the two panels.
   Nothing moves by itself for whoever asks their system for less motion.
+- **Beside a thing** that is open, each closed until asked for, and not there when there is nothing:
+  - *Expected*: each expectation of it, and how the thing stands (`met`, `waiting`, `late`, `missing` ...).
+  - *Learned*: links that `learn` added and that wait for a person, with a yes for who may write to their board; links that never held;
+    and how often the rules that concern the thing held, over its whole board (`score`).
+  - *Sources disagree*: what each says, how far each is believed and trusted, and how the board settles it. When it is not settled,
+    the `Question` is one step away.
+- **No to a link**: beside *Yes* there is *No* for a link that waits, and a link whose promise never came can be retired. Both take `write`
+  on its board. A retired link is kept but shown nowhere, and `learn` does not add it again. **To undo it**, state the link again as
+  confirmed, which is also what a source that states it does:
+  `POST /api/add {"board": "work", "edges": [{"source": ["Component", "mailer"], "relation": "depends_on", "target": ["Component", "orders"], "status": "confirmed"}]}`.
+- **`add` of a link** with `"status": "retired"` retires one that is there, and keeps its properties; one that is not there is not made. Said
+  again as `confirmed` (or with no status) it is back; as `provisional`, as a step's additions are and what `learn` finds, it stays retired.
+- **What fills the graph** is on `/sources`: for each board that the reader may read, who has made changes and from what (the `origin` of its
+  things and links), each with a count and the last time. An admin sees the steps too, turns them on and off and starts them again.
+- **The sources there are** (`git`, `folder` and so on) are listed there with their commands. The list is `Graphboard.Load.sources/0`; each
+  source says what it reads (`about`) and what follows its name (`args`), so a new one shows up by itself.
 
 ## Building the graph, cheapest first
 
@@ -235,7 +251,7 @@ it hangs together. This says what happens in it, and learns from what comes out 
 - **`expect`** asks what would come of it, before anybody does it. Nothing is written.
 - **How likely** comes from how often it held for these two things; with little of that, for others of the same concept; with little of that too, for the rule.
 - **`learn`** adds a link that was missing, as `provisional`, when what it would have predicted came at least twice and most times. A link whose promise
-  never came in three looks is told as doubtful, and stays: taking it away is for a person.
+  never came in three looks is told as doubtful, and stays: taking it away is for a person, who retires it ([The page](#the-page)).
 - **Not counted**: what was undone before its time was over, and what nobody looked at.
 
 When two things are done at almost the same time, what follows is counted for both.

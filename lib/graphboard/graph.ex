@@ -106,14 +106,20 @@ defmodule Graphboard.Graph do
 
   defp link(_board, [], _origin), do: 0
 
+  # `retired` takes a link back: one that is not there is not made for that, and its props stay. What is stated (`confirmed`) later
+  # brings it back; what is only guessed (`provisional`) does not.
   defp link(board, rows, origin) do
     DB.all(
       """
       insert into graphboard.edge as e (board, source, target, relation, props, status, origin)
       select $1::text::uuid, s::uuid, t::uuid, r, p, u, $3 from jsonb_to_recordset($2) as x(s text, t text, r text, p jsonb, u text)
-      on conflict (source, relation, target, board) do update set props = e.props || excluded.props,
-         status = case when e.status = 'provisional' and excluded.status = 'provisional' then e.status else 'confirmed' end
-       where e.props || excluded.props <> e.props or (e.status = 'provisional' and excluded.status = 'confirmed')
+       where u <> 'retired' or exists (select from graphboard.edge o where o.board = $1::text::uuid and o.source = x.s::uuid
+                                          and o.target = x.t::uuid and o.relation = x.r)
+      on conflict (source, relation, target, board) do update set
+         props = case when excluded.status = 'retired' then e.props else e.props || excluded.props end,
+         status = case when excluded.status = 'provisional' then e.status else excluded.status end
+       where (excluded.status <> 'retired' and e.props || excluded.props <> e.props)
+          or (excluded.status <> 'provisional' and e.status <> excluded.status)
       returning id
       """,
       [board, rows, origin]
@@ -814,6 +820,31 @@ defmodule Graphboard.Graph do
       """
       |> DB.all([boards])
       |> Enum.map(& &1["type"])
+    end)
+  end
+
+  @doc """
+  What writes to the boards that `principal` may read, each row with its `board` (an id): `"principals"`, who made how many
+  changes and when last, and `"origins"`, how many things and links there are of each and when one was last written.
+  """
+  def writers(principal) do
+    DB.as(principal, fn ->
+      %{
+        "principals" =>
+          DB.all("""
+          select c.board, p.name, p.kind, c.n as changes, c.at
+            from (select board, by, count(*) as n, max(at) as at from graphboard.change group by board, by) c
+            left join graphboard.principal p on p.id = c.by order by c.at desc, p.name
+          """),
+        "origins" =>
+          DB.all("""
+          select board, origin, sum(things)::bigint as things, sum(links)::bigint as links, max(at) as at
+            from (select board, origin, count(*) as things, 0::bigint as links, max(updated_at) as at from graphboard.node group by board, origin
+                  union all
+                  select board, origin, 0, count(*), max(created_at) from graphboard.edge group by board, origin) x
+           group by board, origin order by max(at) desc, origin
+          """)
+      }
     end)
   end
 

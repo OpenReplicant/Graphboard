@@ -6,7 +6,7 @@ with [pgvector](https://github.com/pgvector/pgvector) and [pgGraph](https://gith
 
 ![The page: an assistant on one side, and on the other the graph, with what it has in mind lit and what it has just added](docs/page.jpg)
 
-*The chat on the left is another program's ([Cascode](https://github.com/OpenReplicant/Cascode)). By itself Graphboard shows the graph.*
+*A picture with made-up data. The chat on the left stands for another program's ([Cascode](https://github.com/OpenReplicant/Cascode)). By itself Graphboard shows the graph.*
 
 - **Things, links and documents**, kept in **boards** that are shared or kept apart. Each thing and link is of a kind that the ontology
   names.

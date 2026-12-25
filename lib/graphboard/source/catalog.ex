@@ -37,6 +37,12 @@ defmodule Graphboard.Source.Catalog do
   def board, do: "systems"
 
   @impl true
+  def about, do: "A system as Backstage's catalog files describe it: its parts, their owners and their APIs."
+
+  @impl true
+  def args, do: "catalog-info.yaml"
+
+  @impl true
   def read([file | name]) do
     path = Path.expand(file)
     {entities, left} = files([path], Path.dirname(path), MapSet.new(), [], %{elsewhere: [], kinds: [], unnamed: []})

@@ -46,6 +46,12 @@ defmodule Graphboard.Source.Folder do
   }
 
   @impl true
+  def about, do: "A folder of papers: PDF, Word, slides, text, web pages, mails, spreadsheets, calendars and contacts."
+
+  @impl true
+  def args, do: "DIR NAME"
+
+  @impl true
   def board, do: "papers"
 
   @impl true

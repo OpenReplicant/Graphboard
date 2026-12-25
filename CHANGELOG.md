@@ -18,6 +18,7 @@ The first tagged release.
   `visibility` allows it. On 21 labelled passages 0.93 of the things and 0.76 of the links were right. New kind of link: `is_like`.
 - A page of sources (`/sources`): what writes to each board, the steps (on, off, start again), and the sources there are with their
   commands. Beside a thing: what is expected of it, what was learned (with a yes or a no for a learned link), and where sources disagree.
+- A link can be retired (`add` with `status: retired`), and `learn` does not add it again.
 - Published ontologies taken as vocabularies, term by term, from a catalog (`priv/ontologies.json`), an https address or a file (Turtle,
   RDF/XML), on the page `/ontologies` and over the API; a vocabulary or a board as Turtle. New dependency: saxy.
 - A kind that came with Graphboard and only roughly fits its published term says so (`match`: `broadMatch`, `closeMatch`), in the

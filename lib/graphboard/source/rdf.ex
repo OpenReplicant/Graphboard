@@ -39,6 +39,12 @@ defmodule Graphboard.Source.RDF do
   def board, do: "data"
 
   @impl true
+  def about, do: "Data in RDF (Turtle, RDF/XML, JSON-LD), by the terms that the board's vocabularies have."
+
+  @impl true
+  def args, do: "data.ttl"
+
+  @impl true
   def read(_), do: raise("rdf needs the kinds of the graph: read it with bin/graphboard-load")
 
   @impl true

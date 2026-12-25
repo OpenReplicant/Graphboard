@@ -3,6 +3,12 @@ defmodule Graphboard.Source.Git do
   @behaviour Graphboard.Source
 
   @impl true
+  def about, do: "Pull requests of a repository and the files they changed, from a clone."
+
+  @impl true
+  def args, do: "DIR NAME REPOSITORY_URL"
+
+  @impl true
   def board, do: "projects"
 
   @impl true

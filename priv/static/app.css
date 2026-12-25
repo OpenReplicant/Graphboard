@@ -239,3 +239,30 @@ textarea { field-sizing: content; resize: none; overflow-wrap: anywhere; }
 .ontologies table { border-collapse: collapse; font-size: 13px; }
 .ontologies th, .ontologies td { text-align: left; vertical-align: top; padding: 4px 8px 4px 0; border-top: 1px solid var(--edge); overflow-wrap: anywhere; }
 .ontologies th { color: var(--quiet); font-weight: 600; }
+
+/* /sources, laid out as /people */
+.people > header { flex-wrap: wrap; row-gap: 4px; }
+.sources h4 { font-size: 13px; font-weight: 600; color: var(--quiet); margin: 10px 0 0; }
+.sources .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 0 28px; }
+.sources .rows .amount { margin-left: auto; font-variant-numeric: tabular-nums; }
+.sources .rows .more { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
+.sources .state { font-size: 13px; color: var(--quiet); }
+.sources .state.failing { color: #ffa79b; }
+.sources .reads:not(:last-child)::after { content: " · "; }
+.sources code { font-family: ui-monospace, monospace; font-size: 13px; }
+.sources pre { flex-basis: 100%; min-width: 0; margin: 0; padding: 7px 10px; background: var(--ground); border: 1px solid var(--edge); border-radius: 7px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* what is expected, learned and disputed, beside a thing: closed until asked for */
+#known { margin-top: 18px; }
+#known details { border-top: 1px solid var(--edge); padding: 8px 0; }
+#known summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+#known summary .count { margin-left: 6px; }
+#known summary .wrong { font-weight: 400; margin-left: 6px; }
+#known ul { list-style: none; }
+#known li { padding: 6px 0 0; font-size: 13.5px; overflow-wrap: anywhere; }
+#known a { color: inherit; text-decoration: underline; text-decoration-color: #4a5870; text-underline-offset: 3px; }
+#known h4 { font-size: 13.5px; font-weight: 600; margin: 8px 0 0; }
+#known .answer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 4px; }
+#known .do { padding: 3px 12px; font-size: 13px; }
+#known .no { font-size: 13px; color: var(--quiet); }
+#known .no:hover { color: var(--text); text-decoration: underline; }
