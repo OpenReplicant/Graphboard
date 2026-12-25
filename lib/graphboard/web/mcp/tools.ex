@@ -29,7 +29,12 @@ defmodule Graphboard.Web.MCP.Tools do
   @doc "The tools, for `me`: the kinds that there are are part of what `remember` says of itself."
   def tools(me) do
     {things, links} = kinds(me)
-    names = fn terms -> Enum.map_join(terms, ", ", & &1["name"]) end
+
+    # of published ontologies there may be hundreds, and an agent pays for this list in every conversation
+    names = fn terms ->
+      {taken, own} = Enum.split_with(terms, & &1["taken"])
+      Enum.map_join(own, ", ", & &1["name"]) <> if(taken == [], do: "", else: ", or one in graphboard://kinds")
+    end
 
     [
       tool(
@@ -465,9 +470,16 @@ defmodule Graphboard.Web.MCP.Tools do
         :ok
 
       other ->
+        {taken, own} = Enum.split_with(terms, & &1["taken"])
+
+        more =
+          if taken == [],
+            do: "",
+            else: "\nAnd #{length(taken)} of published ontologies, which the resource graphboard://kinds lists."
+
         {:error,
          "There is no kind of #{what} called #{Enum.join(other, ", ")}. There are:\n" <>
-           Enum.map_join(terms, "\n", &term/1)}
+           Enum.map_join(own, "\n", &term/1) <> more}
     end
   end
 

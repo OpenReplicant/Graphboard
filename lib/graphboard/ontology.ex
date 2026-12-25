@@ -317,9 +317,11 @@ defmodule Graphboard.Ontology do
         wanted = asked[t["iri"]]
         local = plain(t)
 
+        # of several with the IRI: the one asked for, else the one whose name its own begins with, such as `Part` for `PartUsage`
         other =
-          Enum.find(had, &(&1["name"] == wanted)) || Enum.find(had, &(&1["name"] == local)) ||
-            List.first(Enum.sort_by(had, & &1["name"]))
+          Enum.min_by(had, &{&1["name"] != wanted, not String.starts_with?(local, &1["name"]), &1["name"]}, fn ->
+            nil
+          end)
 
         cond do
           own ->
@@ -355,7 +357,7 @@ defmodule Graphboard.Ontology do
 
   # the name that the standard gives it; where that is a number, as in OBO's ontologies, its label
   defp plain(%{"local" => local, "label" => label, "kind" => kind}) do
-    if label && local =~ ~r/\A[A-Za-z]{0,12}_?\d+\z/ do
+    if label && local =~ ~r/\A([A-Za-z]{1,12}_)?[A-Z]?\d+\z/ do
       words = label |> String.split(~r/[^\p{L}\p{N}]+/u, trim: true)
 
       case kind do

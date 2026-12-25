@@ -908,12 +908,16 @@ defmodule Graphboard.Graph do
   defp lines_with(text, words),
     do: text |> String.split("\n") |> Enum.filter(&Names.has?(&1, words)) |> Enum.join("\n")
 
-  @doc "The kinds of things and links there are; `\"ends\"` is what a link may join, as pairs, where `nil` is anything."
+  @doc """
+  The kinds of things and links there are; `"ends"` is what a link may join, as pairs, where `nil` is anything. `"taken"` says that a
+  kind is of a published ontology (`Graphboard.Ontology`), of which there may be hundreds.
+  """
   def terms(principal),
     do:
       DB.as(principal, fn ->
         DB.all("""
         select name, vocabulary, kind, parent, spread::float8 as spread, transitive, iri, about,
+               exists (select from graphboard.vocabulary v where v.name = t.vocabulary and v.taken_at is not null) as taken,
                (select coalesce(jsonb_agg(jsonb_build_array(e.source, e.target) order by e.source, e.target), '[]') from graphboard.term_ends e where e.relation = t.name) as ends
           from graphboard.term t order by kind, name
         """)

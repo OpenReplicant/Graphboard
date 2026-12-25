@@ -280,7 +280,9 @@ defmodule Graphboard.Web.MCP.Resources do
         pairs -> " (#{Enum.join(pairs, ", or ")})"
       end
 
-    "- #{t["name"]}#{joins}: #{t["about"]}"
+    # a published description may be long
+    about = if t["taken"], do: String.slice(t["about"], 0, 200), else: t["about"]
+    "- #{t["name"]}#{joins}: #{about}"
   end
 
   def titled(title), do: if(is_binary(title), do: ": " <> String.slice(title, 0, 90), else: "")
