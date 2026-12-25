@@ -784,7 +784,7 @@ defmodule Graphboard.Graph do
       nodes =
         DB.all(
           """
-          select n.id, n.type, n.key, n.name, n.status, n.props->>'title' as title, b.name as board, coalesce(e.c, 0) as links
+          select n.id, n.type, n.key, n.name, n.status, n.origin, n.props->>'title' as title, b.name as board, coalesce(e.c, 0) as links
             from graphboard.node n join graphboard.board b on b.id = n.board
             left join (select id, count(*) as c from (select source as id from graphboard.edge union all select target from graphboard.edge) x group by id) e on e.id = n.id
            where n.status <> 'retired' and ($1::text[] is null or b.name = any($1)) order by links desc, n.id limit $2

@@ -1,0 +1,68 @@
+defmodule Graphboard.Source.Input do
+  @moduledoc """
+  What the sources that read a description of something share: a file of bounded size, YAML, and values that the graph takes.
+  What is wrong with a file is raised, in words.
+  """
+
+  # the most that a description may be, and the most values that a YAML file may expand to through its aliases
+  @bytes 20_000_000
+  @values 500_000
+  @text 10_000
+
+  @doc "The text of a file: a regular file of at most `:most` bytes (20 MB), in UTF-8, without a byte order mark."
+  def file!(path, most \\ @bytes) do
+    case File.stat(path) do
+      {:ok, %{type: :regular, size: size}} when size <= most ->
+        text = path |> File.read!() |> String.trim_leading("\uFEFF")
+        if String.valid?(text), do: text, else: raise("#{path} is not UTF-8")
+
+      {:ok, %{type: :regular}} ->
+        raise "#{path} is larger than #{div(most, 1_000_000)} MB"
+
+      {:ok, _} ->
+        raise "#{path} is not a file"
+
+      {:error, why} ->
+        raise "#{path}: #{:file.format_error(why)}"
+    end
+  end
+
+  @doc "The documents of a YAML text (JSON is one too). No atom is made of what is in it, and nothing is fetched."
+  def yaml!(text, path) do
+    {:ok, _} = Application.ensure_all_started(:yaml_elixir)
+
+    case YamlElixir.read_all_from_string(text, max_nodes: @values) do
+      {:ok, documents} -> documents
+      {:error, e} -> raise "#{path} is not YAML that is understood: #{String.slice(Exception.message(e), 0, 200)}"
+    end
+  end
+
+  @doc "A text without the character that Postgres does not keep, and no longer than `most`."
+  def text(text, most \\ @text)
+
+  def text(text, most) when is_binary(text),
+    do: text |> String.replace(<<0>>, "") |> String.slice(0, most)
+
+  def text(x, most) when is_number(x) or is_boolean(x), do: text(to_string(x), most)
+  def text(_, _), do: ""
+
+  @doc "A map without what says nothing."
+  def props(pairs), do: for({k, v} <- pairs, v not in [nil, "", []], into: %{}, do: {k, v})
+
+  @doc "The name under which what a file says is kept: the one given, else the file's, without what joins it to the keys."
+  def name(path, nil), do: name(path, Path.basename(path))
+  def name(_, given), do: given |> String.replace("#", "-") |> text(200)
+
+  @doc "What was left out, told in one line each: `{what, the names of it}`."
+  def say(left) do
+    for {what, names} <- left, names != [] do
+      most = names |> Enum.frequencies() |> Enum.sort_by(fn {name, n} -> {-n, name} end)
+
+      "#{what}: #{length(names)} (" <>
+        Enum.map_join(Enum.take(most, 8), ", ", fn
+          {name, 1} -> name
+          {name, n} -> "#{name} #{n} times"
+        end) <> if(length(most) > 8, do: ", and more)", else: ")")
+    end
+  end
+end

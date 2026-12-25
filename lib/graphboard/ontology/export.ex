@@ -4,7 +4,7 @@ defmodule Graphboard.Ontology.Export do
 
   A kind taken from an ontology, or added by an admin, is written with its `iri`. One that came with Graphboard is
   `urn:graphboard:term:NAME`, with `skos:closeMatch` to the published term that its `iri` means, since it is not quite that term. A
-  thing is `urn:uuid:ID`. A link's pairs become one `rdfs:domain` and one `rdfs:range`, each a union, so which goes with which is lost.
+  thing is `urn:uuid:ID`, with its key, so that the file can be read back (`Graphboard.Source.RDF`). A link's pairs become one `rdfs:domain` and one `rdfs:range`, each a union, so which goes with which is lost.
   """
   alias Graphboard.DB
   alias Graphboard.RDF
@@ -64,7 +64,7 @@ defmodule Graphboard.Ontology.Export do
   defp board_triples(id) do
     things =
       DB.all(
-        "select id, type, name, props, status from graphboard.node where board = $1::text::uuid and status <> 'retired' order by created_at, id limit $2",
+        "select id, type, key, name, props, status from graphboard.node where board = $1::text::uuid and status <> 'retired' order by created_at, id limit $2",
         [id, @things + 1]
       )
 
@@ -92,6 +92,7 @@ defmodule Graphboard.Ontology.Export do
           labels = if is_list(props["labels"]), do: props["labels"], else: []
 
           [{s, @rdf <> "type", iri(terms[t["type"]])}, {s, @rdfs <> "label", text(t["name"])}] ++
+            [{s, "urn:graphboard:key", text(t["key"])}] ++
             for(l <- labels, is_binary(l), do: {s, @skos <> "altLabel", text(l)}) ++
             for(
               {k, v} <- props,

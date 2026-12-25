@@ -156,6 +156,24 @@ pairs, `rdfs:subClassOf` its `parent`, each with its IRI. What a board may do wi
 what depends on what, requirements and what verifies them. OpenSysML checks the model and writes the JSON. A model that is read again takes back
 what it no longer says, and leaves what others have added.
 
+## Data in RDF
+
+`bin/graphboard-load URL rdf data.ttl` reads data, not a vocabulary (`lib/graphboard/source/rdf.ex`): Turtle, RDF/XML or JSON-LD, into the board
+`data`. An individual becomes a thing of the kind that has its `rdf:type` as `iri`, a statement between two such things a link of the kind that
+has its predicate, and the other values of a thing its properties; its name is its `rdfs:label`, `skos:prefLabel`, title or name.
+
+- **Nothing is guessed.** Only kinds that the board's vocabularies have; a link only between kinds it may join. A kind that came with Graphboard
+  is meant by its IRI only when the names agree, since that IRI may be wider (`Decision` has that of `prov:Entity`). What is left out is counted
+  and named. A kind for it can be taken from its ontology first (above).
+- **A thing's key is its IRI.** A blank node is known by what it says; one that says only its type is left out.
+- **What a board gives as Turtle comes back** with its kinds, keys, names, labels, properties, status and links. Not its documents, its
+  provisional links or properties that are lists, which are not written.
+- **JSON-LD** only as far as it can be read without fetching: expanded form, or with the `@context` in the file. A context at an address,
+  `@import`, `@reverse`, `@nest`, `@included`, scoped contexts and containers other than lists and sets are refused.
+- **Read again** under the same name (the file's, or a second word after the file), it takes back what it no longer says. Only what it brought
+  in itself: a thing that was on the board before stays. A property that is gone from the file stays on the thing.
+- At most 20 MB, 300,000 triples and 100,000 things. An XML DTD is skipped; only entities that the file declares as plain text are put in.
+
 ## What is so, and what is expected
 
 `lib/graphboard/world.ex`, over the API; the tables (`priv/sql/015_world.sql`) follow SOSA, W3C's vocabulary for observations. The graph says what there is and how
