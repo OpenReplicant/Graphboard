@@ -39,7 +39,7 @@ defmodule Graphboard.Source.RDF do
   def board, do: "data"
 
   @impl true
-  def about, do: "Data in RDF (Turtle, RDF/XML, JSON-LD), by the terms that the board's vocabularies have."
+  def about, do: "Data in RDF (Turtle, RDF/XML, JSON-LD), by the terms that the board's ontologies have."
 
   @impl true
   def args, do: "data.ttl"

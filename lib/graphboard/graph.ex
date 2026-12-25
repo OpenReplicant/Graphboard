@@ -823,6 +823,18 @@ defmodule Graphboard.Graph do
     end)
   end
 
+  @doc "The kinds of the links on the boards named, in order of name."
+  def link_kinds(principal, boards) do
+    DB.as(principal, fn ->
+      """
+      select distinct e.relation from graphboard.edge e join graphboard.board b on b.id = e.board
+       where e.status <> 'retired' and b.name = any($1) order by e.relation
+      """
+      |> DB.all([boards])
+      |> Enum.map(& &1["relation"])
+    end)
+  end
+
   @doc """
   What writes to the boards that `principal` may read, each row with its `board` (an id): `"principals"`, who made how many
   changes and when last, and `"origins"`, how many things and links there are of each and when one was last written.

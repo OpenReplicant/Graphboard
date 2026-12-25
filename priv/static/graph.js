@@ -9,6 +9,10 @@
   const hand = kind => (kind === "agent" ? AGENT : PERSON);
   const RING = 9000; // how long a change is marked, in ms
   const end = x => (typeof x === "object" ? x.id : x), clamp = (x, a, b) => Math.min(Math.max(x, a), b);
+  // a kind's name as it is read: depends_on is "depends on"
+  const readable = name => name.replace(/_/g, " ").replace(/(?<=[a-z])(?=[A-Z])/g, " ").toLowerCase();
+  // from this zoom on the links in sight are named, as far as there is room
+  const NAMED = 1.2;
   const q = s => document.querySelector(s);
   const icon = d => `<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
   const PLAY = icon("M5 3.2v9.6L12.6 8Z"), PAUSE = icon("M5.5 3.5v9m5-9v9");
@@ -25,14 +29,20 @@
   window.Graph = {
     mounted() {
       Object.assign(this, { nodes: new Map(), links: new Map(), near: new Map(), hidden: new Set(), beside: new Set(), focus: null,
-        told: new Map(), asked: null, only: null, since: null, warm: new Set(), rings: [], sparks: [], named: new Map(), widths: new Map(), time: null, follow: true });
+        told: new Map(), asked: null, unnamed: null, picked: null, kinds: new Map(), unlinked: new Set(), only: null, since: null, warm: new Set(), rings: [], sparks: [], named: new Map(), widths: new Map(), time: null, follow: true });
       const g = this.g = new ForceGraph(this.el)
         .backgroundColor("rgba(0,0,0,0)").nodeId("id").nodeLabel(n => this.label(n)).minZoom(0.05).maxZoom(12)
         .nodeVisibility(n => this.seen(n)).linkVisibility(l => this.shown(l))
         .nodeCanvasObject((n, c, k) => this.draw(n, c, k))
         .nodePointerAreaPaint((n, col, c, k) => { c.fillStyle = col; c.beginPath(); c.arc(n.x, n.y, Math.max(this.size(n) + 2, 7 / k), 0, 7); c.fill(); })
-        .linkColor(l => this.linkColour(l)).linkWidth(l => (this.touches(l) || this.fresh(l) ? 1.8 : 0.6))
-        .onNodeClick(n => this.pushEvent("open", { id: n.id })).onBackgroundClick(() => this.focus && this.pushEvent("close", {}))
+        .linkColor(l => this.linkColour(l)).linkWidth(l => (this.touches(l) || this.fresh(l) || l === this.picked ? 1.8 : 0.6))
+        // the head of a link stops at the edge of what it leads to
+        .nodeVal(n => (this.size(n) / 4) ** 2).linkDirectionalArrowRelPos(1)
+        .linkDirectionalArrowLength(l => (this.g.zoom() > 0.7 || this.touches(l) ? 3.5 : 0))
+        .linkDirectionalArrowColor(l => this.linkColour(l).replace(/[\d.]+\)$/, a => `${Math.min(1, parseFloat(a) * 3)})`))
+        .linkLabel(l => this.about(l, false)).onLinkClick(l => this.pick(l))
+        .onNodeClick(n => { this.pick(null); this.pushEvent("open", { id: n.id }); })
+        .onBackgroundClick(() => { this.pick(null); if (this.focus) this.pushEvent("close", {}); })
         .onNodeHover(n => { this.over = n?.id; this.el.style.cursor = n ? "pointer" : ""; this.wake(); })
         .onRenderFramePre(() => this.warmUp()).onRenderFramePost((c, k) => this.after(c, k))
         .warmupTicks(30).cooldownTime(6000).onEngineStop(() => this.rest());
@@ -48,8 +58,8 @@
       this.clicked = e => this.click(e); this.moved = e => { if (e.target.matches?.("#time input")) { this.stop(); this.to(+e.target.value); } };
       addEventListener("click", this.clicked); addEventListener("input", this.moved);
 
-      const on = { again: () => this.load(), changed: d => this.changed(d), glow: d => this.tell(d), asked: d => this.ask(d.ids), focus: d => this.look(d.id),
-        only: d => this.keep(d), hide: d => { this.hidden = new Set(d.boards); this.wake(); } };
+      const on = { again: () => this.load(), changed: d => this.changed(d), glow: d => this.tell(d), asked: d => this.ask(d.ids, d.texts), focus: d => this.look(d.id),
+        only: d => this.keep(d), hide: d => { this.hidden = new Set(d.boards); this.wake(); }, unlink: d => { this.unlinked = new Set(d.kinds); this.wake(); } };
       for (const [name, f] of Object.entries(on)) this.handleEvent(name, f);
       this.loaded = this.load();
     },
@@ -62,10 +72,30 @@
       if (r.status === 401) return location.reload(); // signed out meanwhile
       const d = await r.json(), first = this.nodes.size === 0, have = new Set([...d.nodes, ...d.edges].map(x => x.id));
       if (!this.time) for (const id of [...this.links.keys(), ...this.nodes.keys()]) if (!have.has(id)) this.drop(id);
-      this.merge(d); this.show();
+      this.merge(d); this.show(); this.learn();
       if (first) for (const ms of [60, 1500, 4000]) setTimeout(() => { if (this.follow && !this.focus && !this.asked && !this.time) this.frame(this.nodes.keys(), ms > 60 ? 900 : 0); this.begun = ms > 3000; }, ms);
       this.caption();
     },
+    // of each kind of link, what it means and which ontology it is of: asked for once, and again when a new kind turns up
+    async learn() {
+      if (![...this.links.values()].some(l => !this.kinds.has(l.relation))) return;
+      const r = await fetch("/api/terms");
+      if (r.ok) for (const t of await r.json()) if (t.kind === "link") this.kinds.set(t.name, t);
+      this.wake();
+    },
+    // what a link says: the two things and the kind between them, what the kind means, and its ontology
+    about(l, linked) {
+      const t = this.kinds.get(l.relation), name = x => this.nodes.get(end(x))?.name ?? "", box = el("div", { className: "tip" });
+      box.append(el("p", {}, `${name(l.source)}  `, el("b", { textContent: readable(l.relation) }), `  ${name(l.target)}`));
+      if (t?.about) box.append(el("p", { className: "quiet", textContent: t.about }));
+      if (t) {
+        const of = `ontology: ${t.vocabulary}`, there = `/ontologies?term=${encodeURIComponent(t.name)}#term-${encodeURIComponent(t.name)}`;
+        box.append(el("p", { className: "quiet" }, linked ? el("a", { href: there, textContent: of }) : of, ...(t.iri ? [el("br", {}), t.iri] : [])));
+      }
+      return box;
+    },
+    // a link that was clicked or tapped stays told, at the lower left
+    pick(l) { if (this.picked === l) return; this.picked = l; this.caption(); this.wake(); },
     merge(d) {
       for (const n of d.nodes) this.nodes.set(n.id, Object.assign(this.nodes.get(n.id) ?? { heat: 0 }, n));
       for (const e of d.edges ?? []) {
@@ -94,6 +124,8 @@
       this.merge(d); this.settle(fresh);
       for (const id of d.gone) this.drop(id);
       if (fresh.length || links.length || d.gone.length) this.show();
+      if (links.length) this.learn();
+      if (this.picked && !this.links.has(this.picked.id)) this.picked = null;
       const now = this.news = performance.now();
       for (const { name, kind, ids } of d.by) {
         // the ends of a link that was made are marked with it
@@ -137,9 +169,11 @@
     // what is lit most strongly
     top() { return [...this.told].sort((a, b) => b[1] - a[1]).filter(([, a], i, all) => a > 0.1 && a > all[0][1] * 0.4).slice(0, 8).map(([id]) => id); },
     // two links out; a thing with many links passes little to each
-    ask(ids) {
+    ask(ids, texts) {
       const before = this.lit();
-      if (!ids) this.asked = null;
+      // answered from texts, with no thing to light: nothing is dimmed for that
+      this.unnamed = ids && !ids.some(id => this.nodes.has(id)) ? { texts } : null;
+      if (!ids || this.unnamed) this.asked = null;
       else {
         this.asked = new Map(ids.filter(id => this.nodes.has(id)).map(id => [id, 1]));
         let front = [...this.asked];
@@ -235,8 +269,10 @@
       const say = (sign, text, ...more) => box.replaceChildren(el("p", { className: sign }, text), ...more);
       const button = (text, does, props = {}) => el("button", { className: "plain", textContent: text, onclick: does, ...props });
       if (this.time) box.replaceChildren();
+      else if (this.picked) box.replaceChildren(this.about(this.picked, true), button("Close", () => this.pick(null), { id: "unpick" }));
+      else if (this.unnamed) say("person", this.unnamed.texts ? "Answered from texts; it names no thing here" : "Your question names nothing here", button("Clear", () => window.clearAsked()));
       else if (this.only) say("", `Only what changed since ${this.since.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`, button("Show all", () => this.pushEvent("period", { of: "all" })));
-      else if (this.asked) say("person", this.asked.size ? "Lit by your question" : "Your question names nothing here", button("Clear", () => window.clearAsked()));
+      else if (this.asked) say("person", "Lit by your question", button("Clear", () => window.clearAsked()));
       else if (this.told.size) say("agent", `${agent} has this in mind`, button(this.follow ? "Following" : "Follow", () => this.led(!this.follow), { ariaPressed: String(this.follow) }));
       else box.replaceChildren();
     },
@@ -345,7 +381,7 @@
 
     then(id) { if (!this.time) return true; const l = this.time.life.get(id), at = Math.floor(this.time.at); return !l || (l.born <= at && at < l.gone); },
     seen(n) { return !this.hidden.has(n.board) && this.then(n.id); },
-    shown(l) { const a = this.nodes.get(end(l.source)), b = this.nodes.get(end(l.target)); return a && b && this.seen(a) && this.seen(b) && this.then(l.id); },
+    shown(l) { const a = this.nodes.get(end(l.source)), b = this.nodes.get(end(l.target)); return a && b && !this.unlinked.has(l.relation) && this.seen(a) && this.seen(b) && this.then(l.id); },
     degree(x) { return (this.near.get(end(x)) ?? []).length || 1; },
     size(n) { return (n.type === "File" ? 0.75 : 1) * Math.min(2.4 + Math.sqrt(this.degree(n)) * 0.75, 15); },
     touches(l) { const f = this.focus ?? this.over; return f && (end(l.source) === f || end(l.target) === f); },
@@ -365,7 +401,7 @@
       if (this.touches(l)) return `rgba(${INK},.6)`;
       const h = Math.min(this.nodes.get(end(l.source))?.heat ?? 0, this.nodes.get(end(l.target))?.heat ?? 0);
       if (h > 0.03) return `rgba(${this.asked ? PERSON : AGENT},${0.2 + h * 0.6})`;
-      return `rgba(140,160,190,${this.asked || this.focus ? 0.045 : this.lit().size ? 0.085 : l.status === "provisional" ? 0.07 : 0.15})`;
+      return `rgba(140,160,190,${this.asked || this.focus ? 0.045 : this.lit().size ? 0.085 : (l.status === "provisional" ? 0.5 : 1) * (this.g.zoom() >= NAMED ? 0.32 : 0.15)})`;
     },
     label(n) { const d = el("div", { className: "hint" }); d.textContent = n.title ? `${n.name}: ${n.title}` : n.name; return d; },
     draw(n, c, k) {
@@ -452,7 +488,41 @@
         c.globalAlpha = dim ? 0.45 : 1; c.font = font; c.lineWidth = 3.5; c.strokeStyle = `rgba(${GROUND},.88)`; c.fillStyle = `rgb(${INK})`;
         c.strokeText(text, ...places[place]); c.fillText(text, ...places[place]);
       }
+      this.linkNames(c, k, at, boxes, wide);
       c.restore(); this.named = named;
+    },
+    // Along each link its kind: of those that touch what is chosen or under the pointer, and of all that are in sight once one is near
+    // enough. A name is upright, stands on a halo, and is left out when the line is shorter than it or something is there already.
+    linkNames(c, k, at, boxes, wide) {
+      const aim = this.focus ?? this.over, far = k < NAMED;
+      if (far && !aim && !this.picked) return;
+      const W = this.el.clientWidth, H = this.el.clientHeight, pairs = new Map(), font = "500 11px system-ui, sans-serif";
+      for (const l of this.links.values()) {
+        const s = l.source, t = l.target, near = l === this.picked || aim != null && (s.id === aim || t.id === aim);
+        if (far && !near || s.x == null || t.x == null || !this.shown(l)) continue;
+        const [x1, y1] = at(s), [x2, y2] = at(t), x = (x1 + x2) / 2, y = (y1 + y2) / 2;
+        if (x < 0 || x > W || y < 0 || y > H) continue;
+        // two links between the same two things are one line: both are named on it
+        const key = s.id < t.id ? s.id + t.id : t.id + s.id, had = pairs.get(key);
+        if (had) { had.names.add(readable(l.relation)); had.near ||= near; }
+        else pairs.set(key, { x, y, angle: Math.atan2(y2 - y1, x2 - x1), room: Math.hypot(x2 - x1, y2 - y1) - (this.size(s) + this.size(t)) * k, names: new Set([readable(l.relation)]), near });
+      }
+      c.font = font; c.textAlign = "center"; c.textBaseline = "middle"; c.lineWidth = 3.5; c.strokeStyle = `rgba(${GROUND},.92)`; c.fillStyle = `rgb(${INK})`;
+      let drawn = 0;
+      for (const p of [...pairs.values()].sort((a, b) => b.near - a.near)) {
+        if (drawn >= 80) break;
+        const text = [...p.names].join(", "), w = wide(font, text);
+        if (w + 6 > p.room) continue;
+        const angle = Math.abs(p.angle) > Math.PI / 2 ? p.angle - Math.sign(p.angle) * Math.PI : p.angle, cos = Math.cos(angle), sin = Math.sin(angle);
+        // small boxes along it, since one around a slanted name would take much more room than the name
+        const steps = Math.ceil(w / 12), along = Array.from({ length: steps }, (_, i) => (i + 0.5) * w / steps - w / 2)
+          .map(d => [p.x + d * cos - 6, p.y + d * sin - 6, p.x + d * cos + 6, p.y + d * sin + 6]);
+        if (along.some(([a, b, d, e]) => boxes.some(o => a < o[2] && d > o[0] && b < o[3] && e > o[1]))) continue;
+        boxes.push(...along); drawn++;
+        c.save(); c.translate(p.x, p.y); c.rotate(angle); c.globalAlpha = p.near || !(this.focus || this.asked) ? 0.95 : 0.5;
+        c.strokeText(text, 0, 0); c.fillText(text, 0, 0); c.restore();
+      }
+      c.globalAlpha = 1;
     }
   };
 })();
