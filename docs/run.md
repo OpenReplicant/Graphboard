@@ -88,9 +88,6 @@ and what it has in mind on it as light ([spec.md](spec.md#the-page)).
 ## Tests
 
 `./test.sh` runs them against a database of their own, in a container (`CONTAINER_ENGINE=docker` for Docker), and needs `pdftotext` (poppler-utils) and `unzip`. `./test.sh connect` tests the
-connector, and `./test.sh cognee` the extractor in `graphboard_cognee/`, which needs [uv](https://docs.astral.sh/uv/).
-
-`graphboard_cognee/` is what [Substrate](https://github.com/OpenReplicant/Substrate) runs in
-[Cognee](https://github.com/topoteretes/cognee): an entity, and both ends of a relation, must appear word for word in the passage.
+connector.
 
 What Graphboard was before is at the tags `archive/boards-1`, `archive/app-1` and `archive/app-2`.

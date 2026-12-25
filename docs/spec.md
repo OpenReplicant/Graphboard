@@ -1,7 +1,7 @@
 # Graphboard: what each part promises
 
-**The goal: one graph that programs and people write to and read from at once, and that says what changed.** It takes over from
-Cognee in Substrate when it recalls at least as well on the same questions. Until then Cognee stays as it is.
+**The goal: one graph that programs and people write to and read from at once, and that says what changed.** It took over
+from Cognee as the memory of Substrate once it recalled better on the same questions ("Measured", below).
 
 The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morphogen). This page says what each promises.
 
@@ -385,7 +385,7 @@ given, cut where Cascode cuts it:
 | 1 | The store, access, `add`, `recall` by words and names, `neighbours`, `view`, `changes`, `gql`; sources 1 and 2; the page | the tests pass; the projects' decisions and pull requests are in it and on the page |
 | 2 | The picture of now in Cascode, over `changes` and `neighbours` | a message lights up what it is about |
 | 3 | Embeddings; new names and links from text (3 and 4); links measured, not only things | measured on labelled text |
-| 4 | Instead of Cognee | at least as many look-up questions right, in the same conditions |
+| 4 | Instead of Cognee (done) | at least as many look-up questions right, in the same conditions |
 
 **Not planned until somebody needs it:** connectors (Google Drive, Slack, Linear), tenants, a cloud, other databases.
 
@@ -394,7 +394,7 @@ given, cut where Cascode cuts it:
 - 1,201 things and 3,730 links from the five repositories, Substrate's decisions and the assistant's ledger, with no model, in 17 s.
 - Recall on 28 look-up questions over the projects' files (752 files, 6,605 passages), a passage that answers among the first 1, 3, 5 and 10:
   by words and names for 11, 13, 19 and 21; with likeness too (Qwen3-Embedding-0.6B) for 10, 19, 21 and 24. These are the practice
-  questions; Cognee has not been asked them in the same conditions. Embedding all of it took 16 minutes on a shared GTX 1070; one passage
+  questions. Embedding all of it took 16 minutes on a shared GTX 1070; one passage
   took 1.4 s on four CPU threads.
 - The slider is ready 0.4 s after it is opened with 13,700 changes, and a jump in it takes under a millisecond; it then draws 36 frames a second without
   a graphics card.

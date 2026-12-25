@@ -38,10 +38,3 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: ./test.sh connect
         env: {CONTAINER_ENGINE: docker}
-  cognee:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with: {version: "0.8.6"}
-      - run: uv run --no-project --python 3.12 --with httpx==0.29.0 python -m unittest -q test_extractor

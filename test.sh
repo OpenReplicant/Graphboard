@@ -1,12 +1,8 @@
 #!/bin/sh
 # The tests of the Elixir build, against a database of their own in a container; arguments go to `mix test`.
-# ./test.sh cognee runs those of the extractor for Cognee, ./test.sh connect those of the connector (connect/), in its image and without a network.
+# ./test.sh connect runs those of the connector (connect/), in its image and without a network.
 set -e
 cd "$(dirname "$0")"
-if [ "$1" = cognee ]; then
-  shift
-  exec uv run --offline --no-project --python 3.12 --with httpx==0.29.0 python -m unittest -q test_extractor "$@"
-fi
 run=${CONTAINER_ENGINE:-podman}
 # podman keeps a HEALTHCHECK only in Docker's format of an image
 format=; if [ "$run" = podman ]; then format="--format docker"; fi
