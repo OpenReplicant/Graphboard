@@ -26,7 +26,14 @@ defmodule Graphboard.Step do
   @whats ~w(node edge document)
 
   @doc "The built-in steps that can run here, by name."
-  def built_in, do: if(Embedder.url(), do: %{"embed" => Graphboard.Step.Embed}, else: %{})
+  def built_in do
+    for {name, module, true} <- [
+          {"embed", Graphboard.Step.Embed, Embedder.url() != nil},
+          {"extract", Graphboard.Step.Extract, Graphboard.Step.Extract.settings() != nil}
+        ],
+        into: %{},
+        do: {name, module}
+  end
 
   @doc "The module for what a step `runs`, or `nil`."
   def module(runs), do: if(url?(runs), do: Graphboard.Step.Remote, else: built_in()[runs])

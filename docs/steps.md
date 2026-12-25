@@ -78,5 +78,22 @@ It begins with what is there already.
 `embed` gives passages the vectors by which recall finds what is alike without the same words. It is there when `GRAPHBOARD_EMBEDDER_URL` is
 set, a server with OpenAI's `/v1/embeddings` that gives 1,024 numbers (`GRAPHBOARD_EMBEDDER_MODEL`, by default `qwen3-embedding-0.6b`), and works on the
 boards to which `embed` has `write`. Of a document that changed, only the passages that
-are new get one. After a change of model, start it again: then all are done. A built-in step is a module with the behaviour `Graphboard.Step`
+are new get one. After a change of model, start it again: then all are done.
+
+`extract` finds in texts what nobody has told the graph of: new names, of what kind each is, and links that a text states
+([spec.md](spec.md#names-and-links-found-in-text) says how, and how well). It is there when `GRAPHBOARD_EXTRACT` is set, and works on the boards to which `extract` has `write`.
+
+| Setting | Is | Without it |
+| --- | --- | --- |
+| `GRAPHBOARD_EXTRACT` | `names`, or `links` for names and links. Links take a model, and about one of four is wrong | nothing is looked for |
+| `GRAPHBOARD_EXTRACT_URL` | a server with OpenAI's `/v1/chat/completions` that keeps to a JSON schema (`response_format`) | names by the signs in the text, all of the kind `Thing` |
+| `GRAPHBOARD_EXTRACT_MODEL` | the model asked for there; one that does not think first, or give it more tokens | needed with a URL |
+| `GRAPHBOARD_EXTRACT_KEY_FROM` | the name of the environment variable that has its key | no key is sent |
+| `GRAPHBOARD_EXTRACT_VISIBILITY` | for whom a board has to be, so that its passages may go to the model: words with commas between, or `*` for every board, as for a model on your own machine | `public` |
+| `GRAPHBOARD_EXTRACT_PASSAGE_TOKENS` | the most that one passage may take, question and answer | 6000 |
+| `GRAPHBOARD_EXTRACT_DAY_TOKENS` | the most that all of them may take in a day (UTC) | 200000 |
+
+After a change of model, or when a board was opened to it, start `extract` again: it reads what this model has not read yet.
+
+A built-in step is a module with the behaviour `Graphboard.Step`
 and a line in `Graphboard.Step.built_in/0`.

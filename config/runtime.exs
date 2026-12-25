@@ -9,5 +9,14 @@ config :graphboard, :alone,
   embedder_url: System.get_env("GRAPHBOARD_EMBEDDER_URL"),
   embedder_model: System.get_env("GRAPHBOARD_EMBEDDER_MODEL", "qwen3-embedding-0.6b"),
   embedder_wait: String.to_integer(System.get_env("GRAPHBOARD_EMBEDDER_WAIT", "5000")),
+  extract: [
+    find: System.get_env("GRAPHBOARD_EXTRACT"),
+    url: System.get_env("GRAPHBOARD_EXTRACT_URL"),
+    model: System.get_env("GRAPHBOARD_EXTRACT_MODEL"),
+    key_from: System.get_env("GRAPHBOARD_EXTRACT_KEY_FROM"),
+    visibility: System.get_env("GRAPHBOARD_EXTRACT_VISIBILITY", "public"),
+    passage_tokens: String.to_integer(System.get_env("GRAPHBOARD_EXTRACT_PASSAGE_TOKENS", "6000")),
+    day_tokens: String.to_integer(System.get_env("GRAPHBOARD_EXTRACT_DAY_TOKENS", "200000"))
+  ],
   passage_chars: String.to_integer(System.get_env("GRAPHBOARD_PASSAGE_CHARS", "1200")),
   time_zone: System.get_env("GRAPHBOARD_TIME_ZONE", "UTC")

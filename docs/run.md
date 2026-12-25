@@ -15,6 +15,7 @@
 | `GRAPHBOARD_EMBEDDER_URL` | a server with OpenAI's `/v1/embeddings` | recall goes by words and names |
 | `GRAPHBOARD_EMBEDDER_MODEL` | the model asked for there | `qwen3-embedding-0.6b` |
 | `GRAPHBOARD_EMBEDDER_WAIT` | the most that a recall waits for it, ms | 5000 |
+| `GRAPHBOARD_EXTRACT` | `names` or `links`: what is looked for in texts, with a model or without ([steps.md](steps.md#built-in) has the settings that go with it) | nothing is looked for |
 | `GRAPHBOARD_PASSAGE_CHARS` | about how long a passage is, for what is added from then on | 1200 |
 
 `compose.yaml` passes on `GRAPHBOARD_HOST_PORT`, `GRAPHBOARD_EMBEDDER_URL` and `GRAPHBOARD_TIME_ZONE`; put others under `environment:` there.
