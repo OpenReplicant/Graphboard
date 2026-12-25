@@ -223,6 +223,7 @@ label input, label select, label textarea { display: block; margin-top: 4px; fon
 textarea { field-sizing: content; resize: none; overflow-wrap: anywhere; }
 
 /* /ontologies, laid out as /people */
+.people > header > a { color: var(--quiet); text-decoration-color: #4a5870; text-underline-offset: 3px; }
 .ontologies h3 { font-size: 15px; font-weight: 600; margin: 16px 0 6px; }
 .ontologies a { color: inherit; text-decoration-color: #4a5870; text-underline-offset: 3px; }
 .ontologies .rows .more { flex-basis: 100%; overflow-wrap: anywhere; margin: 0; }

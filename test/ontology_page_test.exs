@@ -39,7 +39,11 @@ defmodule Graphboard.OntologyPageTest do
 
   test "an admin gives a file, sees what it would be, takes some of it, and takes it out", context do
     %{admin: admin, ann: ann, fleet: file, ns: ns, n: n} = context
-    {page, _} = open(admin)
+    {page, html} = open(admin)
+    # a set that came with Graphboard was not taken from a file, and is renewed with Graphboard
+    assert html =~ "http://www.omg.org/spec/BPMN/20100524/MODEL"
+    refute has_element?(page, "#v-bpmn", "Taken")
+    refute has_element?(page, "#v-bpmn button", "Newer version")
 
     upload =
       file_input(page, "#own form[phx-submit=file]", :file, [%{name: "fleet.ttl", content: file, type: "text/turtle"}])

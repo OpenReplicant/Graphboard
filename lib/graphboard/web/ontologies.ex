@@ -300,12 +300,12 @@ defmodule Graphboard.Web.Ontologies do
           <li :for={v <- @vocabularies} id={"v-#{v["name"]}"}>
             <span class="who">{v["name"]}</span>
             <span class="quiet">
-              {v["terms"]} terms<span :if={v["version"]}>, version {v["version"]}</span><span :if={v["builtin"]}>, came with Graphboard</span><span :if={v["boards"] != []}>; kept to by {list(v["boards"])}</span>
+              {v["terms"]} {if v["terms"] == 1, do: "term", else: "terms"}<span :if={v["version"]}>, version {v["version"]}</span><span :if={v["builtin"]}>, came with Graphboard</span><span :if={v["boards"] != []}>; kept to by {list(v["boards"])}</span>
             </span>
             <span class="act">
               <button phx-click="open" phx-value-name={v["name"]} aria-expanded={to_string(!!(@open && elem(@open, 0) == v["name"]))}>Terms</button>
               <a href={path("vocabularies", v["name"])} download>Turtle</a>
-              <button :if={@me["admin"] && v["taken_at"]} phx-click="update" phx-value-name={v["name"]}>Newer version</button>
+              <button :if={@me["admin"] && v["taken_at"] && !v["builtin"]} phx-click="update" phx-value-name={v["name"]}>Newer version</button>
               <button :if={@me["admin"] && !v["builtin"]} phx-click="ask" phx-value-name={v["name"]}>Take out</button>
             </span>
             <p class="more quiet">{v["about"]}</p>
@@ -313,7 +313,8 @@ defmodule Graphboard.Web.Ontologies do
               Its Turtle carries descriptions under {String.slice(licence, 0, 200)}, a share-alike licence: pass them on under the same, and say
               where they are from.
             </p>
-            <p :if={v["taken_at"]} class="more quiet">
+            <p :if={v["builtin"] && v["iri"]} class="more quiet">{v["iri"]}</p>
+            <p :if={v["taken_at"] && !v["builtin"]} class="more quiet">
               {v["iri"]}<br />Licence: {String.slice(v["licence"] || "not stated", 0, 200)}. Taken {Calendar.strftime(v["taken_at"], "%-d %b %Y")}
               from {v["source"] || "a file"}.
             </p>
