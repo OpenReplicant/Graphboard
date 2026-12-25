@@ -453,9 +453,15 @@ defmodule Graphboard.Ontology do
             asked = for %{"iri" => iri, "status" => status} <- all, iri in iris or status == "taken", do: by_iri[iri]
 
             cond do
-              unknown != [] -> {:error, "there is no term #{hd(unknown)} in it"}
-              asked == [] -> {:error, "no term was chosen"}
-              true -> write(onto, vocabulary, asked, all, there)
+              unknown != [] ->
+                {:error,
+                 "there is no kind #{hd(unknown)} in it (a property whose values are texts or numbers is not one)"}
+
+              asked == [] ->
+                {:error, "no term was chosen"}
+
+              true ->
+                write(onto, vocabulary, asked, all, there)
             end
           end
         end,

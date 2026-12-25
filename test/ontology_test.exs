@@ -56,7 +56,7 @@ defmodule Graphboard.OntologyTest do
     van = "Van#{n}"
 
     assert {:error, "no term was chosen"} = Ontology.take(owner, onto, [])
-    assert {:error, "there is no term urn:x in it"} = Ontology.take(owner, onto, ["urn:x"])
+    assert {:error, "there is no kind urn:x in it" <> _} = Ontology.take(owner, onto, ["urn:x"])
 
     part = "https://www.omg.org/spec/SysML#PartUsage"
     iris = [ns <> "parkedAt#{n}", ns <> van, ns <> "Port", "http://www.w3.org/2004/02/skos/core#Concept", part]

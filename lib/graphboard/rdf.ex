@@ -271,11 +271,12 @@ defmodule Graphboard.RDF do
   defp blank(st), do: {{:blank, st.blank + 1}, %{st | blank: st.blank + 1}}
 
   # a prefixed name, or a word: letters of any script, digits and a few signs; a dot at its end ends the statement
+  # the dots are left in the rest without joining it anew, which would copy the whole of what is left of the file each time
   defp name(text) do
     size = name_size(text, 0)
+    size = byte_size(String.trim_trailing(binary_part(text, 0, size), "."))
     <<name::binary-size(size), rest::binary>> = text
-    kept = String.trim_trailing(name, ".")
-    {kept, binary_part(name, byte_size(kept), byte_size(name) - byte_size(kept)) <> rest}
+    {name, rest}
   end
 
   defp name_size(text, n) do
