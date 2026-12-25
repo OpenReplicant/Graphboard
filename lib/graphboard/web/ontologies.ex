@@ -466,7 +466,7 @@ defmodule Graphboard.Web.Ontologies do
                 <input name={"names[#{t["iri"]}]"} value={@p.names[t["iri"]] || t["name"]} maxlength="60" autocomplete="off" phx-debounce="300" />
               </label>
             </p>
-            <p :if={t["about"] != ""} class="more quiet">{String.slice(t["about"], 0, 240)}</p>
+            <p :if={t["about"] != ""} class="more quiet">{cut(t["about"], 240)}</p>
           </li>
         </ul>
         <p class="row">
@@ -476,5 +476,12 @@ defmodule Graphboard.Web.Ontologies do
       </form>
     </section>
     """
+  end
+
+  # to a length, at the end of a word, and with a sign that there is more
+  defp cut(text, most) do
+    if String.length(text) <= most,
+      do: text,
+      else: (text |> String.slice(0, most) |> String.replace(~r/\s+\S*\z/u, "")) <> "…"
   end
 end
