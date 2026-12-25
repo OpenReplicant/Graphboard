@@ -171,6 +171,13 @@ defmodule Graphboard.StepTest do
     # the second wait is longer than the first
     assert DateTime.diff(failing["retry_at"], failing["error_at"], :millisecond) in 1_900..2_100
     put(c, ["b"])
+
+    # the stream shows it once no older write is open, and other tests write too
+    wait_for(fn ->
+      {:ok, %{"changes" => changes}} = Graphboard.Changes.since(c.ann["id"])
+      Enum.any?(changes, &(&1["data"]["key"] == "b"))
+    end)
+
     Agent.update(broken, fn _ -> false end)
     assert %{"failed" => 0, "handled" => 2, "retry_at" => nil} = idle(c.owner, name, "anns#{c.n}")
     # the last try had both, in order
