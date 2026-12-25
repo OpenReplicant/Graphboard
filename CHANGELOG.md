@@ -9,7 +9,7 @@ The first tagged release.
 - A thing that is open can be laid out with what it is linked to: in lanes by kind of link, as a web, or in rings. Drawn by G6 5.1.1.
 - A list of what is to be done: `Todo`, with actions that a board turns on, so that an agent proposes and a person says yes.
 - The connector reads JSON with simplejson: every orjson up to 3.13.0, the newest, can write past its buffer.
-- A new release of an Elixir package is taken when it is a week old.
+- A new release of an Elixir package is taken when it is a week old, or after the wait in `HEX_COOLDOWN`.
 - The live page, sign-in, and `/people` for access and keys; a chat of another program can be beside the graph.
 - MCP for agents, with an event when a board changes.
 - Steps, sources, and a connector for services with dlt. The sources: git, decisions, an agent's ledger, SysML, data in RDF, Backstage
