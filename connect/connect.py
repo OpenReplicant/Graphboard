@@ -67,11 +67,11 @@ def origin(url):
     return u.scheme, u.hostname, u.port or (443 if u.scheme == "https" else 80)
 
 
-def session_for(url, secrets):
-    """A session of dlt's that sends to the address of `url` and nowhere else, neither after a redirect nor to a next page. What it
-    signs in with is added to `secrets`."""
+def session_for(url, keyed=True):
+    """A session of dlt's that sends to the address of `url` and nowhere else, neither after a redirect nor to a next page: what a
+    service answers does not say what else on this network is asked. With a key, that address is https unless it is this machine."""
     home = origin(url)
-    if home[0] != "https" and home[1] not in ("127.0.0.1", "localhost", "::1"):
+    if keyed and home[0] != "https" and home[1] not in ("127.0.0.1", "localhost", "::1"):
         raise ValueError(f"a key goes over https only: {home[0]}://{home[1]}")
     session = Client(raise_for_status=False).session
     send = session.send
@@ -79,14 +79,15 @@ def session_for(url, secrets):
     def only_home(request, **kwargs):
         to = origin(request.url)
         if to != home:
-            raise RuntimeError(f"not followed: {to[0]}://{to[1]}:{to[2]} is not the address that the key is for")
+            why = "the address that the key is for" if keyed else "base_url's"
+            raise RuntimeError(f"not followed: {to[0]}://{to[1]}:{to[2]} is not {why}")
         return send(request, **kwargs)
     session.send = only_home
     return session
 
 
 def signed_in(client, secrets):
-    """`client` with dlt's sign-in made from `auth`, and a session that keeps the key at home"""
+    """`client` with dlt's sign-in made from `auth`, and a session that keeps the key at home. `secrets` gets what it signs in with."""
     said = dict(client["auth"]) if isinstance(client["auth"], dict) else {}
     kind = said.pop("type", None)
     if kind not in SIGN_INS:
@@ -104,8 +105,8 @@ def signed_in(client, secrets):
         raise ValueError("a key in the address would be in the logs of whoever passes it on: location is header")
     auth = cls(**said).resolve()
     if kind == "oauth2_client_credentials":
-        auth.session = session_for(auth.access_token_url, secrets)
-    session = session_for(client["base_url"], secrets)
+        auth.session = session_for(auth.access_token_url)
+    session = session_for(client["base_url"])
     send = session.send
 
     def noted(request, **kwargs):            # what was made of the key is as good as the key: a token, or name and password together
@@ -235,6 +236,8 @@ def from_service(settings, folder, secrets):
                 resource["endpoint"]["incremental"] = {**said, "initial_value": state["since"][resource["name"]]}
     if "auth" in source["client"]:
         source["client"] = signed_in(source["client"], secrets)
+    else:
+        source["client"]["session"] = session_for(source["client"]["base_url"], keyed=False)
     resources = {r.name: r for r in rest_api_resources(source)}
 
     read = {}
