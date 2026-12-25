@@ -1,0 +1,29 @@
+{
+  "source": {
+    "client": {
+      "base_url": "https://gitlab.com/api/v4/",
+      "paginator": "header_link",
+      "headers": {"User-Agent": "graphboard-connect"},
+      "auth": {"type": "api_key", "name": "PRIVATE-TOKEN", "api_key": {"file": "/run/secrets/gitlab"}}
+    },
+    "resources": [
+      {"name": "issues", "endpoint": {"path": "projects/GROUP%2FPROJECT/issues", "params": {"per_page": 100},
+                                      "incremental": {"cursor_path": "updated_at", "start_param": "updated_after"}}},
+      {"name": "merge_requests", "endpoint": {"path": "projects/GROUP%2FPROJECT/merge_requests", "params": {"per_page": 100},
+                                              "incremental": {"cursor_path": "updated_at", "start_param": "updated_after"}}}
+    ]
+  },
+  "full_every": 24,
+  "tables": {
+    "issues": {
+      "from": ["issues"],
+      "columns": {"Issue ID": "web_url", "Title": "title", "By": "author.username", "State": "state", "Opened": "created_at",
+                  "Changed": "updated_at", "Due": "due_date", "Closed": "closed_at"}
+    },
+    "merge requests": {
+      "from": ["merge_requests"],
+      "columns": {"Merge Request ID": "web_url", "Title": "title", "By": "author.username", "Draft": "draft", "State": "state",
+                  "Opened": "created_at", "Changed": "updated_at", "Merged": "merged_at", "Closed": "closed_at"}
+    }
+  }
+}

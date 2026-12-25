@@ -240,21 +240,65 @@ When two things are done at almost the same time, what follows is counted for bo
 
 ## What a service holds
 
-`connect/`, an image of its own, in Python, since [dlt](https://github.com/dlt-hub/dlt) (Apache-2.0) is. It asks a service over its API and writes tables (.csv) into a folder, which
-`watch folder` keeps in step with a board. The two meet in the folder and nowhere else. No model.
+`connect/`, an image of its own, in Python, since [dlt](https://github.com/dlt-hub/dlt) (Apache-2.0) is. It asks a service over its REST API, or a database, and writes tables (.csv) into
+a folder, which `watch folder` keeps in step with a board. The two meet in the folder and nowhere else. No model.
 
     podman build --format docker -t graphboard-connect connect
     podman run --rm --userns keep-id:uid=1000,gid=1000 -v ./connect/example.json:/settings.json:ro -v ./office/connected:/out graphboard-connect /settings.json /out 3600
 
-- **A service is a file of settings**: `source` is dlt's own for a REST API (address, sign-in, how pages follow each other), `tables` says which rows and which columns, by their path (`user.login`). The first
-  column says which row it is. A moment becomes its day, by which an expectation goes.
+- **A service is a file of settings**: `source` is dlt's own for a REST API (address, sign-in, how pages follow each other), `tables` says which rows and which columns, by their path (`user.login`,
+  `title.0.plain_text`). The first column says which row it is. A moment becomes its day, by which an expectation goes. `without` leaves out the rows that have something at that path.
 - **How pages follow each other must be said**: dlt guesses otherwise, and takes the first page for all when it cannot.
-- **When the service fails**, or gives nothing where there were rows, the tables stay as they were. The container is `unhealthy` after two hours without a good read.
+- **When the service fails**, or gives nothing where there were rows, the tables stay as they were (`may_be_empty` allows none). The container is `unhealthy` after two hours without a good read.
 - **dlt tells its makers of each use** unless told not to. Here it is told not to, and a test sees that nobody but the service is asked.
 
-**Tried on 2026-12-23** with the 370 pull requests of five repositories: "closed within 3 days" found 8 late and 1 waiting, as counted from the file by other means.
+**Sign-in** is `source.client.auth`, with dlt's own classes. A key is never written in the settings: they name the file that holds it, best a mounted secret, or an environment variable.
 
-**What it does not do yet**: services that need a sign-in (no secret is read from anywhere); only what is new since the last time; anything but REST, though dlt has more.
+    "auth": {"type": "bearer", "token": {"file": "/run/secrets/key"}}
+    "auth": {"type": "api_key", "name": "X-API-Key", "api_key": {"env": "SERVICE_KEY"}}
+    "auth": {"type": "http_basic", "username": "ann@example.com", "password": {"file": "/run/secrets/key"}}
+    "auth": {"type": "oauth2_client_credentials", "access_token_url": "https://id.example.com/token", "client_id": "board", "client_secret": {"file": "/run/secrets/key"}}
+
+    podman run ... -v ./key:/run/secrets/key:ro ...
+
+- **The key goes to one address**: that of `base_url` (that of `access_token_url` for the secret of OAuth2), over https only, but on this machine. A redirect or a next page at another scheme, host or
+  port is not followed, and the read fails.
+- **A key is printed nowhere**: no answer of a service is printed, what is printed of a failure has the key struck out, and when the key comes back in a row, nothing is written.
+- A sign-in that needs a person in a browser (OAuth2 with a redirect) is not there. An API key goes in a header, never in the address.
+
+**Only what is new**, where a service has something like `since`: a resource says so, and `full_every` (24 when not said) how often all is read again.
+
+    {"name": "issues", "endpoint": {"path": "repos/OWNER/REPOSITORY/issues", "incremental": {"cursor_path": "updated_at", "start_param": "since"}}}
+
+- dlt asks with the newest moment of the last read. What comes takes the place of the row with the same first column, or joins the table, so the table stays whole. From when to ask next is in `FOLDER/.since.json`.
+- **A row that the service no longer has goes only when all is read**: the first time, every `full_every` times, and when the settings changed or a table is not there.
+- All the resources of a table are asked so, or none. Not where one resource asks about another's rows.
+
+**A database**: chosen columns of chosen tables or views of PostgreSQL or a SQLite file, read with dlt's `sql_database`, the whole of them each time.
+
+    {"database": {"url": "postgresql+pg8000://reader@db.example.com:5432/shop", "password": {"file": "/run/secrets/key"}},
+     "tables": {"orders": {"schema": "public", "table": "orders", "columns": {"Order No": "id", "Placed": "placed"}, "limit": 10000}}}
+
+- Read only, over TLS with the server's certificate checked, but on this machine or with `"tls": false`. Give it a user that may only select those tables: that holds whatever is asked.
+- **More rows than `limit`** (10,000 when not said) is a failure, not a part taken for all. A folder that is watched takes `GRAPHBOARD_ROWS` of a table (5,000).
+- A SQLite file is `sqlite:////data/shop.db`, mounted into the container. Another database needs its driver in the image.
+
+**Ready settings** are in `connect/services/`, and in the image. Copy one, put in your own names (the capitals), give the key as a secret; for what is public, remove `auth`.
+
+| file | what | from | tried |
+| --- | --- | --- | --- |
+| `github.json` | issues (only what is new) and pull requests | [issues](https://docs.github.com/en/rest/issues/issues#list-repository-issues) | on GitHub, without a key, 2026-12-25 |
+| `gitlab.json` | issues and merge requests (only what is new) | [issues](https://docs.gitlab.com/api/issues/), [merge requests](https://docs.gitlab.com/api/merge_requests/) | on gitlab.com, without a key, 2026-12-25 |
+| `jira.json` | the issues of a project (Jira Cloud) | [search](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/) | only against a stand-in made from the documented answer |
+| `notion.json` | the pages of a data source; the names of its columns are yours to say | [query](https://developers.notion.com/reference/query-a-data-source) | only against a stand-in made from the documented answer |
+
+No sign-in was tried with a real key. There is none for RSS or Atom: they are XML, and dlt's REST source reads JSON.
+
+**Tried on 2026-12-23** with the 370 pull requests of five repositories: "closed within 3 days" found 8 late and 1 waiting, as counted from the file by other means.
+**On 2026-12-25**: the 462 issues and 25 pull requests of a public repository on GitHub, the counts its search gives; the 393 issues and 1,055 merge requests of one on GitLab; a second read of each asked only
+for what was new. A PostgreSQL of its own, with a user that may only select, and a wrong password.
+
+**What it does not do yet**: sign-in in a browser; only what is new from a database; rows that are gone, before the next full read; anything but REST and these two databases, though dlt has more.
 
 ## What should be so, and is not
 

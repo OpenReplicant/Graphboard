@@ -1,10 +1,11 @@
-# What a service holds, as tables in a folder (connect.py), with dlt. From this folder:
+# What a service or a database holds, as tables in a folder (connect.py), with dlt. Settings that are ready are in services/. From this folder:
 #   podman build -t graphboard-connect .
 FROM docker.io/library/python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir --root-user-action ignore --only-binary :all: --require-hashes -r requirements.txt
 COPY connect.py .
+COPY services services
 ENV PYTHONUNBUFFERED=1 HOME=/tmp
 USER 1000
 # well: all was read within so many minutes, by default twice the hour between two times and a little

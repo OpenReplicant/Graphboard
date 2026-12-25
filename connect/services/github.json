@@ -1,0 +1,29 @@
+{
+  "source": {
+    "client": {
+      "base_url": "https://api.github.com/",
+      "paginator": "header_link",
+      "headers": {"Accept": "application/vnd.github+json", "User-Agent": "graphboard-connect"},
+      "auth": {"type": "bearer", "token": {"file": "/run/secrets/github"}}
+    },
+    "resources": [
+      {"name": "issues", "endpoint": {"path": "repos/OWNER/REPOSITORY/issues", "params": {"state": "all", "per_page": 100},
+                                      "incremental": {"cursor_path": "updated_at", "start_param": "since"}}},
+      {"name": "pulls", "endpoint": {"path": "repos/OWNER/REPOSITORY/pulls", "params": {"state": "all", "per_page": 100}}}
+    ]
+  },
+  "full_every": 24,
+  "tables": {
+    "issues": {
+      "from": ["issues"],
+      "without": "pull_request",
+      "columns": {"Issue ID": "html_url", "Title": "title", "By": "user.login", "Assigned to": "assignee.login", "State": "state",
+                  "Opened": "created_at", "Changed": "updated_at", "Closed": "closed_at"}
+    },
+    "pull requests": {
+      "from": ["pulls"],
+      "columns": {"Pull Request ID": "html_url", "Title": "title", "By": "user.login", "Draft": "draft", "State": "state",
+                  "Opened": "created_at", "Changed": "updated_at", "Merged": "merged_at", "Closed": "closed_at"}
+    }
+  }
+}

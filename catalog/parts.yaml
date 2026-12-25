@@ -596,7 +596,7 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: connect
-  description: 'What a service holds, as tables in a folder that is watched. An image of its own, with dlt.'
+  description: 'What a service or a database holds, as tables in a folder that is watched. An image of its own, with dlt.'
   annotations: {backstage.io/source-location: 'dir:connect/'}
 spec:
   type: service
