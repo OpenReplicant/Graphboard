@@ -23,3 +23,8 @@
     rdfs:range [ a owl:Class ; owl:unionOf ( :Depot@N@ :Yard@N@ ) ] ; rdfs:comment "where it stands" .
 :behind@N@ a owl:ObjectProperty , owl:TransitiveProperty ; schema:domainIncludes :Van@N@ ; schema:rangeIncludes schema:Thing .
 :plate@N@ a owl:DatatypeProperty ; rdfs:domain :Vehicle@N@ ; rdfs:range xsd:string .
+# the same name in another's namespace, which comes first by its letters
+<http://aaa.example/Depot@N@> a owl:Class .
+# narrower than a term whose IRI the kind Part has, and joined to one that this file names without declaring it
+:Wheel@N@ a owl:Class ; rdfs:subClassOf <https://www.omg.org/spec/SysML#PartUsage> .
+:madeFrom@N@ a owl:ObjectProperty ; rdfs:domain :Wheel@N@ ; rdfs:range <http://www.w3.org/ns/prov#Entity> .

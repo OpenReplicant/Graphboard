@@ -47,6 +47,9 @@ defmodule Graphboard.OntologyTest do
     assert %{"status" => "new", "name" => "PartUsage", "same_iri" => "Part"} = term(p, "PartUsage")
     assert %{"kind" => "link", "sources" => [_], "targets" => [_, _]} = term(p, "parkedAt#{n}")
     assert %{"targets" => [], "transitive" => true} = term(p, "behind#{n}")
+    # its own term has the plain name, and the other's comes after
+    assert %{"name" => "Depot" <> _, "status" => "new"} = Enum.find(p["terms"], &(&1["iri"] == ns <> "Depot#{n}"))
+    assert %{"status" => "clash"} = Enum.find(p["terms"], &(&1["iri"] == "http://aaa.example/Depot#{n}"))
     assert {:error, :not_found} = Ontology.terms(owner, "fleet#{n}")
   end
 
@@ -165,6 +168,19 @@ defmodule Graphboard.OntologyTest do
     assert kinds["Depot#{n}"]
     {:ok, all} = Vocabulary.list(owner)
     assert Enum.find(all, &(&1["name"] == "fleet#{n}"))["version"] == "2"
+  end
+
+  test "a kind that the admin named stays the one that was meant", %{owner: owner, given: given, ns: ns, n: n} do
+    onto = read!(owner, given)
+    part = "https://www.omg.org/spec/SysML#PartUsage"
+    {:ok, _} = Ontology.take(owner, onto, [ns <> "Wheel#{n}", ns <> "madeFrom#{n}", part], %{part => "Part"})
+    assert %{"parent" => "Part"} = kinds(owner, "fleet#{n}")["Wheel#{n}"]
+    # Decision has the IRI of prov:Entity, which is wider: the link joins anything, not a Decision
+    assert kinds(owner, "fleet#{n}")["madeFrom#{n}"]["ends"] == [["Wheel#{n}", nil]]
+
+    assert {:ok, %{"added" => []}} = Ontology.take(owner, onto, [])
+    assert %{"parent" => "Part"} = kinds(owner, "fleet#{n}")["Wheel#{n}"]
+    assert preview!(owner, given)["differs"]["changed"] == []
   end
 
   test "what nothing uses is taken out; what came with Graphboard stays", %{

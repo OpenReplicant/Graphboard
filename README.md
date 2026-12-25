@@ -32,6 +32,13 @@ orders online:
 Type `how are orders paid?` into the page. Another port is `GRAPHBOARD_HOST_PORT=8130 docker compose up -d`. `docker compose down` stops it
 and keeps the data; `down -v` removes the data and the keys.
 
+## Ontologies
+
+Under your name, `Ontologies`: the sets of kinds in use, which of them each board keeps to, and a catalog of published ontologies
+(PROV-O, ORG, schema.org, Dublin Core and others) and of repositories that hold many. An admin previews one, from the catalog, an https
+address or a file, and takes the terms wanted. A vocabulary or a board can be saved as Turtle. [docs/spec.md](docs/spec.md) says what is
+and is not taken.
+
 ## Connect an agent
 
 On the page, under your name, add an agent, copy its key, and let it `write` with the board `sample`. Put the key in `GRAPHBOARD_KEY`, and this

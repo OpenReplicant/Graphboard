@@ -669,3 +669,17 @@ spec:
   type: program
   owner: group:default/openreplicant
   system: graphboard
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: ontologies
+  description: 'published ontologies taken as vocabularies, term by term, and vocabularies and boards written as Turtle'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh test/ontology_test.exs test/rdf_test.exs test/fetch_test.exs

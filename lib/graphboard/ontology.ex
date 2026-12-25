@@ -152,8 +152,13 @@ defmodule Graphboard.Ontology do
           iri =
             known["namespace"] || model["iri"] || namespace(model["terms"]) || known["address"] || "urn:graphboard:file"
 
+          # its own terms first, so that they are shown first and get the plain names: schema.org also declares those of others
+          terms =
+            Enum.sort_by(model["terms"], &{not String.starts_with?(&1["iri"], iri), &1["kind"] == "link", &1["iri"]})
+
           {:ok,
            Map.merge(model, %{
+             "terms" => terms,
              "iri" => iri,
              "title" => known["title"] || model["title"] || iri,
              "about" => known["about"] || model["title"] || "",
@@ -311,6 +316,14 @@ defmodule Graphboard.Ontology do
     by_iri =
       there |> Map.values() |> Enum.filter(& &1["iri"]) |> Enum.group_by(&{&1["iri"], &1["kind"]})
 
+    # what a term of this vocabulary is narrower than or joins: a kind that the admin named before stays the one that was meant
+    referred =
+      for {_, t} <- there,
+          t["vocabulary"] == vocabulary,
+          name <- [t["parent"] | List.flatten(t["ends"])],
+          into: MapSet.new(),
+          do: name
+
     # first those that are kinds already, so that their names are not given to others
     {terms, used} =
       Enum.map_reduce(terms, MapSet.new(Map.keys(there)), fn t, used ->
@@ -329,7 +342,7 @@ defmodule Graphboard.Ontology do
           own ->
             {Map.merge(t, %{"name" => own["name"], "status" => "taken", "used" => own["used"]}), used}
 
-          other && (wanted == other["name"] or (wanted == nil and same?(other, local))) ->
+          other && (wanted == other["name"] or (wanted == nil and (same?(other, local) or other["name"] in referred))) ->
             {Map.merge(t, %{
                "name" => other["name"],
                "status" => "existing",
@@ -498,7 +511,8 @@ defmodule Graphboard.Ontology do
   end
 
   defp write(onto, vocabulary, asked, all, there) do
-    chosen = close(asked, Map.new(all, &{&1["iri"], &1}), outside(there))
+    by_iri = Map.new(all, &{&1["iri"], &1})
+    chosen = close(asked, by_iri, outside(there, by_iri))
     mine = Enum.filter(chosen, &(&1["status"] != "existing"))
     terms = writes(mine, all, there)
 
@@ -573,9 +587,14 @@ defmodule Graphboard.Ontology do
 
   defp parent(_, _, _), do: nil
 
-  # kinds that are there, by IRI, for what a file names without declaring it
-  defp outside(there),
-    do: for({name, t} <- Enum.sort(there, :desc), t["iri"], t["kind"] == "thing", into: %{}, do: {t["iri"], name})
+  # kinds that are there, by IRI, for what a file names without declaring it: under the same rule as what it declares
+  defp outside(there, declared) do
+    for {name, %{"kind" => "thing", "iri" => iri} = t} <- Enum.sort(there, :desc),
+        iri != nil and not is_map_key(declared, iri),
+        same?(t, last(iri)),
+        into: %{},
+        do: {iri, name}
+  end
 
   # the terms as `Graphboard.Vocabulary.put/1` takes them
   defp writes(terms, all, there) do
@@ -587,7 +606,7 @@ defmodule Graphboard.Ontology do
       t && t["kind"] == "thing" && (chosen[iri] || t["status"] in ["taken", "existing"]) && t["name"]
     end
 
-    outside = outside(there)
+    outside = outside(there, by_iri)
 
     side = fn
       [] ->

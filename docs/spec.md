@@ -34,6 +34,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | `recall` | the passages that fit a question best: by words, by likeness when there is an embedder, by the things it names; each with its document and where it stands in it (`place`: a page, or the headings above it); no more of one document than `per_document`, when given | tests; the look-up questions and the conversation questions, against Cognee |
 | `neighbours` | what is linked to these things, a few links out; or along chosen links only, one way, to the end | tests |
 | `vocabularies` | a link joins only what its term allows, and a board that keeps to some vocabularies gets nothing of another | tests |
+| `ontologies` | a published ontology is taken only as far as an admin chooses, into the same vocabularies, and never over a kind that is there; only public https addresses are fetched; what is written as Turtle is what the caller may read | tests; the catalog was read from its sources on 2026-12-25 |
 | `actions` | what a board has turned on is done by who may, or waits for the yes of a person; all or nothing, and each with who and when | tests, with several who say yes at once |
 | `world` | what follows from a value is predicted when it is seen, and counted as held or not only when somebody looked; a link is learned only as `provisional`, never again once a person took it back | tests; a trial on copies of a real stack |
 | `view` | text for a model, with where each line is from | tests |
@@ -115,7 +116,39 @@ confirms them, a place in the change log. The words for one are its name and its
 them it is found in a text. A thing `is_a` concept; a concept is `broader`, `related`, or the same as one in another vocabulary (`exact_match`,
 `close_match`, `broad_match`). What a match rests on goes in its `props`, named as in SSSOM (`mapping_justification`, `confidence`).
 
-Not there yet: concepts that are learned from what nothing fits, published ontologies loaded as concepts, and export as RDF.
+Not there yet: concepts that are learned from what nothing fits.
+
+### Published ontologies
+
+`lib/graphboard/ontology.ex`, the page `/ontologies`, and `/api/ontologies`. An ontology is taken as a vocabulary: a class becomes a kind
+of thing, an object property a kind of link, `rdfs:domain` and `rdfs:range` (or schema.org's `domainIncludes`, `rangeIncludes`) its
+pairs, `rdfs:subClassOf` its `parent`, each with its IRI. What a board may do with them is what it may do with any vocabulary.
+
+- **The catalog** (`priv/ontologies.json`) has standard ontologies, each with its address, licence, version and publisher as found at its
+  source on the day it names, and repositories that hold many. LOV and the EBI Ontology Lookup Service can be searched from the page; the
+  others are links.
+- **Read, preview, take.** An admin reads one from the catalog, from an address, or gives the file, sees what each term would be, and
+  takes what is wanted. The wider kinds that a term needs come along, and for a link the kinds it joins, when none of them was chosen.
+- **A name is used once.** A term whose name another kind has gets the vocabulary's name in front (`prov_Person`), or a name the admin
+  gives. A term whose IRI a kind has already is that kind, if their names agree or that kind came from an ontology. Else it is said
+  (`Decision` has the IRI of `prov:Entity`, which is wider), and it is that kind only when the admin gives it that name. Nothing that is
+  there is changed by taking.
+- **What is kept:** the ontology's IRI, version, licence and address, a hash of the file and the time.
+- **A newer version** shows what it changes of what was taken before anything is written. Taking it brings those terms up to date; what the
+  file no longer has stays.
+- **Taking out** is only for what nothing uses: no thing or link, no board that keeps to it, no action, expectation or other vocabulary.
+  What came with Graphboard stays.
+- **Turtle:** `GET /api/vocabularies/NAME/turtle` and `/api/boards/NAME/turtle`. A kind that came with Graphboard is
+  `urn:graphboard:term:NAME`, with `skos:closeMatch` to the published term. Of a board: its things and its confirmed links; not its
+  documents. A link's pairs become one domain and one range, each a union.
+- **Fetching:** only https on port 443, only when everything the name resolves to is a public address, again after each redirect, and to the
+  address that was looked at. To 20 MB, 30 s, 5 redirects, 300,000 triples. No proxy of the environment is used, so behind one give the file.
+  Nothing that a file imports or names is fetched, and XML's DTD is skipped.
+- **What is read:** Turtle and RDF/XML, not JSON-LD. Turtle is read by `lib/graphboard/rdf.ex`: RDF.ex makes an atom of every prefix.
+- **What is not taken:** properties whose values are texts, numbers or days (a thing has those without a kind), a second wider kind, one
+  link's narrower-than another, restrictions, and concepts of a SKOS scheme.
+- **For agents** the kinds of ontologies are not named in the tool list, which they pay for in every conversation; they are in the resource
+  `graphboard://kinds`. The words for them are the publisher's, and an agent reads them there.
 
 ## A system's model
 
