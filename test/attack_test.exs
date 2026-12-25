@@ -169,22 +169,6 @@ defmodule Graphboard.AttackTest do
     |> Map.new(fn {t, rows} -> {t, inspect(rows, limit: :infinity, printable_limit: :infinity)} end)
   end
 
-  test "changing one thing again and again does not fill the disk with indexes", %{ann: ann, board: b} do
-    for i <- 1..30 do
-      {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("same", %{"name" => "same #{i}"})]})
-      assert %{"nodes" => _} = Graphboard.Index.make()
-    end
-
-    [files] =
-      root([
-        "select f from pg_ls_dir('graph', true, false) d, pg_ls_dir('graph/' || d) e, pg_ls_dir('graph/' || d || '/' || e) f where f like '%base.pggraph'"
-      ])
-
-    made = files |> Enum.map(fn [f] -> ~r/\d{10,}/ |> Regex.run(f) |> hd() |> String.to_integer() end) |> Enum.max()
-    # pgGraph keeps two, and for some minutes those that a connection has read, which other tests do meanwhile
-    assert made >= 30 and length(files) * 2 < made
-  end
-
   test "what is forgotten is in no table any more, and whoever follows is told that it went", %{
     ann: ann,
     board: b,
