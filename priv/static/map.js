@@ -133,7 +133,7 @@ window.cascodeMap = (() => {
       note.style.top = `${Math.max(8, Math.min(e.client.y + 12, innerHeight - note.offsetHeight - 8))}px`;
     }
     const untell = () => { note?.remove(); note = null; };
-    const point = (id) => { over = id; mark(); };
+    const point = (id) => { if (!few()) { over = id; mark(); } };
 
     function elements(c, spot) {
       const column = Object.fromEntries((data.groups ?? []).map((g) => [g.id, g.column]));
