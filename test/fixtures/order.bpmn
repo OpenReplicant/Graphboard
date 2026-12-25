@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:di="http://www.omg.org/spec/BPMN/20100524/DI" id="order" targetNamespace="http://example.org/order">
+  <bpmn:collaboration id="who">
+    <bpmn:participant id="bakery" name="Bakery" processRef="baking"/>
+    <bpmn:participant id="customer" name="Customer"/>
+    <bpmn:messageFlow id="m1" name="order" sourceRef="customer" targetRef="start"/>
+  </bpmn:collaboration>
+  <bpmn:process id="baking">
+    <bpmn:documentation>How an order is baked.</bpmn:documentation>
+    <bpmn:laneSet>
+      <bpmn:lane id="front" name="Counter"><bpmn:flowNodeRef>take</bpmn:flowNodeRef></bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start" name="Order in"><bpmn:messageEventDefinition/></bpmn:startEvent>
+    <bpmn:userTask id="take" name="Take the order"><bpmn:documentation>Ask when it is wanted.</bpmn:documentation>
+      <bpmn:dataOutputAssociation id="o1"><bpmn:targetRef>slipRef</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="stock" name="In stock?" default="f4"/>
+    <bpmn:subProcess id="bake" name="Bake">
+      <bpmn:serviceTask id="heat" name="Heat the oven">
+        <bpmn:dataInputAssociation id="i1"><bpmn:sourceRef>slipRef</bpmn:sourceRef></bpmn:dataInputAssociation>
+      </bpmn:serviceTask>
+    </bpmn:subProcess>
+    <bpmn:boundaryEvent id="late" attachedToRef="bake" cancelActivity="false"><bpmn:timerEventDefinition/></bpmn:boundaryEvent>
+    <bpmn:endEvent id="done" name="Handed over"/>
+    <bpmn:dataObject id="slip"/>
+    <bpmn:dataObjectReference id="slipRef" name="Slip" dataObjectRef="slip"/>
+    <bpmn:textAnnotation id="note"><bpmn:text>not read</bpmn:text></bpmn:textAnnotation>
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="take"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="take" targetRef="stock"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="stock" targetRef="done"><bpmn:conditionExpression>${stock &gt; 0}</bpmn:conditionExpression></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4" sourceRef="stock" targetRef="bake"/>
+    <bpmn:sequenceFlow id="f5" sourceRef="bake" targetRef="done"/>
+  </bpmn:process>
+  <di:BPMNDiagram id="drawing"/>
+</bpmn:definitions>

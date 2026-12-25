@@ -102,7 +102,8 @@ Access is kept in Postgres (row security), so no interface can forget it.
 ## The ontology
 
 Which kinds there are depends on what is described, so they come in vocabularies (`priv/sql/014_concepts.sql`, `lib/graphboard/vocabulary.ex`), each
-after a published one: `common`, `concepts` (SKOS), `work` (DOAP), `papers` (Dublin Core), `systems` (a small part of SysML v2). A term's `iri` is the
+after a published one: `common`, `concepts` (SKOS), `work` (DOAP), `papers` (Dublin Core), `systems` (a small part of SysML v2),
+`catalog` (Backstage), `bpmn` (BPMN 2.0), `openapi` (OpenAPI 3). A term's `iri` is the
 published term, where there is one. Where that term is only near the kind, `match` says how, in SKOS's words: `broadMatch` (the term is
 wider, as `prov:Entity` is than `Decision`) or `closeMatch` (`priv/sql/026_iri_match.sql`). Without a `match`, the kind is that term.
 
@@ -160,6 +161,66 @@ pairs, `rdfs:subClassOf` its `parent`, each with its IRI. What a board may do wi
 `bin/graphboard-load URL sysml model.json` reads a model in SysML v2 (`lib/graphboard/source/sysml.ex`): parts, choices and their options, flows,
 what depends on what, requirements and what verifies them. OpenSysML checks the model and writes the JSON. A model that is read again takes back
 what it no longer says, and leaves what others have added.
+
+## Data in RDF
+
+`bin/graphboard-load URL rdf data.ttl` reads data, not a vocabulary (`lib/graphboard/source/rdf.ex`): Turtle, RDF/XML or JSON-LD, into the board
+`data`. An individual becomes a thing of the kind that has its `rdf:type` as `iri`, a statement between two such things a link of the kind that
+has its predicate, and the other values of a thing its properties; its name is its `rdfs:label`, `skos:prefLabel`, title or name.
+
+- **Nothing is guessed.** Only kinds that the board's vocabularies have; a link only between kinds it may join. A kind that came with Graphboard
+  is meant by its IRI only when the names agree, since that IRI may be wider (`Decision` has that of `prov:Entity`). What is left out is counted
+  and named. A kind for it can be taken from its ontology first (above).
+- **A thing's key is its IRI.** (The kinds of `catalog`, `bpmn` and `openapi` are meant by their IRIs as those of ontologies are.) A blank node is known by what it says; one that says only its type is left out.
+- **What a board gives as Turtle comes back** with its kinds, keys, names, labels, properties, status and links. Not its documents, its
+  provisional links or properties that are lists, which are not written.
+- **JSON-LD** only as far as it can be read without fetching: expanded form, or with the `@context` in the file. A context at an address,
+  `@import`, `@reverse`, `@nest`, `@included`, scoped contexts and containers other than lists and sets are refused.
+- **Read again** under the same name (the file's, or a second word after the file), it takes back what it no longer says. Only what it brought
+  in itself: a thing that was on the board before stays. A property that is gone from the file stays on the thing.
+- At most 20 MB, 300,000 triples and 100,000 things. An XML DTD is skipped; only entities that the file declares as plain text are put in.
+
+## A system's catalog
+
+`bin/graphboard-load URL catalog DIR/catalog-info.yaml` reads a system as Backstage's entity files describe it
+(`lib/graphboard/source/catalog.ex`), into the board `systems`: Component, API, Resource, System, Domain, Group and User, kinds of the
+vocabularies `catalog` and `systems`. Their relations become `depends_on`, `part_of`, `owned_by`, `provides_api`, `consumes_api` and
+`member_of`; who consumes an API of another component `depends_on` it too.
+
+- **A thing's key is its name** (`namespace/name` outside `default`), its name the title, its properties `about`, `type`, `lifecycle` and
+  `tags`. These are the kinds and keys of a map that Morphogen keeps, so what was put on a board from one is the same thing here.
+- **A `Location`** is followed to files below the first file's directory, at most 200; an address is not fetched, a link not followed.
+- **YAML** is read by [yaml_elixir](https://hex.pm/packages/yaml_elixir), so the files need no other program first. It is read in a
+  process of its own, to 30 s and 1 GB; a file is at most 5 MB, and its aliases may not expand to more than 500,000 values. An alias inside
+  `[ ]` or `{ }` is refused, since the parser under it reads that wrongly.
+- **Read again** under the same name (a second word after the file; else the name of its first System), it takes back what it no longer
+  says, and leaves what was on the board before. A board that keeps to vocabularies needs `catalog` and `systems`.
+- **Left out**, and said: other kinds, and ends of links that the files do not describe and the board does not have.
+
+## A process
+
+`bin/graphboard-load URL bpmn process.bpmn` reads a process in BPMN 2.0 XML (`lib/graphboard/source/bpmn.ex`), into the board `systems`, by
+the kinds of the vocabulary `bpmn`, which are BPMN's names: processes, participants and lanes; tasks, sub-processes, call activities, events
+and gateways; data objects and stores. Sequence flows (with their `condition`), message flows, data associations, what is attached to an
+activity, what a call activity calls and what a participant carries out are links; what is in a lane or a sub-process is `part_of` it.
+
+- **In words too:** each process is a document that says what comes after what, and when, so that `recall` finds it.
+- **A thing's key is `NAME#id`**, NAME being the file's, or a second word after the file. Read again under it, it takes back what it no longer says.
+- **Left out**, and said: annotations, groups, data inputs and outputs, resources. The drawing and a tool's own extensions are not looked at.
+- At most 5 MB, 50,000 elements and 100 deep, in UTF-8 or Latin-1. A file with a DTD is refused.
+
+## What a service offers
+
+`bin/graphboard-load URL openapi openapi.yaml billing` reads an OpenAPI 3 description in JSON or YAML
+(`lib/graphboard/source/openapi.ex`), into the board `systems`: the API (`API`), its operations (`Operation`: method, path, summary,
+parameters, what it takes and gives) and the named schemas that they take (`request_body`) and answer a success with (`response`). Each
+operation is `part_of` the API, and each, with the API and the list of what it can do, is a document.
+
+- **As deep as "what can this service do"**: a schema has the names of its fields, not their shapes. Errors are not linked.
+- **The API's key** is the word after the file, else the file's name; with the name of an API of a catalog it is the same thing.
+- **References** are followed within the file only; one to elsewhere is said. Swagger 2 is not read.
+- **Read again** under the same name, it takes back what it no longer says. A board that keeps to vocabularies needs `openapi` and `catalog`.
+- At most 20 MB and 5,000 operations.
 
 ## What is so, and what is expected
 

@@ -7,11 +7,16 @@ defmodule Graphboard.Load do
       bin/graphboard-load http://127.0.0.1:8120 ledger FILE assistant Ann
       bin/graphboard-load http://127.0.0.1:8120 folder DIR office
       bin/graphboard-load http://127.0.0.1:8120 sysml model.json
+      bin/graphboard-load http://127.0.0.1:8120 rdf data.ttl
+      bin/graphboard-load http://127.0.0.1:8120 catalog DIR/catalog-info.yaml
+      bin/graphboard-load http://127.0.0.1:8120 bpmn process.bpmn
+      bin/graphboard-load http://127.0.0.1:8120 openapi openapi.yaml billing
       bin/graphboard-load http://127.0.0.1:8120 watch folder DIR office
 
   The key is in `GRAPHBOARD_KEY`. `git` and `decisions` go to the board `projects`, `ledger` to `conversations`, `folder` to `papers`,
   `sysml` to `systems`;
-  `GRAPHBOARD_BOARD` names another. Read again as often as you like: only what is new changes anything. What has gone from a folder or
+  `rdf` goes to `data`; `GRAPHBOARD_BOARD` names another. `catalog`, `bpmn` and `openapi` go to `systems`. A second word after the file of `rdf`, `catalog`, `bpmn` or `openapi` is the name under which
+  what it says is kept, else the file's. Read again as often as you like: only what is new changes anything. What has gone from a folder or
   a model is forgotten, and so is an answer in a ledger that was called bad. With `watch` it goes on, and takes in what changes
   (`Graphboard.Watch`).
   """
@@ -23,7 +28,11 @@ defmodule Graphboard.Load do
     "decisions" => Source.Decisions,
     "ledger" => Source.Ledger,
     "folder" => Source.Folder,
-    "sysml" => Source.SysML
+    "sysml" => Source.SysML,
+    "rdf" => Source.RDF,
+    "catalog" => Source.Catalog,
+    "bpmn" => Source.BPMN,
+    "openapi" => Source.OpenAPI
   }
 
   # the most things of a board that are looked through for what has gone
@@ -36,7 +45,14 @@ defmodule Graphboard.Load do
 
   def main([url, name | args]) do
     source = Map.fetch!(@sources, name)
-    give(to(url, source), name, source.read(args))
+    {url, key, _} = to = to(url, source)
+
+    stated =
+      if Code.ensure_loaded?(source) and function_exported?(source, :read_with, 2),
+        do: source.read_with(args, &ask(url, key, &1)),
+        else: source.read(args)
+
+    give(to, name, stated)
   end
 
   defp to(url, source) do
@@ -49,7 +65,7 @@ defmodule Graphboard.Load do
   and what has gone is known without asking.
   """
   def give({url, key, board}, name, stated, before \\ nil) do
-    {more, data} = stated |> Map.put("board", board) |> Map.split(["say", "under", "forget"])
+    {more, data} = stated |> Map.put("board", board) |> Map.split(["say", "under", "own", "forget"])
 
     sent =
       if before,
@@ -72,7 +88,7 @@ defmodule Graphboard.Load do
 
     cond do
       before -> forget_since(url, key, board, before, data)
-      more["under"] -> forget(url, key, board, more["under"], data)
+      more["under"] -> forget(url, key, board, more["under"], more["own"], data)
       true -> :ok
     end
 
@@ -120,8 +136,9 @@ defmodule Graphboard.Load do
     gone(url, key, board, gone)
   end
 
-  # what this source gave before, under this name, and no longer gives
-  defp forget(url, key, board, under, data) do
+  # what this source gave before, under this name, and no longer gives. With `own`, only what came in with this origin: its keys say
+  # nothing about where they are from
+  defp forget(url, key, board, under, own, data) do
     here = MapSet.new(data["nodes"], &[&1["type"], &1["key"]])
     linked = MapSet.new(data["edges"], &{&1["source"], &1["relation"], &1["target"]})
 
@@ -130,7 +147,12 @@ defmodule Graphboard.Load do
 
     if length(there) == @most, do: raise("there are too many things on #{board} to see what has gone")
 
-    gone = for %{"type" => t, "key" => k} <- there, String.starts_with?(k, under), [t, k] not in here, do: [t, k]
+    gone =
+      for %{"type" => t, "key" => k} = n <- there,
+          String.starts_with?(k, under),
+          [t, k] not in here,
+          !own or n["origin"] == data["origin"],
+          do: [t, k]
 
     # of the links, only those that this source gave: somebody else may have added one
     known = for %{"id" => id, "type" => t, "key" => k} <- there, into: %{}, do: {id, [t, k]}
