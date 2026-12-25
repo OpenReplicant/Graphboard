@@ -35,6 +35,13 @@ defmodule Graphboard.Web.API do
   | `GET /vocabularies` | | the sets of kinds that there are |
   | `POST /vocabularies` | `name`, `iri`, `about`, `terms` | adds one or brings it up to date, for an admin (`Graphboard.Vocabulary`) |
   | `POST /keep` | `board`, `vocabularies` (names) | the board takes only what is of these |
+  | `GET /vocabularies/NAME` | | its kinds, each with how many things or links are of it |
+  | `DELETE /vocabularies/NAME` | | takes it out, when nothing uses it, for an admin |
+  | `GET /vocabularies/NAME/turtle`, `GET /boards/NAME/turtle` | | it as Turtle (`Graphboard.Ontology.Export`) |
+  | `GET /ontologies` | `q`, `topic` | the catalog of published ontologies and repositories (`Graphboard.Ontology`) |
+  | `GET /ontologies/search` | `repository`, `q` | what that repository has, for an admin |
+  | `POST /ontologies/preview` | `name` of the catalog, an `address` or a `file`; `vocabulary`, `format` | what it would be here, for an admin |
+  | `POST /ontologies/take` | the same, `terms` (IRIs), `names` (by IRI), `hash` (of the preview) | the kinds added, updated and used, for an admin |
   | `POST /access` | `board`, `principal` (names), `level` (`read`, `write`, `manage` or null) | |
   | `GET /steps` | | the steps, for an admin (`docs/steps.md`) |
   | `POST /steps` | `name`, `runs` (a URL or a built-in), and if need be `wants`, `board`, `key_from`, `active` | the new one |
@@ -48,7 +55,8 @@ defmodule Graphboard.Web.API do
   """
   use Plug.Router
   require Logger
-  alias Graphboard.{Access, Action, Belief, Changes, Expectation, Graph, Step, Vocabulary, World}
+  alias Graphboard.{Access, Action, Belief, Changes, Expectation, Graph, Ontology, Step, Vocabulary, World}
+  alias Graphboard.Ontology.Export
 
   plug :match
   plug :dispatch
@@ -210,6 +218,36 @@ defmodule Graphboard.Web.API do
       )
   )
 
+  get("/vocabularies/:name", do: answer(conn, Ontology.terms(me(conn), name)))
+  delete("/vocabularies/:name", do: answer(conn, Ontology.remove(me(conn), name)))
+  get("/vocabularies/:name/turtle", do: turtle(conn, name, Export.vocabulary(me(conn), name)))
+  get("/boards/:name/turtle", do: turtle(conn, name, Export.board(me(conn), name)))
+
+  get "/ontologies" do
+    q = Plug.Conn.fetch_query_params(conn).query_params
+    answer(conn, {:ok, Ontology.catalog(me(conn), q["q"], q["topic"])})
+  end
+
+  get "/ontologies/search" do
+    q = Plug.Conn.fetch_query_params(conn).query_params
+    answer(conn, Ontology.search(me(conn), q["repository"], q["q"]))
+  end
+
+  post "/ontologies/preview" do
+    with {:ok, onto} <- Ontology.read(me(conn), conn.body_params),
+         do: answer(conn, Ontology.preview(me(conn), onto)),
+         else: (e -> answer(conn, e))
+  end
+
+  post "/ontologies/take" do
+    p = conn.body_params
+
+    with {:ok, onto} <- Ontology.read(me(conn), p),
+         :ok <- same(p["hash"], onto["hash"]),
+         do: answer(conn, Ontology.take(me(conn), onto, List.wrap(p["terms"]), Map.new(p["names"] || %{}))),
+         else: (e -> answer(conn, e))
+  end
+
   get("/boards", do: answer(conn, {:ok, Access.boards(me(conn))}))
 
   post("/boards",
@@ -260,7 +298,24 @@ defmodule Graphboard.Web.API do
     end
   end
 
+  # what was previewed is what is taken
+  defp same(nil, _), do: :ok
+  defp same(hash, hash), do: :ok
+  defp same(_, _), do: {:error, "the file is not the one that was previewed: preview it again"}
+
+  defp turtle(conn, name, {:ok, text}) do
+    file = String.replace(name, ~r/[^A-Za-z0-9_.\-]+/, "-") <> ".ttl"
+
+    conn
+    |> put_resp_content_type("text/turtle")
+    |> put_resp_header("content-disposition", ~s(attachment; filename="#{file}"))
+    |> send_resp(200, text)
+  end
+
+  defp turtle(conn, _, error), do: answer(conn, error)
+
   defp answer(conn, {:ok, :ok}), do: json(conn, 200, %{"ok" => true})
+  defp answer(conn, :ok), do: json(conn, 200, %{"ok" => true})
   defp answer(conn, {:ok, value}), do: json(conn, 200, value)
   defp answer(conn, {:error, :forbidden}), do: json(conn, 403, %{"error" => "not allowed"})
   defp answer(conn, {:error, :busy}), do: json(conn, 429, %{"error" => "too much at once with this key"})

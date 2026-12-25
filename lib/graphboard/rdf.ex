@@ -583,7 +583,7 @@ defmodule Graphboard.RDF do
     {"xsd", @xsd}
   ]
 
-  @doc "Turtle of triples, those of one subject together. A text as an object is an IRI; a literal is `{:literal, …}`."
+  @doc "Turtle of triples, those of one subject together. A text is an IRI, `{:literal, …}` a literal, `{:blank, number}` a blank node."
   def write(triples) do
     head = for {p, ns} <- @prefixes, do: ["@prefix ", p, ": <", ns, "> .\n"]
 
@@ -601,6 +601,8 @@ defmodule Graphboard.RDF do
 
     IO.iodata_to_binary([head, body])
   end
+
+  defp written({:blank, n}) when is_integer(n), do: "_:b#{n}"
 
   defp written({:literal, text, lang, type}) do
     quoted = [?", Regex.replace(~r/[\x00-\x1F"\\\x7F]/, text, &escape/1), ?"]
