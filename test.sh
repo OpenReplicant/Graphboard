@@ -15,8 +15,8 @@ if [ "$1" = connect ]; then
   exec $run run --rm --network none -v "$PWD/connect/test_connect.py:/app/test_connect.py:ro" --entrypoint python localhost/graphboard-connect:dev -W ignore -m unittest test_connect
 fi
 $run build -q -t localhost/graphboard-db:dev -f db/Containerfile db >/dev/null
-db=$($run run -d --rm -e POSTGRES_PASSWORD=test -p 127.0.0.1::5432 localhost/graphboard-db:dev)
-trap '$run rm -f -v -t 0 "$db" >/dev/null' EXIT   # -v: with the volume its data is in
+db=$($run run -d --rm --stop-timeout 0 -e POSTGRES_PASSWORD=test -p 127.0.0.1::5432 localhost/graphboard-db:dev)
+trap '$run rm -f -v "$db" >/dev/null' EXIT   # -v: with the volume its data is in
 port=$($run port "$db" 5432 | sed 's/.*://')
 # it restarts once while it sets itself up; over TCP it answers only after that
 until $run exec "$db" pg_isready -q -h 127.0.0.1 -U postgres; do sleep 0.3; done

@@ -87,7 +87,7 @@ and what it has in mind on it as light ([spec.md](spec.md#the-page)).
 
 ## Tests
 
-`./test.sh` runs them against a database of their own, in a container (`CONTAINER_ENGINE=docker` for Docker). `./test.sh connect` tests the
+`./test.sh` runs them against a database of their own, in a container (`CONTAINER_ENGINE=docker` for Docker), and needs `pdftotext` (poppler-utils) and `unzip`. `./test.sh connect` tests the
 connector, and `./test.sh cognee` the extractor in `graphboard_cognee/`, which needs [uv](https://docs.astral.sh/uv/).
 
 `graphboard_cognee/` is what [Substrate](https://github.com/OpenReplicant/Substrate) runs in

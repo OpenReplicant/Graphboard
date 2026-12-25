@@ -15,6 +15,7 @@ jobs:
       - run: mix format --check-formatted
       - run: mix hex.audit
       - run: mix compile --warnings-as-errors
+      - run: sudo apt-get install -y -q poppler-utils   # pdftotext, with which papers are read
       - run: ./test.sh --warnings-as-errors
         env: {CONTAINER_ENGINE: docker}
   image:
