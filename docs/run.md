@@ -79,6 +79,46 @@ Programs use the API (`lib/graphboard/web/api.ex` lists it), with the key as a b
 The files of `priv/sql` that the database has not had run when the server starts. There is no way back: an older server has not been tried on
 a newer database.
 
+## Backup and restore
+
+What cannot be made again is in the database: the boards with all that is on them, the ontology, who may do what, and the hashes of keys and
+passwords. Beside it, the volume `secrets` holds the key of `owner` and the database's password; a new one of the latter serves as well.
+These commands are for the `compose.yaml` here, run in its folder; `docker compose` or `podman compose`.
+
+A backup, which may be made while it runs:
+
+    umask 077
+    docker compose exec -T db pg_dumpall -U postgres --roles-only --no-role-passwords > graphboard-roles.sql
+    docker compose exec -T db pg_dump -U postgres -Fc postgres > graphboard.dump
+    docker compose exec -T graphboard cat /secrets/owner > graphboard-owner-key
+
+The roles are apart because a dump of one database does not hold them. The dump holds everything that is on every board, and the third file
+is the key that sees it all: keep the three encrypted, on another disk or machine.
+
+A restore, over what is there or on a machine that has none yet, with a Graphboard as new as the backup's or newer. **What the database
+holds is replaced.** To begin from nothing, `docker compose down -v` first, which removes the data and the keys.
+
+    docker compose build
+    docker compose stop graphboard
+    docker compose up -d --wait db
+    docker compose exec -T db sh -c 'cat > /secrets/owner' < graphboard-owner-key
+    docker compose exec -T db psql -q -U postgres -d postgres < graphboard-roles.sql
+    docker compose exec -T db pg_restore -U postgres -d template1 --clean --create --exit-on-error < graphboard.dump
+    docker compose up -d
+
+`psql` says that the role `postgres` is there already (and over an old database, the others too): that is as it should be. `--create` makes
+the database anew with its own settings, which a restore into an empty one would leave out. Without the owner's key put back, the new one
+of `secrets` becomes `owner`'s, and the password that `owner` had is gone; other keys and passwords are as they were.
+
+At its first start after a restore the server puts right, by itself, what a dump cannot carry, and says so in its log:
+
+- pgGraph knows its tables by numbers that are new now, so the index for graph queries is registered again (`priv/sql/025_index_links.sql`).
+- A new server numbers its transactions from the beginning. Where restored changes would then come after new ones, they are numbered again,
+  in their order, and each step keeps its place (`priv/sql/006_restore.sql`). A cursor of `/api/changes` or of `changes` from before may
+  then not hold; the answer says so, and the program begins again without one, or at `now`.
+
+Not in these files: the folders and services that are read in, and what you set for `compose.yaml` (`.env`).
+
 ## Inside an Elixir program
 
 It is one child of a supervisor, with the same settings as options and no container of its own (`lib/graphboard.ex`):

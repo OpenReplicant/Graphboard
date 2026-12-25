@@ -55,13 +55,12 @@ This is the first release (0.1.0). Interfaces may still change.
 
 - No image is published: the first start builds both.
 - It listens on 127.0.0.1 only, over plain HTTP. To reach it from elsewhere, put a proxy with TLS in front.
-- A backup and its restore are not yet described.
 - Recall by likeness needs a model server of your own.
 - A service that needs a sign-in cannot be read yet, and no action sends anything.
 
 ## Read on
 
-- [docs/run.md](docs/run.md): settings, reading in your own files, the API, updating, use inside an Elixir program, tests.
+- [docs/run.md](docs/run.md): settings, reading in your own files, the API, updating, backup and restore, use inside an Elixir program, tests.
 - [docs/spec.md](docs/spec.md): what each interface promises, and what is not planned.
 - [docs/mcp.md](docs/mcp.md), [docs/steps.md](docs/steps.md): for agents, and for programs that react to changes.
 - [CHANGELOG.md](CHANGELOG.md), [NOTICES.md](NOTICES.md). [catalog-info.yaml](catalog-info.yaml) is the map of the parts.
