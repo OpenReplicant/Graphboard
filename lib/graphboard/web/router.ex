@@ -60,6 +60,7 @@ defmodule Graphboard.Web.Router do
       live "/", Graphboard.Web.Page
       live "/people", Graphboard.Web.People
       live "/ontologies", Graphboard.Web.Ontologies
+      live "/sources", Graphboard.Web.Sources
     end
   end
 end

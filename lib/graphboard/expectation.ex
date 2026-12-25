@@ -206,6 +206,20 @@ defmodule Graphboard.Expectation do
     end)
   end
 
+  @doc false
+  # inside `DB.as/2`: how this thing (a row of `node`, with its `id`, `type`, `key` and `board`) stands with each expectation that is of it
+  def of_thing(node) do
+    DB.all(
+      """
+      select e.name, x.state, x.started, x.due, x.done_on
+        from graphboard.expectation e, lateral graphboard.expected(e.id, $5) x
+       where e.board = $1::text::uuid and e.active and e.type = $2 and (e.key is null or e.key = $3) and x.node = $4::text::uuid
+       order by array_position(array['late', 'missing', 'unreadable', 'waiting', 'undated', 'met_late', 'met'], x.state), e.name
+      """,
+      [node["board"], node["type"], node["key"], node["id"], today()]
+    )
+  end
+
   defp standing_of(e, today) do
     rows = DB.all("select * from graphboard.expected($1::text::uuid, $2)", [e["id"], today])
 

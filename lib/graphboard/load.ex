@@ -26,6 +26,25 @@ defmodule Graphboard.Load do
     "sysml" => Source.SysML
   }
 
+  @doc """
+  The sources that there are, by name: of each what it says of itself (`about`, `args`; `nil` when it does not), the `board` it
+  goes to, and whether it can be watched.
+  """
+  def sources do
+    for {name, source} <- Enum.sort(@sources) do
+      Code.ensure_loaded!(source)
+      said = fn f -> if function_exported?(source, f, 0), do: apply(source, f, []) end
+
+      %{
+        name: name,
+        about: said.(:about),
+        args: said.(:args),
+        board: source.board(),
+        watch: function_exported?(source, :look, 1)
+      }
+    end
+  end
+
   # the most things of a board that are looked through for what has gone
   @most 100_000
 

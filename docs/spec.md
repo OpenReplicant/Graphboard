@@ -88,6 +88,17 @@ Access is kept in Postgres (row security), so no interface can forget it.
 - **The camera** goes to what is lit and to what an agent changes, until somebody moves the canvas by hand; "Follow" lets it lead again.
 - By keyboard: `/` to ask, Escape to close or clear, arrows and `+` `-` `0` on the canvas, arrows on the edge between the two panels.
   Nothing moves by itself for whoever asks their system for less motion.
+- **Beside a thing** that is open, each closed until asked for, and not there when there is nothing:
+  - *Expected*: each expectation of it, and how the thing stands (`met`, `waiting`, `late`, `missing` ...).
+  - *Learned*: links that `learn` added and that wait for a person, with a yes for who may write to their board; links that never held;
+    and how often the rules that concern the thing held, over its whole board (`score`).
+  - *Sources disagree*: what each says, how far each is believed and trusted, and how the board settles it. When it is not settled,
+    the `Question` is one step away.
+- There is no *no* to a learned link: the API can remove a link, but `learn` would add it again.
+- **What fills the graph** is on `/sources`: for each board that the reader may read, who has made changes and from what (the `origin` of its
+  things and links), each with a count and the last time. An admin sees the steps too, turns them on and off and starts them again.
+- **The sources there are** (`git`, `folder` and so on) are listed there with their commands. The list is `Graphboard.Load.sources/0`; each
+  source says what it reads (`about`) and what follows its name (`args`), so a new one shows up by itself.
 
 ## Building the graph, cheapest first
 

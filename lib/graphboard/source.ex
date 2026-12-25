@@ -15,5 +15,11 @@ defmodule Graphboard.Source do
   @doc "As `read/1`, with what it kept from the time before (nil at first), so that only what changed is read again: `{what, to keep}`."
   @callback read(args :: [String.t()], kept :: term) :: {map, term}
 
-  @optional_callbacks look: 1, read: 2
+  @doc "One line that says what it reads, for the page of sources."
+  @callback about() :: String.t()
+
+  @doc "The words that follow its name on the command line, such as `\"DIR NAME\"`, for the page of sources."
+  @callback args() :: String.t()
+
+  @optional_callbacks look: 1, read: 2, about: 0, args: 0
 end

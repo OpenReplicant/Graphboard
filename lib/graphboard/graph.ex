@@ -817,6 +817,31 @@ defmodule Graphboard.Graph do
     end)
   end
 
+  @doc """
+  What writes to the boards that `principal` may read, each row with its `board` (an id): `"principals"`, who made how many
+  changes and when last, and `"origins"`, how many things and links there are of each and when one was last written.
+  """
+  def writers(principal) do
+    DB.as(principal, fn ->
+      %{
+        "principals" =>
+          DB.all("""
+          select c.board, p.name, p.kind, c.n as changes, c.at
+            from (select board, by, count(*) as n, max(at) as at from graphboard.change group by board, by) c
+            left join graphboard.principal p on p.id = c.by order by c.at desc, p.name
+          """),
+        "origins" =>
+          DB.all("""
+          select board, origin, sum(things)::bigint as things, sum(links)::bigint as links, max(at) as at
+            from (select board, origin, count(*) as things, 0::bigint as links, max(updated_at) as at from graphboard.node group by board, origin
+                  union all
+                  select board, origin, 0, count(*), max(created_at) from graphboard.edge group by board, origin) x
+           group by board, origin order by max(at) desc, origin
+          """)
+      }
+    end)
+  end
+
   @doc "These things and links, by id, as `picture/2` gives them: what a page adds when they change. Those that are gone are absent."
   def things(principal, nodes, edges) do
     DB.as(principal, fn ->

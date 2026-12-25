@@ -3,6 +3,12 @@ defmodule Graphboard.Source.Decisions do
   @behaviour Graphboard.Source
 
   @impl true
+  def about, do: "Decisions kept as rows of a Markdown table."
+
+  @impl true
+  def args, do: "FILE PROJECT FILE_URL"
+
+  @impl true
   def board, do: "projects"
 
   @impl true

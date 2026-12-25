@@ -123,6 +123,23 @@ defmodule Graphboard.AccessTest do
     {:ok, things} = Graph.things(bob["id"], [id], [])
     {:ok, said} = Graph.said(bob["id"], id)
 
+    # what the page of sources and the page beside a thing read
+    {:ok, writers} = Graph.writers(bob["id"])
+    assert inspect(writers, limit: :infinity) =~ board_of(id) == (believed != nil)
+
+    {:ok, node} =
+      DB.as(bob["id"], fn ->
+        DB.one("select id, type, key, board from graphboard.node where id = $1::text::uuid", [id])
+      end)
+
+    known =
+      Graphboard.Web.Known.read(
+        bob["id"],
+        node || %{"id" => id, "type" => "Thing", "key" => "secret#{n}", "board" => board_of(id)}
+      )
+
+    assert known != nil == (believed != nil)
+
     inspect(
       [
         recall,
@@ -144,6 +161,7 @@ defmodule Graphboard.AccessTest do
         news,
         picture,
         things,
+        known,
         said | told(bob, id, n)
       ],
       limit: :infinity,
