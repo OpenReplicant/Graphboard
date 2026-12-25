@@ -102,7 +102,8 @@ defmodule Graphboard.WebTest do
     html = render_click(page, "open", %{"id" => oak})
     assert html =~ "&lt;b&gt;tall" and html =~ "depends on" and html =~ "elm#{n}"
     {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [thing("ash#{n}")]})
-    assert Enum.any?(1..40, fn _ -> render(page) =~ "ash#{n}" || (Process.sleep(50) && false) end)
+    # the stream holds a change back while an older write is open anywhere, and other tests write too
+    assert Enum.any?(1..200, fn _ -> render(page) =~ "ash#{n}" || (Process.sleep(50) && false) end)
     assert_push_event page, "changed", %{"nodes" => [_ | _]}
     # bob's page has none of it
     {:ok, page, _} = open.(bob)

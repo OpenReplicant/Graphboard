@@ -209,6 +209,11 @@ defmodule Graphboard.ModelsTest do
     end
   end
 
+  test "RDF: a file that says nothing is told as such", %{ann: ann} do
+    assert %{"nodes" => [], "say" => ["there is no statement in it"]} =
+             Source.RDF.data(~s({"message": "Not Found"}), "a.json", terms(ann))
+  end
+
   test "RDF loaded again takes back what the file no longer says, and only that", c do
     %{ann: ann, board: b, n: n} = c
     name = "anns#{n}"

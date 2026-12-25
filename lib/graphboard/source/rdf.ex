@@ -136,16 +136,17 @@ defmodule Graphboard.Source.RDF do
       "edges" => links |> Enum.reverse() |> Enum.uniq(),
       "documents" => [],
       "say" =>
-        Input.say([
-          {"left out, of no kind that the board has", left.unknown},
-          {"left out, of no kind at all", left.untyped},
-          {"left out, part of a vocabulary and not data (that is for /ontologies)", left.schema},
-          {"left out, blank with nothing to know it by", left.bare},
-          {"of several kinds, and taken as one", left.several},
-          {"statements left out, no kind of link has the predicate", unlinked.predicate},
-          {"statements left out, the link does not join these kinds", unlinked.ends},
-          {"statements left out, what they point to is not a thing here", unlinked.outside}
-        ])
+        if(triples == [], do: ["there is no statement in it"], else: []) ++
+          Input.say([
+            {"left out, of no kind that the board has", left.unknown},
+            {"left out, of no kind at all", left.untyped},
+            {"left out, part of a vocabulary and not data (that is for /ontologies)", left.schema},
+            {"left out, blank with nothing to know it by", left.bare},
+            {"of several kinds, and taken as one", left.several},
+            {"statements left out, no kind of link has the predicate", unlinked.predicate},
+            {"statements left out, the link does not join these kinds", unlinked.ends},
+            {"statements left out, what they point to is not a thing here", unlinked.outside}
+          ])
     }
   end
 

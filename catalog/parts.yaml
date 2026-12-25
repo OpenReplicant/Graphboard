@@ -95,7 +95,7 @@ spec:
   system: graphboard
   definition: see lib/graphboard/source.ex
   morphogen:
-    tests: ./test.sh test/source_test.exs test/folder_test.exs test/sheet_test.exs test/mail_test.exs
+    tests: ./test.sh test/source_test.exs test/folder_test.exs test/sheet_test.exs test/mail_test.exs test/models_test.exs
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
