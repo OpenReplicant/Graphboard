@@ -262,4 +262,7 @@ textarea { field-sizing: content; resize: none; overflow-wrap: anywhere; }
 #known li { padding: 6px 0 0; font-size: 13.5px; overflow-wrap: anywhere; }
 #known a { color: inherit; text-decoration: underline; text-decoration-color: #4a5870; text-underline-offset: 3px; }
 #known h4 { font-size: 13.5px; font-weight: 600; margin: 8px 0 0; }
-#known .do { padding: 3px 12px; margin-top: 4px; font-size: 13px; }
+#known .answer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 4px; }
+#known .do { padding: 3px 12px; font-size: 13px; }
+#known .no { font-size: 13px; color: var(--quiet); }
+#known .no:hover { color: var(--text); text-decoration: underline; }

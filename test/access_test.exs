@@ -215,6 +215,8 @@ defmodule Graphboard.AccessTest do
 
   test "a reader cannot change or remove what is there", %{ann: ann, bob: bob, n: n, id: id, board: b} do
     Access.grant(ann["id"], "anns#{n}", bob["name"], "read")
+    retired = Map.put(link("secret#{n}", "about", "other#{n}"), "status", "retired")
+    assert {:error, :forbidden} = Graph.add(bob["id"], b, %{"edges" => [retired]})
 
     for sql <- [
           "update graphboard.node set name = 'x' where id = $1::text::uuid returning id",

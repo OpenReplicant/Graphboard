@@ -89,15 +89,13 @@ defmodule Graphboard.Web.Page do
     end
   end
 
-  # a link that was learned, and that somebody who may write says is so: as anybody adds a link
-  def handle_event("confirm", %{"link" => id}, %{assigns: %{open: %{node: node, known: known}}} = s) do
-    with %{} = l <- known && Enum.find(known.learned["waiting"], &(&1["id"] == id and &1["write"])),
-         edge = %{
-           "source" => l["source"],
-           "relation" => l["relation"],
-           "target" => l["target"],
-           "status" => "confirmed"
-         },
+  # somebody who may write says of a link that was learned that it is so, or of a link that it is not: as anybody adds a link
+  def handle_event(answer, %{"link" => id}, %{assigns: %{open: %{node: node, known: known}}} = s)
+      when answer in ["confirm", "retire"] do
+    status = if answer == "confirm", do: "confirmed", else: "retired"
+
+    with %{} = l <- known && Enum.find(known.learned["links"], &(&1["id"] == id and &1["write"])),
+         edge = %{"source" => l["source"], "relation" => l["relation"], "target" => l["target"], "status" => status},
          {:ok, _} <- Graph.add(s.assigns.me["id"], l["board"], %{"edges" => [edge]}) do
       {:noreply, open(s, node["id"])}
     else
@@ -236,8 +234,10 @@ defmodule Graphboard.Web.Page do
       for(%{"what" => ^what, "op" => op, "id" => id} <- changes, op in ops, do: id) |> Enum.uniq()
     end
 
-    gone = ids.("node", ["removed"]) ++ ids.("edge", ["removed"])
-    {:ok, now} = Graph.things(me, ids.("node", ["added", "changed"]), ids.("edge", ["added", "changed"]))
+    edges = ids.("edge", ["added", "changed"])
+    {:ok, now} = Graph.things(me, ids.("node", ["added", "changed"]), edges)
+    # a link that was retired is not given, and goes from the picture as one that was removed
+    gone = ids.("node", ["removed"]) ++ ids.("edge", ["removed"]) ++ (edges -- Enum.map(now["edges"], & &1["id"]))
     people = News.people(me, changes)
 
     by =

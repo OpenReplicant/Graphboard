@@ -219,6 +219,18 @@ defmodule Graphboard.PageTest do
     assert Enum.any?(1..60, fn _ -> !has_element?(page, ".legend li.k-Decision") || (Process.sleep(50) && false) end)
   end
 
+  test "a link that was retired goes from the picture", %{ann: ann, board: b, n: n} do
+    page = open(ann)
+    retired = Map.put(link("oak#{n}", "depends_on", "elm#{n}"), "status", "retired")
+    {:ok, %{"edges" => 1}} = Graph.add(ann["id"], b, %{"edges" => [retired]})
+    assert gone_told(page) != []
+  end
+
+  defp gone_told(page) do
+    assert_push_event page, "changed", %{"gone" => gone}, 3_000
+    if gone == [], do: gone_told(page), else: gone
+  end
+
   # what others did just before may be told with it, or by itself first
   defp pushed_by(page, name) do
     assert_push_event page, "changed", %{"by" => by}, 3_000

@@ -36,20 +36,22 @@ defmodule Graphboard.Web.Known do
         </ul>
       </.part>
 
-      <.part :if={Enum.any?(Map.values(@known.learned), &(&1 != []))} id={"learned-#{@id}"} title="Learned" count={length(@known.learned["waiting"])} note={@known.learned["waiting"] != [] && "to check"}>
+      <.part :if={Enum.any?(Map.values(@known.learned), &(&1 != []))} id={"learned-#{@id}"} title="Learned" count={Enum.count(@known.learned["links"], & &1["waiting"])} note={Enum.any?(@known.learned["links"], & &1["waiting"]) && "to check"}>
         <ul>
-          <li :for={l <- @known.learned["waiting"]} id={"learned-link-#{l["id"]}"}>
+          <li :for={l <- @known.learned["links"]} id={"learned-link-#{l["id"]}"}>
             <.name id={l["source"]} name={l["source_name"]} here={@id} />
             {words(l["relation"])}
             <.name id={l["target"]} name={l["target_name"]} here={@id} />
-            <div class="quiet">Learned, not confirmed{if l["seen"], do: ": it followed #{l["seen"]} of #{l["of"]} times"}.</div>
-            <button :if={l["write"]} class="do" phx-click="confirm" phx-value-link={l["id"]} aria-label={"Yes, #{l["source_name"]} #{words(l["relation"])} #{l["target_name"]}"}>Yes, it is so</button>
-          </li>
-          <li :for={d <- Enum.map(@known.learned["doubtful"], &as_link/1)}>
-            <.name id={d.from} name={d.from_name} here={@id} />
-            {Enum.map_join(d.relations, " or ", &words/1)}
-            <.name id={d.to} name={d.to_name} here={@id} />
-            <div class="quiet">What this link promises never came, in {d.looked} looks.</div>
+            <div :if={l["waiting"]} class="quiet">Learned, not confirmed{if l["seen"], do: ": it followed #{l["seen"]} of #{l["of"]} times"}.</div>
+            <div :if={l["looked"]} class="quiet">What this link promises never came, in {l["looked"]} looks.</div>
+            <div :if={l["write"]} class="answer">
+              <%= if l["waiting"] do %>
+                <button class="do" phx-click="confirm" phx-value-link={l["id"]} aria-label={"Yes, #{said(l)}"}>Yes, it is so</button>
+                <button class="no" phx-click="retire" phx-value-link={l["id"]} aria-label={"No, it is not so that #{said(l)}"}>No</button>
+              <% else %>
+                <button class="no" phx-click="retire" phx-value-link={l["id"]} aria-label={"Retire the link: #{said(l)}"}>Retire this link</button>
+              <% end %>
+            </div>
           </li>
           <li :for={s <- @known.learned["scores"]} class="quiet">
             Rule “{s["name"]}”, on this whole board: {s["held"]} of {s["settled"]} predictions held (Brier score {Float.round(s["brier"], 2)}; 0 is best).
@@ -107,13 +109,6 @@ defmodule Graphboard.Web.Known do
     """
   end
 
-  # a rule goes over a link against its direction (`in`): what is done to its target is expected of its source
-  defp as_link(%{"way" => way} = d) do
-    ends = [{d["source_id"], d["source"]}, {d["target_id"], d["target"]}]
-    [{from, from_name}, {to, to_name}] = if way == "out", do: ends, else: Enum.reverse(ends)
-    %{from: from, from_name: from_name, to: to, to_name: to_name, relations: d["links"], looked: d["looked"]}
-  end
-
   defp amiss(expected) do
     found = for s <- ["late", "missing"], n = Enum.count(expected, &(&1["state"] == s)), n > 0, do: "#{n} #{s}"
     if found != [], do: Enum.join(found, ", ")
@@ -137,6 +132,8 @@ defmodule Graphboard.Web.Known do
   defp how("newest"), do: "This board believes the last word."
   defp how("trusted"), do: "This board believes the most trusted source."
   defp how("weighed"), do: "This board weighs all that is said, each source by how far it is trusted."
+
+  defp said(l), do: "#{l["source_name"]} #{words(l["relation"])} #{l["target_name"]}"
 
   defp words(name), do: name |> String.replace("_", " ") |> String.downcase()
 end

@@ -208,7 +208,7 @@ defmodule Graphboard.SourcesTest do
       see(bobs, notes)
       assert words(bobs, "#learned-#{notes}") =~ "Learned, not confirmed"
       refute has_element?(bobs, "#known button")
-      edge = Known.read(ann["id"], node(ann, notes)).learned["waiting"] |> hd()
+      edge = Known.read(ann["id"], node(ann, notes)).learned["links"] |> Enum.find(& &1["waiting"])
       render_click(bobs, "confirm", %{"link" => edge["id"]})
       assert [%{"status" => "provisional"}] = status(ann, edge["id"])
 
@@ -217,9 +217,51 @@ defmodule Graphboard.SourcesTest do
       render_async(page, 5_000)
       refute words(page, "#learned-#{notes}") =~ "Learned, not confirmed"
 
+      # the link whose promise never came can be retired, quietly, and stated again
+      doubted = Known.read(ann["id"], node(ann, notes)).learned["links"] |> Enum.find(& &1["looked"])
+      render_click(bobs, "retire", %{"link" => doubted["id"]})
+      assert [%{"status" => "confirmed"}] = status(ann, doubted["id"])
+      page |> element("#learned-link-#{doubted["id"]} button", "Retire this link") |> render_click()
+      assert [%{"status" => "retired"}] = status(ann, doubted["id"])
+      render_async(page, 5_000)
+      refute has_element?(page, "#learned-link-#{doubted["id"]}")
+
       # the other end of it can be followed to
       see(page, ada)
       refute has_element?(page, "#learned-#{ada}")
+    end
+
+    test "says both of a link that waits and whose promise never came, once, and takes a no", ctx do
+      %{ann: ann, n: n} = ctx
+      %{notes: notes} = known_of(ctx)
+      links = Known.read(ann["id"], node(ann, notes)).learned["links"]
+      [never] = Enum.filter(links, & &1["looked"])
+
+      # as when it was learned, and what it promises did not come after that
+      {:ok, _} =
+        DB.as(ann["id"], fn ->
+          DB.all(
+            "update graphboard.edge set status = 'provisional', origin = 'learned', props = $2 where id = $1::text::uuid returning id",
+            [
+              never["id"],
+              %{"seen" => 2, "of" => 2}
+            ]
+          )
+        end)
+
+      page = open(ann, "/")
+      see(page, notes)
+      entry = "#learned-link-#{never["id"]}"
+
+      assert words(page, entry) =~
+               ~r/notes#{n} depends on model#{n} ?Learned, not confirmed: it followed 2 of 2 times. ?What this link promises never came, in 3 looks./
+
+      assert has_element?(page, entry <> " button", "Yes, it is so")
+      refute has_element?(page, entry <> " button", "Retire this link")
+      page |> element(entry <> " button.no", "No") |> render_click()
+      assert [%{"status" => "retired"}] = status(ann, never["id"])
+      render_async(page, 5_000)
+      refute has_element?(page, entry)
     end
 
     test "is not there when there is nothing, and tells nothing of a board that is not one's own", ctx do

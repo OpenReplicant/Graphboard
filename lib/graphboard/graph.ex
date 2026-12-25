@@ -106,14 +106,20 @@ defmodule Graphboard.Graph do
 
   defp link(_board, [], _origin), do: 0
 
+  # `retired` takes a link back: one that is not there is not made for that, and its props stay. What is stated (`confirmed`) later
+  # brings it back; what is only guessed (`provisional`) does not.
   defp link(board, rows, origin) do
     DB.all(
       """
       insert into graphboard.edge as e (board, source, target, relation, props, status, origin)
       select $1::text::uuid, s::uuid, t::uuid, r, p, u, $3 from jsonb_to_recordset($2) as x(s text, t text, r text, p jsonb, u text)
-      on conflict (source, relation, target, board) do update set props = e.props || excluded.props,
-         status = case when e.status = 'provisional' and excluded.status = 'provisional' then e.status else 'confirmed' end
-       where e.props || excluded.props <> e.props or (e.status = 'provisional' and excluded.status = 'confirmed')
+       where u <> 'retired' or exists (select from graphboard.edge o where o.board = $1::text::uuid and o.source = x.s::uuid
+                                          and o.target = x.t::uuid and o.relation = x.r)
+      on conflict (source, relation, target, board) do update set
+         props = case when excluded.status = 'retired' then e.props else e.props || excluded.props end,
+         status = case when excluded.status = 'provisional' then e.status else excluded.status end
+       where (excluded.status <> 'retired' and e.props || excluded.props <> e.props)
+          or (excluded.status <> 'provisional' and e.status <> excluded.status)
       returning id
       """,
       [board, rows, origin]
