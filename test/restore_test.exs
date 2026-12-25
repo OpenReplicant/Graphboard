@@ -26,6 +26,13 @@ defmodule Graphboard.RestoreTest do
     assert register.() == [[false]]
     Postgrex.query!(admin, "update graph._registered_tables set table_oid = 1", [])
     assert register.() == [[true]]
+    # a table can get the number it had before by chance, while the other does not
+    for column <- ["from_table_oid", "to_table_oid"] do
+      Postgrex.query!(admin, "update graph._registered_edges set #{column} = 1", [])
+      assert register.() == [[true]]
+    end
+
+    assert register.() == [[false]]
     :sys.resume(Graphboard.Index)
     assert %{"nodes" => _} = Graphboard.Index.make()
     q = "MATCH (a:node)-[r:depends_on]->(b:node) WHERE a.id = $id RETURN b.name AS name"
