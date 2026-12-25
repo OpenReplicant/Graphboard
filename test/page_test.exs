@@ -219,6 +219,15 @@ defmodule Graphboard.PageTest do
     assert Enum.any?(1..60, fn _ -> !has_element?(page, ".legend li.k-Decision") || (Process.sleep(50) && false) end)
   end
 
+  test "of many kinds that look the same the legend says how many", %{ann: ann, board: b, n: n} do
+    nodes = for k <- ~w(Task Lane Process Gateway Activity), do: %{"type" => k, "key" => "#{k}#{n}", "name" => k}
+    {:ok, _} = Graph.add(ann["id"], b, %{"nodes" => [%{"type" => "Decision", "key" => "d#{n}", "name" => "d"} | nodes]})
+    page = open(ann)
+    assert has_element?(page, ".legend li.k-Decision", "decision")
+    assert has_element?(page, ~s(.legend li[title*="gateway"]), "6 other kinds")
+    refute has_element?(page, ".legend li.k-Task")
+  end
+
   test "a link that was retired goes from the picture", %{ann: ann, board: b, n: n} do
     page = open(ann)
     retired = Map.put(link("oak#{n}", "depends_on", "elm#{n}"), "status", "retired")

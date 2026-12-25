@@ -221,10 +221,14 @@ defmodule Graphboard.Web.Page do
   # the names of the boards that are not hidden
   defp shown(s), do: for(b <- s.assigns.boards, b["name"] not in s.assigns.hidden, do: b["name"])
 
-  # the legend names only the kinds of the things that are in the picture
+  # the kinds that have a colour of their own (app.css); all others look the same
+  @coloured ~w(Project Decision PullRequest File Component Turn)
+
+  # the legend names only the kinds of the things that are in the picture; of many that look the same, only how many
   defp legend(s) do
     {:ok, kinds} = Graph.kinds(s.assigns.me["id"], shown(s))
-    assign(s, kinds: kinds)
+    {own, alike} = Enum.split_with(kinds, &(&1 in @coloured))
+    if length(alike) > 5, do: assign(s, kinds: own, alike: alike), else: assign(s, kinds: kinds, alike: [])
   end
 
   defp changed(changes, s) do
@@ -510,6 +514,7 @@ defmodule Graphboard.Web.Page do
           </div>
           <ul class="legend">
             <li :for={k <- @kinds} class={"k-#{k}"}><.shape type={k} />{words(k)}</li>
+            <li :if={@alike != []} class="k-Thing" title={Enum.map_join(@alike, ", ", &words/1)}><.shape type="Thing" />{length(@alike)} other kinds</li>
           </ul>
           <button data-time="open" class="plain"><.icon name="clock" />From the start</button>
         </footer>
