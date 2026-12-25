@@ -6,7 +6,7 @@ defmodule Graphboard.Web.Page do
   """
   use Phoenix.LiveView
   alias Graphboard.{Access, Action, Changes, Glow, Graph, News}
-  alias Graphboard.Web.{Companion, Known}
+  alias Graphboard.Web.{Companion, Known, Laid}
 
   # the periods that "what changed" may be asked for, in minutes; 0 is from now on
   @periods [{0, "From now"}, {10, "10 min"}, {60, "Hour"}, {1440, "Day"}]
@@ -39,6 +39,7 @@ defmodule Graphboard.Web.Page do
        query: "",
        found: nil,
        open: nil,
+       laid: nil,
        news: [],
        fresh: [],
        unread: 0,
@@ -116,6 +117,9 @@ defmodule Graphboard.Web.Page do
       nil -> {:noreply, s}
     end
   end
+
+  # how the thing that is open is shown: where it is in the graph, or laid out with what it is linked to
+  def handle_event("laid", %{"as" => as}, s), do: {:noreply, assign(s, laid: if(as in Laid.layouts(), do: as))}
 
   def handle_event("close", _, s), do: {:noreply, s |> assign(open: nil) |> push_event("focus", %{id: nil})}
 
@@ -322,7 +326,7 @@ defmodule Graphboard.Web.Page do
       known = with %{node: %{"id" => ^id}, known: known} <- s.assigns.open, do: known, else: (_ -> nil)
 
       s
-      |> assign(open: %{node: node, links: links, said: said, actions: actions, known: known})
+      |> assign(open: %{node: node, links: links, edges: edges, said: said, actions: actions, known: known})
       |> start_async(:known, fn -> {id, Known.read(me, node)} end)
       |> push_event("focus", %{id: id})
     else
@@ -435,11 +439,16 @@ defmodule Graphboard.Web.Page do
           </article>
         </section>
 
+        <Laid.map :if={@open && @laid} open={@open} as={@laid} />
+
         <aside :if={@open} id="thing" class="side panel" aria-label="The thing that is open">
           <button class="close" phx-click="close" aria-label="Close"><.icon name="close" /></button>
           <p class={"kind k-#{@open.node["type"]}"}>{words(@open.node["type"])}<span :if={@open.node["status"] == "provisional"}>, provisional</span></p>
           <h2>{@open.node["name"]}</h2>
           <p :if={title = Graph.title(@open.node)} class="title">{title}</p>
+          <p :if={@open.links != []} class="choose" role="group" aria-label="How it is shown">
+            <button :for={{as, name} <- [{nil, "Graph"}, {"lanes", "Lanes"}, {"web", "Web"}, {"rings", "Rings"}]} phx-click="laid" phx-value-as={as || "graph"} aria-pressed={to_string(@laid == as)}>{name}</button>
+          </p>
           <section :if={@open.actions != []} id="actions">
             <h3>What may be done</h3>
             <details :for={a <- @open.actions} open={match?({_, _}, @wrong) and elem(@wrong, 0) == {a["name"], a["thing"]}}>

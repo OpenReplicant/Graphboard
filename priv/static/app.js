@@ -45,6 +45,21 @@
     }
   };
 
+  // what a map is drawn with (map.js, by G6) is fetched when one is first shown
+  let tools;
+  const script = src => new Promise((done, failed) => document.head.append(Object.assign(document.createElement("script"), { src, onload: done, onerror: failed })));
+  const Laid = {
+    async mounted() {
+      await (tools ??= script("/assets/g6-5.1.1.min.js").then(() => script("/assets/map.js")).catch(e => { tools = null; throw e; }));
+      if (this.gone) return;
+      this.map = cascodeMap(this.el, this.data(), { pick: id => id && id !== this.el.dataset.thing && this.pushEvent("open", { id }) });
+      this.map.select(this.el.dataset.thing);
+    },
+    updated() { this.map?.show(this.data()); this.map?.select(this.el.dataset.thing); },
+    destroyed() { this.gone = true; this.map?.close(); },
+    data() { return JSON.parse(this.el.dataset.map); }
+  };
+
   const typing = el => el.matches?.("input, textarea, select, [contenteditable]");
   addEventListener("keydown", e => {
     if (e.key === "/" && !typing(e.target) && !e.ctrlKey && !e.metaKey && q("#ask")) { e.preventDefault(); q("#ask input").focus(); }
@@ -57,5 +72,5 @@
   window.clearAsked = () => { const ask = q("#ask input"); ask.value = ""; ask.dispatchEvent(new Event("input", { bubbles: true })); };
 
   const token = q("meta[name=csrf-token]").content;
-  new LiveView.LiveSocket("/live", Phoenix.Socket, { params: { _csrf_token: token }, hooks: { ...window.liveHooks, Graph: window.Graph, Edge, Clock } }).connect();
+  new LiveView.LiveSocket("/live", Phoenix.Socket, { params: { _csrf_token: token }, hooks: { ...window.liveHooks, Graph: window.Graph, Edge, Clock, Laid } }).connect();
 })();
