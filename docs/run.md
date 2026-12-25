@@ -42,7 +42,7 @@ With Docker, add `-f db/Containerfile` and `-f Containerfile` to the two builds.
 ## Reading your own files in
 
 `bin/graphboard-load URL SOURCE ...` reads over the API, with the key of somebody who may write in `GRAPHBOARD_KEY`. It needs Elixir 1.18 here,
-and `mix deps.get` once. The sources are `git`, `decisions`, `ledger`, `folder` and `sysml`; `lib/graphboard/load.ex` says what each takes.
+and `mix deps.get` once. The sources are `git`, `decisions`, `ledger`, `folder`, `sysml`, `rdf`, `catalog`, `bpmn` and `openapi`; `lib/graphboard/load.ex` says what each takes.
 
 A folder of papers (PDF, Word, text, Markdown), saved mails (.eml) and spreadsheets (.xlsx, .csv, .tsv) is best read through the image, which
 has what that needs and sees nothing of your files but the folder:

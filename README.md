@@ -19,10 +19,11 @@ with [pgvector](https://github.com/pgvector/pgvector) and [pgGraph](https://gith
 
 ## Start
 
-It needs Docker or Podman, with Compose.
+It needs Docker or Podman with Compose, and `git` and `curl`. The first start downloads and builds two images, which takes some minutes;
+`up` returns when the server is ready.
 
     git clone https://github.com/OpenReplicant/Graphboard && cd Graphboard
-    docker compose up -d --build                                 # or: podman compose up -d --build
+    docker compose up -d --build --wait                          # or `podman compose`, here and below
     docker compose exec graphboard cat /secrets/owner; echo      # the key of `owner`, made at the first start
 
 Open http://127.0.0.1:8120 and sign in with the name `owner` and that key. The page is empty. Load a made-up board, a bakery that takes
@@ -31,8 +32,8 @@ orders online:
     KEY=$(docker compose exec -T graphboard cat /secrets/owner)
     curl -H "authorization: Bearer $KEY" -H 'content-type: application/json' http://127.0.0.1:8120/api/add -d @example/board.json
 
-Type `how are orders paid?` into the page. Another port is `GRAPHBOARD_HOST_PORT=8130 docker compose up -d`. `docker compose down` stops it
-and keeps the data; `down -v` removes the data and the keys.
+Type `how are orders paid?` into the page. Another port is `GRAPHBOARD_HOST_PORT=8130 docker compose up -d --wait`, and then 8130 in the addresses here.
+`docker compose down` stops it and keeps the data; `down -v` removes the data and the keys.
 
 ## Ontologies
 
@@ -52,8 +53,8 @@ Beside a thing that is open: what is expected of it, what was learned about it, 
 
 ## Connect an agent
 
-On the page, under your name, add an agent, copy its key, and let it `write` with the board `sample`. Put the key in `GRAPHBOARD_KEY`, and this
-in `.mcp.json` where you start Claude Code:
+On the page, under your name, open `People and access`: add an agent, copy its key, which is shown once, and give it `write` on the board
+`sample`. Put the key in the environment as `GRAPHBOARD_KEY`, and this in `.mcp.json` where you start Claude Code:
 
     {"mcpServers": {"graphboard": {"type": "http", "url": "http://127.0.0.1:8120/mcp",
                                    "headers": {"Authorization": "Bearer ${GRAPHBOARD_KEY}"}}}}
