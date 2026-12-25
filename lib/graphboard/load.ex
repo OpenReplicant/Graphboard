@@ -9,11 +9,12 @@ defmodule Graphboard.Load do
       bin/graphboard-load http://127.0.0.1:8120 sysml model.json
       bin/graphboard-load http://127.0.0.1:8120 rdf data.ttl
       bin/graphboard-load http://127.0.0.1:8120 catalog DIR/catalog-info.yaml
+      bin/graphboard-load http://127.0.0.1:8120 bpmn process.bpmn
       bin/graphboard-load http://127.0.0.1:8120 watch folder DIR office
 
   The key is in `GRAPHBOARD_KEY`. `git` and `decisions` go to the board `projects`, `ledger` to `conversations`, `folder` to `papers`,
   `sysml` to `systems`;
-  `rdf` goes to `data`; `GRAPHBOARD_BOARD` names another. `catalog` goes to `systems`. A second word after the file of `rdf` or `catalog` is the name under which
+  `rdf` goes to `data`; `GRAPHBOARD_BOARD` names another. `catalog` and `bpmn` go to `systems`. A second word after the file of `rdf`, `catalog` or `bpmn` is the name under which
   what it says is kept, else the file's. Read again as often as you like: only what is new changes anything. What has gone from a folder or
   a model is forgotten, and so is an answer in a ledger that was called bad. With `watch` it goes on, and takes in what changes
   (`Graphboard.Watch`).
@@ -28,7 +29,8 @@ defmodule Graphboard.Load do
     "folder" => Source.Folder,
     "sysml" => Source.SysML,
     "rdf" => Source.RDF,
-    "catalog" => Source.Catalog
+    "catalog" => Source.Catalog,
+    "bpmn" => Source.BPMN
   }
 
   # the most things of a board that are looked through for what has gone

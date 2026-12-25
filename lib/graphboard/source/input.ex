@@ -14,19 +14,17 @@ defmodule Graphboard.Source.Input do
 
   @doc "The text of a file: a regular file of at most `:most` bytes (20 MB), in UTF-8, without a byte order mark."
   def file!(path, most \\ @bytes) do
+    text = path |> bytes!(most) |> String.trim_leading("\uFEFF")
+    if String.valid?(text), do: text, else: raise("#{path} is not UTF-8")
+  end
+
+  @doc "The bytes of a regular file of at most `most`."
+  def bytes!(path, most) do
     case File.stat(path) do
-      {:ok, %{type: :regular, size: size}} when size <= most ->
-        text = path |> File.read!() |> String.trim_leading("\uFEFF")
-        if String.valid?(text), do: text, else: raise("#{path} is not UTF-8")
-
-      {:ok, %{type: :regular}} ->
-        raise "#{path} is larger than #{div(most, 1_000_000)} MB"
-
-      {:ok, _} ->
-        raise "#{path} is not a file"
-
-      {:error, why} ->
-        raise "#{path}: #{:file.format_error(why)}"
+      {:ok, %{type: :regular, size: size}} when size <= most -> File.read!(path)
+      {:ok, %{type: :regular}} -> raise "#{path} is larger than #{div(most, 1_000_000)} MB"
+      {:ok, _} -> raise "#{path} is not a file"
+      {:error, why} -> raise "#{path}: #{:file.format_error(why)}"
     end
   end
 

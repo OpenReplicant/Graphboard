@@ -405,4 +405,95 @@ defmodule Graphboard.ModelsTest do
     catch_error(Source.Catalog.read([atoms]))
     assert_raise ArgumentError, fn -> String.to_existing_atom("never_an_atom" <> "_here") end
   end
+
+  test "BPMN: a process, its lanes, events, gateways, flows with their conditions, and data", %{ann: ann, board: b} do
+    d = Source.BPMN.read(["test/fixtures/order.bpmn"])
+    things = Map.new(d["nodes"], &{&1["key"], &1})
+    assert %{"type" => "Process", "name" => "Bakery"} = things["order#baking"]
+    assert %{"type" => "UserTask", "props" => %{"about" => "Ask when it is wanted."}} = things["order#take"]
+
+    assert %{"type" => "BoundaryEvent", "props" => %{"event" => "timer", "interrupting" => false}} =
+             things["order#late"]
+
+    assert %{"type" => "DataObject", "name" => "Slip"} = things["order#slip"]
+    refute things["order#slipRef"]
+    assert map_size(things) == 12
+
+    links = for %{"source" => [_, a], "relation" => r, "target" => [_, b]} <- d["edges"], do: {a, r, b}
+    has = fn a, r, b -> {"order#" <> a, r, "order#" <> b} in links end
+    assert has.("take", "part_of", "front") and has.("front", "part_of", "baking") and has.("heat", "part_of", "bake")
+    assert has.("take", "data_output_association", "slip") and has.("heat", "data_input_association", "slip")
+    assert has.("late", "attached_to", "bake") and has.("customer", "message_flow", "start")
+    assert has.("bakery", "process_ref", "baking") and has.("stock", "sequence_flow", "bake")
+
+    flow = fn a, b ->
+      Enum.find(
+        d["edges"],
+        &(&1["source"] |> List.last() == "order#" <> a and &1["target"] |> List.last() == "order#" <> b)
+      )
+    end
+
+    assert flow.("stock", "done")["props"]["condition"] == "${stock > 0}"
+    assert flow.("stock", "bake")["props"]["default"]
+
+    said = Enum.find(d["documents"], &(&1["uri"] == "order#baking"))["text"]
+    assert said =~ "How an order is baked."
+    assert said =~ "After In stock? comes Handed over, when ${stock > 0}."
+    assert said =~ "After In stock? comes Bake, when nothing else holds."
+    assert d["say"] == ["left out: 2 (text, textAnnotation)"]
+
+    count = length(d["edges"])
+    assert {:ok, %{"nodes" => 12, "edges" => ^count, "missing" => []}} = give(ann, b, d)
+    assert {:ok, %{"nodes" => 0, "edges" => 0, "documents" => 0}} = give(ann, b, d)
+  end
+
+  test "BPMN read again takes back what the file no longer says; Latin-1 is read", c do
+    %{ann: ann, n: n} = c
+    name = "anns#{n}"
+    text = File.read!("test/fixtures/order.bpmn")
+    file = tmp("order.bpmn", text)
+    assert load(ann["key"], name, ["bpmn", file]) =~ "12 things"
+
+    less =
+      text
+      |> String.replace(~r/<bpmn:boundaryEvent.*?<\/bpmn:boundaryEvent>/s, "")
+      |> String.replace(~r/<bpmn:conditionExpression>.*?<\/bpmn:conditionExpression>/, "")
+
+    File.write!(file, less)
+    assert load(ann["key"], name, ["bpmn", file]) =~ "gone, and forgotten: order#late"
+
+    {:ok, [%{"props" => props}]} =
+      DB.as(ann["id"], fn ->
+        DB.all(
+          "select e.props from graphboard.edge e join graphboard.node a on a.id = e.source join graphboard.node t on t.id = e.target join graphboard.board b on b.id = e.board where b.name = $1 and a.key = 'order#stock' and t.key = 'order#done'",
+          [name]
+        )
+      end)
+
+    assert props["condition"] == nil
+
+    latin =
+      "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\"><process id=\"p\" name=\"Caf" <>
+        <<0xE9>> <> "\"/></definitions>"
+
+    assert [%{"name" => "Café"}] = Source.BPMN.model(latin, "x")["nodes"]
+  end
+
+  test "BPMN that is broken or hostile is refused" do
+    head = ~s(<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">)
+
+    for {text, why} <- [
+          {~s(<?xml version="1.0"?><!DOCTYPE d [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;">]>) <>
+             head <> "&b;</definitions>", "DTD"},
+          {~s(<!DOCTYPE d SYSTEM "file:///etc/passwd">) <> head <> "</definitions>", "DTD"},
+          {head, "not XML"},
+          {"<definitions/>", "not BPMN"},
+          {head <> String.duplicate("<process>", 200) <> String.duplicate("</process>", 200) <> "</definitions>",
+           "nested too deeply"},
+          {head <> String.duplicate("<task/>", 50_001) <> "</definitions>", "more than 50000"},
+          {<<0xFF, 0xFE, 0>>, "UTF-8"}
+        ] do
+      assert_raise RuntimeError, ~r/#{why}/, fn -> Source.BPMN.model(text, "x") end
+    end
+  end
 end

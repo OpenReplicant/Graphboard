@@ -102,7 +102,7 @@ Access is kept in Postgres (row security), so no interface can forget it.
 ## The ontology
 
 Which kinds there are depends on what is described, so they come in vocabularies (`priv/sql/014_concepts.sql`, `lib/graphboard/vocabulary.ex`), each
-after a published one: `common`, `concepts` (SKOS), `work` (DOAP), `papers` (Dublin Core), `systems` (a small part of SysML v2), `catalog` (Backstage). A term's `iri` is the
+after a published one: `common`, `concepts` (SKOS), `work` (DOAP), `papers` (Dublin Core), `systems` (a small part of SysML v2), `catalog` (Backstage), `bpmn` (BPMN 2.0). A term's `iri` is the
 published term, where there is one that means the same.
 
 - **A board selects.** `POST /api/keep` names the vocabularies of a board, beside `common` and `concepts`; without it, a board may use all.
@@ -190,6 +190,18 @@ vocabularies `catalog` and `systems`. Their relations become `depends_on`, `part
 - **Read again** under the same name (a second word after the file; else the name of its first System), it takes back what it no longer
   says, and leaves what was on the board before. A board that keeps to vocabularies needs `catalog` and `systems`.
 - **Left out**, and said: other kinds, and ends of links that the files do not describe and the board does not have.
+
+## A process
+
+`bin/graphboard-load URL bpmn process.bpmn` reads a process in BPMN 2.0 XML (`lib/graphboard/source/bpmn.ex`), into the board `systems`, by
+the kinds of the vocabulary `bpmn`, which are BPMN's names: processes, participants and lanes; tasks, sub-processes, call activities, events
+and gateways; data objects and stores. Sequence flows (with their `condition`), message flows, data associations, what is attached to an
+activity, what a call activity calls and what a participant carries out are links; what is in a lane or a sub-process is `part_of` it.
+
+- **In words too:** each process is a document that says what comes after what, and when, so that `recall` finds it.
+- **A thing's key is `NAME#id`**, NAME being the file's, or a second word after the file. Read again under it, it takes back what it no longer says.
+- **Left out**, and said: annotations, groups, data inputs and outputs, resources. The drawing and a tool's own extensions are not looked at.
+- At most 5 MB, 50,000 elements and 100 deep, in UTF-8 or Latin-1. A file with a DTD is refused.
 
 ## What is so, and what is expected
 
