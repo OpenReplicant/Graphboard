@@ -313,6 +313,20 @@ defmodule Graphboard.StepTest do
     assert %{"handled" => 2, "read" => [%{"unread" => 0}]} = row(c.owner, name)
   end
 
+  test "a step can be changed while its batches are written down", c do
+    name = step(c, &nothing/1)
+    grant(c, name, "read")
+    put(c, ["a"])
+    idle(c.owner, name, "anns#{c.n}")
+    done = "select graphboard.step_done($1, 1, $2::text::uuid, $3::text::xid8, $4, 1, 0)"
+
+    writer =
+      Task.async(fn -> for i <- 1..300, do: DB.system(done, [name, c.board, "9999999", 9_999_999 + i]) end)
+
+    for _ <- 1..300, do: assert({:ok, _} = Step.change(c.owner, name, %{"active" => true}))
+    Task.await(writer, 30_000)
+  end
+
   test "the key comes from the environment, and a redirect is not followed with it", c do
     from = "GRAPHBOARD_STEP_TEST#{c.n}"
     test = self()

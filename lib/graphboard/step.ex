@@ -92,17 +92,20 @@ defmodule Graphboard.Step do
     with {:ok, given} <- check(given) do
       DB.as(by, fn ->
         with {:ok, board} <- board(given["board"]) do
-          DB.all("update graphboard.step_at set retry_at = null where step = $1", [name])
+          # `step` before `step_at`, as `step_done` does: the other way round the two would wait for each other
+          changed =
+            DB.one(
+              """
+              update graphboard.step set runs = coalesce($2, runs), wants = coalesce($3, wants), active = coalesce($4, active),
+                     key_from = case when $5 then $6 else key_from end, board = case when $7 then $8::text::uuid else board end
+               where name = $1 returning name, runs, wants, active
+              """,
+              [name, given["runs"], given["wants"], given["active"], is_map_key(given, "key_from"), given["key_from"]] ++
+                [is_map_key(given, "board"), board]
+            )
 
-          DB.one(
-            """
-            update graphboard.step set runs = coalesce($2, runs), wants = coalesce($3, wants), active = coalesce($4, active),
-                   key_from = case when $5 then $6 else key_from end, board = case when $7 then $8::text::uuid else board end
-             where name = $1 returning name, runs, wants, active
-            """,
-            [name, given["runs"], given["wants"], given["active"], is_map_key(given, "key_from"), given["key_from"]] ++
-              [is_map_key(given, "board"), board]
-          ) || {:error, :not_found}
+          DB.all("update graphboard.step_at set retry_at = null where step = $1", [name])
+          changed || {:error, :not_found}
         end
       end)
       |> told(name)

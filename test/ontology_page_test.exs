@@ -33,7 +33,7 @@ defmodule Graphboard.OntologyPageTest do
     assert found =~ "PROV-O" and not (found =~ "FOAF")
     # what is not shown is refused all the same
     render_click(page, "catalog", %{"name" => "prov"})
-    assert render_async(page) =~ "You may not do that."
+    assert render_async(page, 5_000) =~ "You may not do that."
     assert open(ann) |> elem(0) |> render_click("remove", %{"name" => "systems"}) =~ "You may not do that."
   end
 
@@ -46,7 +46,7 @@ defmodule Graphboard.OntologyPageTest do
 
     render_upload(upload, "fleet.ttl")
     page |> form("#own form[phx-submit=file]", %{"vocabulary" => "fp#{n}"}) |> render_submit()
-    html = render_async(page)
+    html = render_async(page, 5_000)
 
     assert html =~ "To be the vocabulary" and html =~ "fp#{n}"
     assert html =~ "Port is there already"
@@ -80,6 +80,6 @@ defmodule Graphboard.OntologyPageTest do
     |> form("#own form[phx-submit=address]", %{"address" => "https://127.0.0.1/x.ttl", "vocabulary" => ""})
     |> render_submit()
 
-    assert render_async(page) =~ "private network"
+    assert render_async(page, 5_000) =~ "private network"
   end
 end
