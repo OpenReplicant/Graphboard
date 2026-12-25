@@ -22,6 +22,12 @@ defmodule Graphboard.Source.SysML do
   @left_out ~w(ActionUsage StateUsage ConstraintUsage AssertConstraintUsage ConnectionUsage InterfaceUsage AllocationUsage UseCaseUsage CalculationUsage)
 
   @impl true
+  def about, do: "A model of a system in SysML v2, as the JSON of the standard's API."
+
+  @impl true
+  def args, do: "model.json"
+
+  @impl true
   def board, do: "systems"
 
   @impl true

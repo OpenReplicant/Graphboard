@@ -1,0 +1,30 @@
+# A small ontology made up for the tests; @N@ is put in by each, so that no two share a name.
+@prefix : <http://example.org/fleet@N@#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema: <https://schema.org/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+
+<http://example.org/fleet@N@> a owl:Ontology ; owl:versionInfo "1" ; dct:license <https://creativecommons.org/publicdomain/zero/1.0/> .
+
+:Vehicle@N@ a owl:Class ; rdfs:label "Vehicle"@en , "Fahrzeug"@de ; rdfs:comment "something that drives <script>alert(1)</script>"@en .
+:Van@N@ a owl:Class ; rdfs:subClassOf :Vehicle@N@ , [ a owl:Restriction ] ; rdfs:label "Van" .
+:Depot@N@ a owl:Class .
+:Yard@N@ a owl:Class .
+# named as a kind of Graphboard is, with an IRI of its own
+:Port a owl:Class ; rdfs:comment "a harbour" .
+# the IRI that the kind Part has, under another name
+<https://www.omg.org/spec/SysML#PartUsage> a owl:Class .
+# the IRI and the name that the kind Concept has
+<http://www.w3.org/2004/02/skos/core#Concept> a owl:Class .
+
+:parkedAt@N@ a owl:ObjectProperty ; rdfs:domain :Vehicle@N@ ;
+    rdfs:range [ a owl:Class ; owl:unionOf ( :Depot@N@ :Yard@N@ ) ] ; rdfs:comment "where it stands" .
+:behind@N@ a owl:ObjectProperty , owl:TransitiveProperty ; schema:domainIncludes :Van@N@ ; schema:rangeIncludes schema:Thing .
+:plate@N@ a owl:DatatypeProperty ; rdfs:domain :Vehicle@N@ ; rdfs:range xsd:string .
+# the same name in another's namespace, which comes first by its letters
+<http://aaa.example/Depot@N@> a owl:Class .
+# narrower than a term whose IRI the kind Part has, and joined to one that this file names without declaring it
+:Wheel@N@ a owl:Class ; rdfs:subClassOf <https://www.omg.org/spec/SysML#PartUsage> .
+:madeFrom@N@ a owl:ObjectProperty ; rdfs:domain :Wheel@N@ ; rdfs:range <http://www.w3.org/ns/prov#Entity> .

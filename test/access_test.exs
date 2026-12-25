@@ -123,6 +123,23 @@ defmodule Graphboard.AccessTest do
     {:ok, things} = Graph.things(bob["id"], [id], [])
     {:ok, said} = Graph.said(bob["id"], id)
 
+    # what the page of sources and the page beside a thing read
+    {:ok, writers} = Graph.writers(bob["id"])
+    assert inspect(writers, limit: :infinity) =~ board_of(id) == (believed != nil)
+
+    {:ok, node} =
+      DB.as(bob["id"], fn ->
+        DB.one("select id, type, key, board from graphboard.node where id = $1::text::uuid", [id])
+      end)
+
+    known =
+      Graphboard.Web.Known.read(
+        bob["id"],
+        node || %{"id" => id, "type" => "Thing", "key" => "secret#{n}", "board" => board_of(id)}
+      )
+
+    assert known != nil == (believed != nil)
+
     inspect(
       [
         recall,
@@ -144,6 +161,7 @@ defmodule Graphboard.AccessTest do
         news,
         picture,
         things,
+        known,
         said | told(bob, id, n)
       ],
       limit: :infinity,
@@ -197,6 +215,8 @@ defmodule Graphboard.AccessTest do
 
   test "a reader cannot change or remove what is there", %{ann: ann, bob: bob, n: n, id: id, board: b} do
     Access.grant(ann["id"], "anns#{n}", bob["name"], "read")
+    retired = Map.put(link("secret#{n}", "about", "other#{n}"), "status", "retired")
+    assert {:error, :forbidden} = Graph.add(bob["id"], b, %{"edges" => [retired]})
 
     for sql <- [
           "update graphboard.node set name = 'x' where id = $1::text::uuid returning id",

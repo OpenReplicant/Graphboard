@@ -1,0 +1,22 @@
+{
+  "source": {
+    "client": {
+      "base_url": "https://YOUR-SITE.atlassian.net/",
+      "paginator": {"type": "cursor", "cursor_path": "nextPageToken", "cursor_param": "nextPageToken"},
+      "headers": {"User-Agent": "graphboard-connect"},
+      "auth": {"type": "http_basic", "username": "you@example.com", "password": {"file": "/run/secrets/jira"}}
+    },
+    "resources": [
+      {"name": "issues", "endpoint": {"path": "rest/api/3/search/jql", "data_selector": "issues",
+        "params": {"jql": "project = KEY ORDER BY key", "fields": "summary,issuetype,status,assignee,created,updated,duedate,resolutiondate", "maxResults": 100}}}
+    ]
+  },
+  "tables": {
+    "issues": {
+      "from": ["issues"],
+      "columns": {"Issue ID": "key", "Title": "fields.summary", "Type": "fields.issuetype.name", "State": "fields.status.name",
+                  "Assigned to": "fields.assignee.displayName", "Opened": "fields.created", "Changed": "fields.updated",
+                  "Due": "fields.duedate", "Done": "fields.resolutiondate"}
+    }
+  }
+}

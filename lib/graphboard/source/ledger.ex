@@ -10,6 +10,12 @@ defmodule Graphboard.Source.Ledger do
   @behaviour Graphboard.Source
 
   @impl true
+  def about, do: "What was said to a Cascode agent and what it answered. It is private: give it a board of its own."
+
+  @impl true
+  def args, do: "FILE NAME [PERSON [CHARS]]"
+
+  @impl true
   def board, do: "conversations"
 
   @impl true

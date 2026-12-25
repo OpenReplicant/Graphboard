@@ -209,6 +209,50 @@ defmodule Graphboard.Belief do
   end
 
   @doc false
+  # inside `DB.as/2`: of which properties of this thing (its `id` and `board`) sources say different things. Each has its `answers` as `of/5` gives
+  # them, with the `trust` in whoever says it, whether it is `settled`, and the `question` (its id) when one is open; `how` the board settles them.
+  def of_thing(%{"id" => node, "board" => board}) do
+    properties =
+      DB.all(
+        "select property from graphboard.statement where node = $1::text::uuid and board = $2::text::uuid and ended_at is null group by 1 having count(distinct lower(btrim(value))) > 1 order by 1 limit 20",
+        [node, board]
+      )
+
+    if properties == [] do
+      nil
+    else
+      trust = Map.new(known(board), &{&1["id"], &1["trust"]})
+
+      said =
+        for %{"property" => property} <- properties,
+            [_, _ | _] = found <- [believed(board, node, property)] do
+          answers =
+            for a <- shown(found),
+                do: Map.update!(a, "by", fn by -> Enum.map(by, &Map.put(&1, "trust", trust[&1["id"]])) end)
+
+          question =
+            DB.one(
+              """
+              select q.id from graphboard.edge e join graphboard.node q on q.id = e.source
+               where e.target = $1::text::uuid and e.board = $2::text::uuid and e.relation = 'about' and e.status <> 'retired' and q.type = 'Question'
+                 and q.props->>'property' = $3 and q.props->>'state' = 'open' limit 1
+              """,
+              [node, board, property]
+            )
+
+          %{
+            "property" => property,
+            "settled" => not hd(found)["disputed"],
+            "question" => question["id"],
+            "answers" => answers
+          }
+        end
+
+      if said != [], do: %{"how" => now(board), "said" => said}
+    end
+  end
+
+  @doc false
   # for `Graph.view/3`, inside `DB.as/2`: of what more than one answer is given
   def lines(board, node) do
     for %{"property" => property} <-

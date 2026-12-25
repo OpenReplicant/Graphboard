@@ -95,7 +95,7 @@ spec:
   system: graphboard
   definition: see lib/graphboard/source.ex
   morphogen:
-    tests: ./test.sh test/source_test.exs test/folder_test.exs test/sheet_test.exs test/mail_test.exs
+    tests: ./test.sh test/source_test.exs test/folder_test.exs test/sheet_test.exs test/mail_test.exs test/files_test.exs test/models_test.exs
 ---
 apiVersion: backstage.io/v1alpha1
 kind: API
@@ -440,6 +440,35 @@ spec:
   consumesApis: [access, embeddings]
 ---
 apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: chat-completions
+  description: "an answer that keeps to a JSON schema, by OpenAI's /v1/chat/completions"
+spec:
+  type: openapi
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: https://platform.openai.com/docs/api-reference/chat
+  morphogen:
+    tests: ./test.sh test/extract_test.exs
+    external: provides
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: step-extract
+  description: 'Finds new names in texts, of what kind each is, and the links that a text states.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/step/extract.ex, lib/graphboard/step/extract/'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  providesApis: [step]
+  consumesApis: [access, chat-completions, graph-write]
+---
+apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: names
@@ -470,7 +499,7 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: source-folder
-  description: 'A folder of papers, mails and spreadsheets: PDF, Word, text, Markdown, .eml, Excel and CSV; read once or watched.'
+  description: 'A folder of papers: PDF, Word, PowerPoint, text, Markdown, web pages, mails and mailboxes, spreadsheets, calendars and contacts; read once or watched.'
   annotations: {backstage.io/source-location: 'dir:lib/graphboard/source/folder.ex, lib/graphboard/source/folder/, lib/graphboard/watch.ex'}
 spec:
   type: library
@@ -596,7 +625,7 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: connect
-  description: 'What a service holds, as tables in a folder that is watched. An image of its own, with dlt.'
+  description: 'What a service or a database holds, as tables in a folder that is watched. An image of its own, with dlt.'
   annotations: {backstage.io/source-location: 'dir:connect/'}
 spec:
   type: service
@@ -669,3 +698,17 @@ spec:
   type: program
   owner: group:default/openreplicant
   system: graphboard
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: ontologies
+  description: 'published ontologies taken as vocabularies, term by term, and vocabularies and boards written as Turtle'
+spec:
+  type: function
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: see docs/spec.md
+  morphogen:
+    tests: ./test.sh test/ontology_test.exs test/rdf_test.exs test/fetch_test.exs

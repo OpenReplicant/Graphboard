@@ -11,6 +11,9 @@ defmodule Graphboard.Web.MCP.Tools do
 
   @reach "an id, a kind and key such as Decision/S-340, or a name"
 
+  # the most kinds of published ontologies that are named in one list; the resource graphboard://kinds has all
+  @named 40
+
   @doc "What the server is for, and which boards there are, for the start of a conversation."
   def instructions(me) do
     """
@@ -29,7 +32,6 @@ defmodule Graphboard.Web.MCP.Tools do
   @doc "The tools, for `me`: the kinds that there are are part of what `remember` says of itself."
   def tools(me) do
     {things, links} = kinds(me)
-    names = fn terms -> Enum.map_join(terms, ", ", & &1["name"]) end
 
     [
       tool(
@@ -90,7 +92,7 @@ defmodule Graphboard.Web.MCP.Tools do
             list(%{
               "type" => "object",
               "properties" => %{
-                "kind" => text("One of: #{names.(things)}"),
+                "kind" => text("One of: #{names(things)}"),
                 "key" => text("Short, and the same whenever it is meant: S-340, or a name"),
                 "name" => text("What people call it; without it, the key"),
                 "props" => %{
@@ -112,7 +114,7 @@ defmodule Graphboard.Web.MCP.Tools do
               "type" => "object",
               "properties" => %{
                 "from" => text("An id, or kind/key: Decision/S-341"),
-                "link" => text("One of: #{names.(links)}. It reads from, link, to: S-341 supersedes S-340"),
+                "link" => text("One of: #{names(links)}. It reads from, link, to: S-341 supersedes S-340"),
                 "to" => text("As `from`"),
                 "status" => status()
               },
@@ -465,10 +467,22 @@ defmodule Graphboard.Web.MCP.Tools do
         :ok
 
       other ->
+        {taken, own} = Enum.split_with(terms, & &1["taken"])
+        more = if taken == [], do: "", else: "\nOf published ontologies: #{names(taken)}."
+
         {:error,
          "There is no kind of #{what} called #{Enum.join(other, ", ")}. There are:\n" <>
-           Enum.map_join(terms, "\n", &term/1)}
+           Enum.map_join(own, "\n", &term/1) <> more}
     end
+  end
+
+  # The names, those that came with Graphboard or an admin added first. Of published ontologies there may be hundreds, and an agent pays
+  # for this list in every conversation, so only so many of theirs are named; what they mean is in the resource.
+  defp names(terms) do
+    {taken, own} = Enum.split_with(terms, & &1["taken"])
+    {named, rest} = Enum.split(taken, @named)
+    more = if rest == [], do: "", else: ", or one of #{length(rest)} more in graphboard://kinds"
+    Enum.map_join(own ++ named, ", ", & &1["name"]) <> more
   end
 
   defp each(nil, _), do: {:ok, []}

@@ -1,0 +1,20 @@
+{
+  "source": {
+    "client": {
+      "base_url": "https://api.notion.com/v1/",
+      "paginator": {"type": "cursor", "cursor_path": "next_cursor", "cursor_body_path": "start_cursor", "has_more_path": "has_more"},
+      "headers": {"Notion-Version": "2026-03-11", "User-Agent": "graphboard-connect"},
+      "auth": {"type": "bearer", "token": {"file": "/run/secrets/notion"}}
+    },
+    "resources": [
+      {"name": "pages", "endpoint": {"path": "data_sources/DATA-SOURCE-ID/query", "method": "POST", "json": {"page_size": 100}, "data_selector": "results"}}
+    ]
+  },
+  "tables": {
+    "pages": {
+      "from": ["pages"],
+      "columns": {"Page ID": "url", "Name": "properties.Name.title.0.plain_text", "Status": "properties.Status.status.name",
+                  "Due": "properties.Due.date.start", "Made": "created_time", "Changed": "last_edited_time"}
+    }
+  }
+}

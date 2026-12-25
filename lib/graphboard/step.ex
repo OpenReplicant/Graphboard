@@ -26,7 +26,14 @@ defmodule Graphboard.Step do
   @whats ~w(node edge document)
 
   @doc "The built-in steps that can run here, by name."
-  def built_in, do: if(Embedder.url(), do: %{"embed" => Graphboard.Step.Embed}, else: %{})
+  def built_in do
+    for {name, module, true} <- [
+          {"embed", Graphboard.Step.Embed, Embedder.url() != nil},
+          {"extract", Graphboard.Step.Extract, Graphboard.Step.Extract.settings() != nil}
+        ],
+        into: %{},
+        do: {name, module}
+  end
 
   @doc "The module for what a step `runs`, or `nil`."
   def module(runs), do: if(url?(runs), do: Graphboard.Step.Remote, else: built_in()[runs])
@@ -85,17 +92,20 @@ defmodule Graphboard.Step do
     with {:ok, given} <- check(given) do
       DB.as(by, fn ->
         with {:ok, board} <- board(given["board"]) do
-          DB.all("update graphboard.step_at set retry_at = null where step = $1", [name])
+          # `step` before `step_at`, as `step_done` does: the other way round the two would wait for each other
+          changed =
+            DB.one(
+              """
+              update graphboard.step set runs = coalesce($2, runs), wants = coalesce($3, wants), active = coalesce($4, active),
+                     key_from = case when $5 then $6 else key_from end, board = case when $7 then $8::text::uuid else board end
+               where name = $1 returning name, runs, wants, active
+              """,
+              [name, given["runs"], given["wants"], given["active"], is_map_key(given, "key_from"), given["key_from"]] ++
+                [is_map_key(given, "board"), board]
+            )
 
-          DB.one(
-            """
-            update graphboard.step set runs = coalesce($2, runs), wants = coalesce($3, wants), active = coalesce($4, active),
-                   key_from = case when $5 then $6 else key_from end, board = case when $7 then $8::text::uuid else board end
-             where name = $1 returning name, runs, wants, active
-            """,
-            [name, given["runs"], given["wants"], given["active"], is_map_key(given, "key_from"), given["key_from"]] ++
-              [is_map_key(given, "board"), board]
-          ) || {:error, :not_found}
+          DB.all("update graphboard.step_at set retry_at = null where step = $1", [name])
+          changed || {:error, :not_found}
         end
       end)
       |> told(name)

@@ -1,22 +1,30 @@
 defmodule Graphboard.Source.Folder do
   @moduledoc """
-  A folder of papers: PDF, Word (.docx), plain text and Markdown, saved mails (.eml), and spreadsheets (.csv, .tsv, .xlsx). No model, and
-  nothing is changed in the folder. Each file is a `Paper`, part of its `Folder`; its key is where it lies, beginning with the name that the folder is given here.
+  A folder of papers: PDF, Word (.docx), PowerPoint (.pptx), plain text and Markdown, saved web pages (.html), saved mails (.eml) and mailboxes
+  (.mbox), spreadsheets (.csv, .tsv, .xlsx, .ods), calendars (.ics) and contacts (.vcf). No model, and nothing is changed in the folder. Each
+  file is a `Paper`, part of its `Folder`; its key is where it lies, beginning with the name that the folder is given here.
   The tables of a spreadsheet and their rows are things too (`Graphboard.Source.Folder.Table`): at most `GRAPHBOARD_ROWS` of a table, 5,000
   when it is not set.
 
   A mail (`Graphboard.Source.Folder.Mail`) is a `Paper` that is `written_by` whoever its From names and `sent_to` those of To, Cc and
-  Bcc. Each is an `Author`, known by the address. That is stated by the mail, so it is `confirmed`; it does not say that it is true.
+  Bcc. Each is an `Author`, known by the address. That is stated by the mail, so it is `confirmed`; it does not say that it is true. Each mail
+  of a mailbox is a `Paper`, part of the mailbox, and a mail `refers_to` the one it answers when both are in the folder.
+
+  An event of a calendar is an `Event` (`Graphboard.Source.Folder.Calendar`), a card of contacts an `Author`
+  (`Graphboard.Source.Folder.Contacts`). A Markdown note `refers_to` the files it links to (`Graphboard.Source.Folder.Notes`).
 
   What a file says of itself (title, who made it, when) is often wrong: a template's title, the name of whoever typed it. It is
   used only where the paper's own text says the same, and who made it is `provisional` even then. A file that cannot be read, or
   only in part, is there too, with the reason in `read`, and in words that a question finds.
   """
   @behaviour Graphboard.Source
-  alias Graphboard.Source.Folder.{Mail, Outside, Sheet, Table, Word}
+  alias Graphboard.Source.Folder.Calendar, as: Events
+  alias Graphboard.Source.Folder.{Contacts, Html, Mail, Mbox, Notes, Outside, Sheet, Slides, Table, Word}
 
   @most_mb 100
   @most_text_mb 3
+  # of a calendar, whose events each have a text of their own
+  @most_events_mb 30
   @rows 5_000
 
   # what a system or a program puts beside the papers
@@ -26,7 +34,9 @@ defmodule Graphboard.Source.Folder do
     ".doc" => "an old Word file: save it as .docx",
     ".xls" => "an old spreadsheet: save it as .xlsx",
     ".xlsb" => "a spreadsheet of a kind that is not read: save it as .xlsx",
-    ".ods" => "a spreadsheet of a kind that is not read: save it as .xlsx",
+    ".ppt" => "an old presentation: save it as .pptx",
+    ".odt" => "an OpenDocument text: save it as .docx",
+    ".odp" => "an OpenDocument presentation: save it as .pptx",
     ".msg" => "a mail as Outlook keeps it: save it as .eml",
     ".jpg" => "a picture",
     ".jpeg" => "a picture",
@@ -34,6 +44,12 @@ defmodule Graphboard.Source.Folder do
     ".tif" => "a picture",
     ".tiff" => "a picture"
   }
+
+  @impl true
+  def about, do: "A folder of papers: PDF, Word, slides, text, web pages, mails, spreadsheets, calendars and contacts."
+
+  @impl true
+  def args, do: "DIR NAME"
 
   @impl true
   def board, do: "papers"
@@ -81,6 +97,12 @@ defmodule Graphboard.Source.Folder do
       )
       |> Enum.map(fn {:ok, paper} -> paper end)
 
+    # the files, and then what is in them that is a paper of its own
+    all = Enum.flat_map(papers, &[&1 | &1.parts])
+
+    {contacts, contact_links, contact_people} =
+      Contacts.stated(for(p <- papers, c <- p.cards, do: {p.key, c}), name <> "/")
+
     tables = Enum.flat_map(papers, & &1.tables)
     stated = for p <- papers, t <- p.tables, do: Table.stated(t, p)
 
@@ -89,20 +111,29 @@ defmodule Graphboard.Source.Folder do
       "under" => name <> "/",
       "nodes" =>
         for(f <- folders, do: %{"type" => "Folder", "key" => f, "name" => f}) ++
-          Enum.map(papers, &thing/1) ++
+          Enum.map(all, &thing/1) ++
           for(
-            %{author: a} when a != nil <- papers,
+            %{author: a} when a != nil <- all,
             do: %{"type" => "Author", "key" => a, "name" => a, "status" => "provisional"}
-          ) ++ correspondents(papers) ++ Enum.flat_map(stated, &elem(&1, 0)),
+          ) ++
+          contacts ++
+          correspondents(Enum.flat_map(all, &(&1.people ++ &1.others)) ++ contact_people) ++
+          Enum.flat_map(all, & &1.things) ++ Enum.flat_map(stated, &elem(&1, 0)),
       "edges" =>
         for(f <- folders, f != name <> "/", do: link(["Folder", f], "part_of", ["Folder", above(f)])) ++
           for(p <- papers, do: link(["Paper", p.key], "part_of", ["Folder", above(p.key)])) ++
+          for(p <- papers, m <- p.parts, do: link(["Paper", m.key], "part_of", ["Paper", p.key])) ++
           for(
-            %{author: a} = p when a != nil <- papers,
+            %{author: a} = p when a != nil <- all,
             do: ["Paper", p.key] |> link("written_by", ["Author", a]) |> Map.put("status", "provisional")
-          ) ++ sent(papers) ++ Enum.flat_map(stated, &elem(&1, 1)) ++ Table.between(tables),
-      "documents" => Enum.map(papers, &document/1) ++ Enum.map(stated, &elem(&1, 2)),
-      "say" => say(papers, walls)
+          ) ++
+          sent(all) ++
+          answers(all) ++
+          noted(papers) ++
+          contact_links ++
+          Enum.flat_map(all, & &1.links) ++ Enum.flat_map(stated, &elem(&1, 1)) ++ Table.between(tables),
+      "documents" => Enum.map(all, &document/1) ++ Enum.flat_map(all, & &1.documents) ++ Enum.map(stated, &elem(&1, 2)),
+      "say" => say(all, walls)
     }
 
     {data, for({{{_, key, _, _}, stamp}, paper} <- Enum.zip(files, papers), into: %{}, do: {key, {stamp, paper}})}
@@ -111,21 +142,49 @@ defmodule Graphboard.Source.Folder do
   defp link(a, relation, b), do: %{"source" => a, "relation" => relation, "target" => b}
   defp above(key), do: String.replace(key, ~r{[^/]+/?\z}, "")
 
-  # of the mails: each address once, called by the name that is most often written with it, when that is a name
-  defp correspondents(papers) do
-    for(p <- papers, person <- p.people, person.address != nil, do: person)
-    |> Enum.group_by(& &1.address, & &1.name)
+  # of mails, events and cards: each address once, called as a card calls it, or else by the name that is most often written
+  # with it, when that is a name
+  defp correspondents(people) do
+    people
+    |> Enum.filter(& &1.address)
+    |> Enum.group_by(& &1.address)
     |> Enum.sort()
-    |> Enum.map(fn {address, names} ->
+    |> Enum.map(fn {address, seen} ->
+      cards = Enum.filter(seen, & &1[:card?])
+
+      names =
+        if cards != [],
+          do: Enum.map(cards, & &1.name),
+          else: for(%{name: n} <- seen, n && (named?(n) or family_first?(n)), do: n)
+
       name =
         names
-        |> Enum.filter(&(&1 && (named?(&1) or family_first?(&1))))
         |> Enum.frequencies()
         |> Enum.min_by(fn {name, times} -> {-times, name} end, fn -> {address, 0} end)
         |> elem(0)
 
-      %{"type" => "Author", "key" => address, "name" => name, "props" => %{"labels" => [address]}}
+      props = %{"labels" => [address]}
+      props = if Enum.any?(cards, & &1.organisation?), do: Map.put(props, "kind", "organisation"), else: props
+      %{"type" => "Author", "key" => address, "name" => name, "props" => props}
     end)
+  end
+
+  # a mail that answers one that is here `refers_to` it: the nearest of those it names
+  defp answers(papers) do
+    by_id = for %{id: id, key: key} <- Enum.reverse(papers), id != nil, into: %{}, do: {id, key}
+
+    for p <- papers,
+        to = Enum.find_value(p.replies, &(by_id[&1] != p.key && by_id[&1])),
+        do: ["Paper", p.key] |> link("refers_to", ["Paper", to]) |> Map.put("props", %{"as" => "reply"})
+  end
+
+  # the links of notes to the other files of the folder
+  defp noted(papers) do
+    index = Notes.index(Enum.map(papers, & &1.key))
+
+    for %{wiki: links} = p when links != [] <- papers,
+        to <- Notes.resolve(links, p.key, index),
+        do: link(["Paper", p.key], "refers_to", ["Paper", to])
   end
 
   # "Smith, Jane"
@@ -141,7 +200,7 @@ defmodule Graphboard.Source.Folder do
 
   defp thing(p) do
     props = for k <- [:title, :pages, :date, :read], v = p[k], into: %{}, do: {to_string(k), v}
-    %{"type" => "Paper", "key" => p.key, "name" => p.name, "props" => props}
+    %{"type" => "Paper", "key" => p.key, "name" => p.name, "props" => Map.merge(props, p.props)}
   end
 
   defp document(p) do
@@ -204,6 +263,7 @@ defmodule Graphboard.Source.Folder do
       case found do
         {:ok, text, _} when byte_size(text) > @most_text_mb * 1_000_000 -> too_much()
         {:mail, %{text: text}} when byte_size(text) > @most_text_mb * 1_000_000 -> too_much()
+        {:note, text, _, _} when byte_size(text) > @most_text_mb * 1_000_000 -> too_much()
         other -> other
       end
 
@@ -217,6 +277,34 @@ defmodule Graphboard.Source.Folder do
       {:mail, mail} ->
         mail(mail, key, name)
 
+      {:mbox, mails, left} ->
+        mailbox(mails, left, key, name)
+
+      {:note, text, front, links} ->
+        note(text, front, links, key, name)
+
+      {:calendar, found, left} ->
+        events = Events.stated(found, key)
+
+        if Enum.sum_by(events.documents, &byte_size(&1["text"])) > @most_events_mb * 1_000_000,
+          do: unread(key, name, "there are more than #{@most_events_mb} MB of text in it"),
+          else: %{
+            unread(key, name, "")
+            | text: events.text,
+              read: whole(left),
+              things: events.things,
+              links: events.links,
+              documents: events.documents,
+              others: events.people
+          }
+
+      {:cards, cards, left} ->
+        text = Contacts.text(cards)
+
+        if byte_size(text) > @most_text_mb * 1_000_000,
+          do: unread(key, name, "there are more than #{@most_text_mb} MB of text in it"),
+          else: %{unread(key, name, "") | text: text, read: whole(left), cards: cards}
+
       {:error, why} ->
         unread(key, name, why)
     end
@@ -224,9 +312,61 @@ defmodule Graphboard.Source.Folder do
 
   defp too_much, do: {:error, "there are more than #{@most_text_mb} MB of text in it"}
 
+  defp whole([]), do: "whole"
+  defp whole(left), do: "in part: #{Enum.join(left, "; ")}"
+
+  # each mail is a paper of its own, known by its Message-ID, or else by its place in the file
+  defp mailbox(mails, left, key, name) do
+    {parts, _} =
+      mails
+      |> Enum.with_index(1)
+      |> Enum.map_reduce(%{}, fn {found, n}, seen ->
+        own =
+          with {:mail, %{id: id}} when id != nil <- found,
+               do: id |> String.slice(1..-2//1) |> String.replace("/", "%2F") |> String.slice(0, 200),
+               else: (_ -> "mail #{n}")
+
+        times = Map.get(seen, own, 0) + 1
+        part = "#{key}##{own}#{if times > 1, do: " (#{times})"}"
+        called = "#{name} ##{n}"
+
+        paper =
+          case found do
+            {:mail, %{text: text}} when byte_size(text) > @most_text_mb * 1_000_000 ->
+              unread(part, called, "there are more than #{@most_text_mb} MB of text in it")
+
+            {:mail, m} ->
+              mail(m, part, called)
+
+            {:error, why} ->
+              unread(part, called, why)
+          end
+
+        {%{paper | words: words(name)}, Map.put(seen, own, times)}
+      end)
+
+    %{
+      unread(key, name, "")
+      | text: "A mailbox of #{length(parts)} mails. Each is a paper of its own.",
+        read: whole(left),
+        parts: parts
+    }
+  end
+
+  defp note(text, front, {links, more}, key, name) do
+    left = front.left ++ more
+    paper = known(text, %{pages: nil, read: whole(left), says: front.says, heading: heading(front.body)}, key, name)
+
+    %{
+      paper
+      | wiki: links,
+        props: %{"tags" => if(front.tags != [], do: front.tags), "fields" => if(front.fields != %{}, do: front.fields)}
+    }
+  end
+
   # what a mail says of itself is the mail: its subject, its day and who it is from and to are taken as they are
   defp mail(m, key, name) do
-    read = if m.left == [], do: "whole", else: "in part: #{Enum.join(m.left, "; ")}"
+    read = whole(m.left)
     people = Enum.map(m.from, &Map.put(&1, :as, "from")) ++ m.to
 
     %{
@@ -236,7 +376,9 @@ defmodule Graphboard.Source.Folder do
         at: m.at,
         text: m.text,
         read: read,
-        people: people
+        people: people,
+        id: m.id,
+        replies: m.replies
     }
   end
 
@@ -253,7 +395,19 @@ defmodule Graphboard.Source.Folder do
       people: [],
       text: nil,
       tables: [],
-      read: "not read: " <> why
+      read: "not read: " <> why,
+      # a mail's own id and what it answers, a note's links and what else it says, the mails of a mailbox, cards of contacts,
+      # and what else a file states: things, links, documents, and people in them
+      id: nil,
+      replies: [],
+      wiki: [],
+      props: %{},
+      parts: [],
+      cards: [],
+      things: [],
+      links: [],
+      documents: [],
+      others: []
     }
 
   # a spreadsheet: its own text says what is in it, and each table has a document
@@ -334,12 +488,7 @@ defmodule Graphboard.Source.Folder do
   end
 
   defp kind(".docx", dir, walls) do
-    part = fn name ->
-      case Outside.run(dir, walls, ["unzip", "-p", "in", name]) do
-        {:error, {_, _}} -> {:ok, nil}
-        other -> other
-      end
-    end
+    part = part(dir, walls)
 
     with <<0x50, 0x4B, _::binary>> <- start(dir),
          {:ok, document} when document not in [nil, ""] <- part.("word/document.xml"),
@@ -357,12 +506,7 @@ defmodule Graphboard.Source.Folder do
   end
 
   defp kind(".xlsx", dir, walls) do
-    part = fn name ->
-      case Outside.run(dir, walls, ["unzip", "-p", "in", name]) do
-        {:error, {_, _}} -> {:ok, nil}
-        other -> other
-      end
-    end
+    part = part(dir, walls)
 
     case start(dir) do
       <<0x50, 0x4B, _::binary>> ->
@@ -379,6 +523,68 @@ defmodule Graphboard.Source.Folder do
 
   defp kind(".eml", dir, _), do: within(fn -> dir |> Path.join("in") |> File.read!() |> Mail.read() end)
 
+  defp kind(ext, dir, _) when ext in [".mbox", ".mbx"],
+    do: within(fn -> dir |> Path.join("in") |> File.read!() |> Mbox.read() end)
+
+  defp kind(".ics", dir, _) do
+    within(fn ->
+      with {:ok, events, left} <- dir |> Path.join("in") |> File.read!() |> Events.read() do
+        # its own key is put in front by who knows it
+        if events == [], do: {:error, "there is no event in it"}, else: {:calendar, events, left}
+      end
+    end)
+  end
+
+  defp kind(".vcf", dir, _) do
+    within(fn ->
+      with {:ok, cards, left} <- dir |> Path.join("in") |> File.read!() |> Contacts.read(), do: {:cards, cards, left}
+    end)
+  end
+
+  defp kind(".ods", dir, walls) do
+    part = part(dir, walls)
+
+    with <<0x50, 0x4B, _::binary>> <- start(dir),
+         {:ok, manifest} <- part.("META-INF/manifest.xml"),
+         false <- is_binary(manifest) and String.contains?(manifest, "encryption-data"),
+         {:ok, content} when content not in [nil, ""] <- part.("content.xml"),
+         {:ok, tables} <- within(fn -> Sheet.open_document(content) end) do
+      {:tables, for({name, rows} <- tables, do: {name, clear(rows)})}
+    else
+      true -> {:error, "it is locked with a password"}
+      {:error, why} -> {:error, why}
+      _ -> {:error, "it is broken, or not an OpenDocument spreadsheet"}
+    end
+  end
+
+  defp kind(".pptx", dir, walls) do
+    part = part(dir, walls)
+
+    case start(dir) do
+      <<0x50, 0x4B, _::binary>> ->
+        within(fn ->
+          with {:ok, text, title, left} <- Slides.read(part),
+               {:ok, core} <- part.("docProps/core.xml") do
+            {:ok, tidy(text), %{says: Word.says(core), read: whole(left), heading: title}}
+          end
+        end)
+
+      <<0xD0, 0xCF, _::binary>> ->
+        {:error, "it is locked with a password, or an old PowerPoint file under a new name"}
+
+      _ ->
+        {:error, "it is broken, or not a PowerPoint file"}
+    end
+  end
+
+  defp kind(ext, dir, _) when ext in [".html", ".htm"],
+    do: within(fn -> dir |> Path.join("in") |> File.read!() |> page() end)
+
+  defp kind(ext, dir, _) when ext in [".md", ".markdown"] do
+    with {:ok, text, _} <- kind(".txt", dir, []),
+         do: within(fn -> with front = Notes.front(text), do: {:note, text, front, Notes.links(front.body)} end)
+  end
+
   defp kind(ext, dir, _) when ext in [".csv", ".tsv"] do
     case dir |> Path.join("in") |> File.read!() |> decode() do
       nil ->
@@ -390,7 +596,7 @@ defmodule Graphboard.Source.Folder do
     end
   end
 
-  defp kind(ext, dir, _) when ext in [".txt", ".md", ".markdown"] do
+  defp kind(".txt", dir, _) do
     text = dir |> Path.join("in") |> File.read!() |> decode()
 
     cond do
@@ -401,6 +607,50 @@ defmodule Graphboard.Source.Folder do
   end
 
   defp kind(ext, _, _), do: {:error, "it is #{@other[ext] || "of a kind that is not read"}"}
+
+  # one member of a zip archive, nil where there is none
+  defp part(dir, walls) do
+    fn name ->
+      case Outside.run(dir, walls, ["unzip", "-p", "in", name]) do
+        {:error, {_, _}} -> {:ok, nil}
+        other -> other
+      end
+    end
+  end
+
+  # the character sets that `decode/1` reads
+  @sets ~w(utf-8 utf8 us-ascii ascii iso-8859-1 windows-1252 cp1252 utf-16)
+
+  defp page(bytes) do
+    head = binary_part(bytes, 0, min(byte_size(bytes), 4_096))
+
+    said =
+      with [_, set] <- Regex.run(~r/<meta\s[^<>]{0,300}?charset\s*=\s*["']?([A-Za-z0-9_-]{2,30})/i, head),
+           do: String.downcase(set),
+           else: (_ -> nil)
+
+    cond do
+      said != nil and said not in @sets and not String.printable?(bytes) ->
+        {:error, "its text in #{said} is not read"}
+
+      text = decode(bytes) ->
+        page = text |> tidy() |> Html.page()
+
+        links =
+          if page.links == [], do: "", else: "\n\nLinks out:\n" <> Enum.map_join(page.links, "\n", &"- #{&1}")
+
+        left = if page.more > 0, do: ["only the first #{length(page.links)} of its links are told"], else: []
+        # its title, where its words have it, or else its first heading
+        heading = Enum.find([page.title, page.heading], &(&1 && String.contains?(plain(page.text), plain(&1))))
+
+        if page.text =~ ~r/[\p{L}\p{N}]/u,
+          do: {:ok, tidy(page.text <> links), %{says: %{}, read: whole(left), heading: heading}},
+          else: {:error, "there is no text in it: it may be made by a program that runs in a browser"}
+
+      true ->
+        {:error, "it is not text"}
+    end
+  end
 
   defp pdf(dir, walls, command) do
     case Outside.run(dir, walls, command) do
@@ -484,7 +734,8 @@ defmodule Graphboard.Source.Folder do
     everything = plain(text)
 
     title =
-      more.says["title"] |> claim() |> then(&if(&1 && String.contains?(start, plain(&1)), do: &1)) || heading(text)
+      more.says["title"] |> claim() |> then(&if(&1 && String.contains?(start, plain(&1)), do: &1)) || more[:heading] ||
+        heading(text)
 
     author =
       more.says["creator"] |> claim() |> then(&if(&1 && named?(&1) && String.contains?(everything, plain(&1)), do: &1))
@@ -496,18 +747,13 @@ defmodule Graphboard.Source.Folder do
           do: Date.to_iso8601(d)
 
     %{
-      key: key,
-      name: name,
-      words: words(name),
-      tables: [],
-      title: title,
-      pages: more.pages,
-      date: List.first(dates),
-      at: nil,
-      author: author,
-      people: [],
-      text: text,
-      read: more.read
+      unread(key, name, "")
+      | title: title,
+        pages: more.pages,
+        date: List.first(dates),
+        author: author,
+        text: text,
+        read: more.read
     }
   end
 

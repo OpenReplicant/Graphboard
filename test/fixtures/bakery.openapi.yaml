@@ -1,0 +1,39 @@
+openapi: 3.0.3
+info: {title: Oven service, version: "2.1", description: Bakes what it is given.}
+servers: [{url: "http://127.0.0.1:9000"}]
+paths:
+  /loaves:
+    parameters:
+      - {name: oven, in: query, schema: {type: string}}
+    get:
+      operationId: listLoaves
+      summary: What is in the oven
+      responses:
+        200:
+          description: The loaves
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/Loaf"}}
+        default: {description: An error}
+    post:
+      summary: Put a loaf in
+      requestBody: {$ref: "#/components/requestBodies/loaf"}
+      responses:
+        "201": {description: It is in}
+  /loaves/{id}:
+    delete:
+      operationId: takeOut
+      deprecated: true
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        "204": {$ref: "https://example.org/x.yaml#/Gone"}
+components:
+  requestBodies:
+    loaf: {content: {application/json: {schema: {$ref: "#/components/schemas/NewLoaf"}}}}
+  schemas:
+    NewLoaf: {type: object, properties: {flour: {type: string}, weight: {type: number}}}
+    Loaf:
+      description: A loaf of bread
+      allOf: [{$ref: "#/components/schemas/NewLoaf"}, {type: object, properties: {baked: {type: boolean}}}]
+    Unused: {type: string}

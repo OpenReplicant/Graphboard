@@ -18,6 +18,9 @@ defmodule Graphboard.MixProject do
         {:phoenix_live_view, "1.2.18"},
         {:phoenix_html, "4.4.0"},
         {:bandit, "1.16.0"},
+        {:saxy, "1.7.1"},
+        # reads the YAML of catalogs and API descriptions (MIT; yamerl, which it uses, BSD-2-Clause)
+        {:yaml_elixir, "2.13.1"},
         {:lazy_html, "0.1.17", only: :test}
       ]
     ]

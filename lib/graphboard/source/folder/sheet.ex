@@ -1,6 +1,7 @@
 defmodule Graphboard.Source.Folder.Sheet do
   @moduledoc """
-  What is in the cells of a spreadsheet: a file of values with a mark between them (.csv, .tsv), or an Excel file (.xlsx) from the XML inside.
+  What is in the cells of a spreadsheet: a file of values with a mark between them (.csv, .tsv), an Excel file (.xlsx) or an
+  OpenDocument one (.ods, `open_document/1`) from the XML inside.
   Each table is `{name, rows}`, and a row `{its number in the file, %{column => value}}`, columns from 0, without what is empty. Of a formula
   it is the result that was saved with it. A day is written as 2026-12-23, also where Excel has it as a number.
   """
@@ -106,6 +107,137 @@ defmodule Graphboard.Source.Folder.Sheet do
     else
       {:ok, _} -> {:error, "it is broken, or not an Excel file"}
       error -> error
+    end
+  end
+
+  # what a file may repeat into being
+  @cells 1_000_000
+  @wide 16_384
+
+  @doc """
+  `{:ok, [{name, rows}]}` or `{:error, why}`, from `content.xml` of an .ods (OpenDocument 1.3, part 3). A cell or a row that is written once
+  and repeated counts as often as it is there, to 1,000,000 cells in all.
+  """
+  def open_document(content) do
+    state = %{
+      tables: [],
+      name: nil,
+      rows: [],
+      n: 0,
+      row: %{},
+      col: 0,
+      times: 1,
+      cell: nil,
+      paras: [],
+      text: nil,
+      skip: 0,
+      cells: 0
+    }
+
+    options = [:skip_external_dtd, :disallow_entities, event_state: state, event_fun: fn e, _, s -> ods(e, s) end]
+
+    case :xmerl_sax_parser.stream(content, options) do
+      {:ok, %{cells: n}, _} when n > @cells -> {:error, "there are more than #{@cells} cells in it"}
+      {:ok, %{tables: tables}, _} -> {:ok, Enum.reverse(tables)}
+      {_, _, why, _, _} -> {:error, "the XML in it is not as OpenDocument is written: #{inspect(why)}"}
+    end
+  end
+
+  # comments, and a table inside a cell
+  defp ods({:startElement, _, name, _, _}, %{skip: n} = s) when n > 0 or name == ~c"annotation", do: %{s | skip: n + 1}
+  defp ods({:endElement, _, _, _}, %{skip: n} = s) when n > 0, do: %{s | skip: n - 1}
+
+  defp ods({:startElement, _, name, {prefix, _}, attrs}, s) do
+    case {prefix, name} do
+      {~c"table", ~c"table"} -> %{s | name: to_string(attr(attrs, ~c"name") || ""), rows: [], n: 0}
+      {~c"table", ~c"table-row"} -> %{s | row: %{}, col: 0, times: repeated(attrs, ~c"number-rows-repeated")}
+      {~c"table", ~c"table-cell"} -> %{s | cell: attrs, paras: []}
+      {~c"table", ~c"covered-table-cell"} -> %{s | cell: attrs, paras: []}
+      {~c"text", ~c"p"} -> %{s | text: []}
+      {~c"text", ~c"s"} -> ods_say(s, String.duplicate(" ", min(repeated(attrs, ~c"c"), 1_000)))
+      {~c"text", ~c"tab"} -> ods_say(s, "\t")
+      {~c"text", ~c"line-break"} -> ods_say(s, "\n")
+      _ -> s
+    end
+  end
+
+  defp ods({:endElement, _, name, {prefix, _}}, s) do
+    case {prefix, name} do
+      {~c"text", ~c"p"} when s.text != nil ->
+        %{s | text: nil, paras: [IO.chardata_to_string(s.text) | s.paras]}
+
+      {~c"table", cell} when cell in [~c"table-cell", ~c"covered-table-cell"] ->
+        times = repeated(s.cell, ~c"number-columns-repeated")
+
+        row =
+          case ods_value(s.cell, s.paras) do
+            v when v in [nil, ""] ->
+              s.row
+
+            v ->
+              Enum.reduce(
+                s.col..min(s.col + times, @wide)//1,
+                s.row,
+                &if(&1 < s.col + times, do: Map.put(&2, &1, v), else: &2)
+              )
+          end
+
+        %{s | row: row, col: s.col + times, cell: nil}
+
+      {~c"table", ~c"table-row"} ->
+        cells = s.cells + map_size(s.row) * s.times
+
+        rows =
+          if s.row == %{} or cells > @cells,
+            do: s.rows,
+            else: Enum.reduce(1..s.times, s.rows, &[{s.n + &1, s.row} | &2])
+
+        %{s | rows: rows, n: s.n + s.times, cells: cells, row: %{}}
+
+      {~c"table", ~c"table"} ->
+        %{s | tables: [{s.name, Enum.reverse(s.rows)} | s.tables], rows: []}
+
+      _ ->
+        s
+    end
+  end
+
+  defp ods({kind, text}, %{text: t} = s) when t != nil and kind in [:characters, :ignorableWhitespace],
+    do: ods_say(s, text)
+
+  defp ods(_, s), do: s
+
+  defp ods_say(%{text: nil} = s, _), do: s
+  defp ods_say(s, more), do: %{s | text: [s.text, more]}
+
+  defp repeated(attrs, name), do: max(number(attr(attrs, name)) || 1, 1)
+
+  defp ods_value(attrs, paras) do
+    said = fn name -> with v when v != nil <- attr(attrs, name), do: to_string(v) end
+
+    case said.(~c"value-type") do
+      type when type in ["float", "percentage", "currency"] ->
+        case Float.parse(said.(~c"value") || "") do
+          {x, ""} when x == trunc(x) and abs(x) < 1.0e15 -> trunc(x)
+          {x, ""} -> x
+          _ -> nil
+        end
+
+      "date" ->
+        with d when d != nil <- said.(~c"date-value"),
+             do: d |> String.replace_suffix("T00:00:00", "") |> String.replace("T", " ")
+
+      "time" ->
+        with t when t != nil <- said.(~c"time-value"),
+             [_, h, m, sec] <- Regex.run(~r/\APT(\d+)H(\d+)M(\d+)/, t),
+             do: Enum.map_join([h, m, sec], ":", &String.pad_leading(&1, 2, "0")),
+             else: (_ -> nil)
+
+      "boolean" ->
+        said.(~c"boolean-value") == "true"
+
+      _ ->
+        (said.(~c"string-value") || paras |> Enum.reverse() |> Enum.join("\n")) |> String.trim()
     end
   end
 

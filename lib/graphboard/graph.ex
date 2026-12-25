@@ -106,14 +106,20 @@ defmodule Graphboard.Graph do
 
   defp link(_board, [], _origin), do: 0
 
+  # `retired` takes a link back: one that is not there is not made for that, and its props stay. What is stated (`confirmed`) later
+  # brings it back; what is only guessed (`provisional`) does not.
   defp link(board, rows, origin) do
     DB.all(
       """
       insert into graphboard.edge as e (board, source, target, relation, props, status, origin)
       select $1::text::uuid, s::uuid, t::uuid, r, p, u, $3 from jsonb_to_recordset($2) as x(s text, t text, r text, p jsonb, u text)
-      on conflict (source, relation, target, board) do update set props = e.props || excluded.props,
-         status = case when e.status = 'provisional' and excluded.status = 'provisional' then e.status else 'confirmed' end
-       where e.props || excluded.props <> e.props or (e.status = 'provisional' and excluded.status = 'confirmed')
+       where u <> 'retired' or exists (select from graphboard.edge o where o.board = $1::text::uuid and o.source = x.s::uuid
+                                          and o.target = x.t::uuid and o.relation = x.r)
+      on conflict (source, relation, target, board) do update set
+         props = case when excluded.status = 'retired' then e.props else e.props || excluded.props end,
+         status = case when excluded.status = 'provisional' then e.status else excluded.status end
+       where (excluded.status <> 'retired' and e.props || excluded.props <> e.props)
+          or (excluded.status <> 'provisional' and e.status <> excluded.status)
       returning id
       """,
       [board, rows, origin]
@@ -784,7 +790,7 @@ defmodule Graphboard.Graph do
       nodes =
         DB.all(
           """
-          select n.id, n.type, n.key, n.name, n.status, n.props->>'title' as title, b.name as board, coalesce(e.c, 0) as links
+          select n.id, n.type, n.key, n.name, n.status, n.origin, n.props->>'title' as title, b.name as board, coalesce(e.c, 0) as links
             from graphboard.node n join graphboard.board b on b.id = n.board
             left join (select id, count(*) as c from (select source as id from graphboard.edge union all select target from graphboard.edge) x group by id) e on e.id = n.id
            where n.status <> 'retired' and ($1::text[] is null or b.name = any($1)) order by links desc, n.id limit $2
@@ -814,6 +820,31 @@ defmodule Graphboard.Graph do
       """
       |> DB.all([boards])
       |> Enum.map(& &1["type"])
+    end)
+  end
+
+  @doc """
+  What writes to the boards that `principal` may read, each row with its `board` (an id): `"principals"`, who made how many
+  changes and when last, and `"origins"`, how many things and links there are of each and when one was last written.
+  """
+  def writers(principal) do
+    DB.as(principal, fn ->
+      %{
+        "principals" =>
+          DB.all("""
+          select c.board, p.name, p.kind, c.n as changes, c.at
+            from (select board, by, count(*) as n, max(at) as at from graphboard.change group by board, by) c
+            left join graphboard.principal p on p.id = c.by order by c.at desc, p.name
+          """),
+        "origins" =>
+          DB.all("""
+          select board, origin, sum(things)::bigint as things, sum(links)::bigint as links, max(at) as at
+            from (select board, origin, count(*) as things, 0::bigint as links, max(updated_at) as at from graphboard.node group by board, origin
+                  union all
+                  select board, origin, 0, count(*), max(created_at) from graphboard.edge group by board, origin) x
+           group by board, origin order by max(at) desc, origin
+          """)
+      }
     end)
   end
 
@@ -908,12 +939,16 @@ defmodule Graphboard.Graph do
   defp lines_with(text, words),
     do: text |> String.split("\n") |> Enum.filter(&Names.has?(&1, words)) |> Enum.join("\n")
 
-  @doc "The kinds of things and links there are; `\"ends\"` is what a link may join, as pairs, where `nil` is anything."
+  @doc """
+  The kinds of things and links there are; `"ends"` is what a link may join, as pairs, where `nil` is anything. `"taken"` says that a
+  kind is of a published ontology (`Graphboard.Ontology`), of which there may be hundreds.
+  """
   def terms(principal),
     do:
       DB.as(principal, fn ->
         DB.all("""
-        select name, vocabulary, kind, parent, spread::float8 as spread, transitive, iri, about,
+        select name, vocabulary, kind, parent, spread::float8 as spread, transitive, iri, match, about,
+               exists (select from graphboard.vocabulary v where v.name = t.vocabulary and v.taken_at is not null) as taken,
                (select coalesce(jsonb_agg(jsonb_build_array(e.source, e.target) order by e.source, e.target), '[]') from graphboard.term_ends e where e.relation = t.name) as ends
           from graphboard.term t order by kind, name
         """)

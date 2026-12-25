@@ -40,7 +40,9 @@ In a project, `qwen mcp approve graphboard` lets it in. The last line is for bei
 | `act` | something that may be done about a thing, which `about` tells ([spec.md](spec.md#what-may-be-done-about-it)); an agent's waits for the yes of a person. Offered to those who may read a board that has turned an action on | proposes, or writes |
 
 - **Resources**: `graphboard://board/NAME`, `graphboard://thing/ID` and `graphboard://kinds` (what each kind of thing and link means).
-- **The kinds** are named in the description of `remember`; what they mean is in the resource, and in the error when one is wrong.
+- **The kinds** are named in the description of `remember`; what they mean is in the resource, and in the error when one is wrong. Kinds of
+  published ontologies are told only where a board that the agent may read can use them, at most 40 of a list by name
+  ([spec.md](spec.md#published-ontologies)).
 - **An event**, `board.changed` (`board`, and `mine` for what was written with one's own key too): one for each time that something was
   written, with the first 20 changes in words. It carries a cursor, so what came while an agent was away is had afterwards.
 

@@ -57,6 +57,8 @@ defmodule Graphboard.MCPTest do
            } = ask(ann, "server/discover")
 
     assert instructions =~ "Boards: anns#{n}."
+    # without the kinds of ontologies that other tests take: those have a bound of their own
+    {:ok, :ok} = Graphboard.Vocabulary.keep(ann["id"], "anns#{n}", ["work"])
     %{"tools" => tools} = ask(ann, "tools/list")
     assert ["recall", "about", "remember", "forget", "changes"] = Enum.map(tools, & &1["name"])
     assert ["recall", "about", "changes"] = for(t <- tools, t["annotations"]["readOnlyHint"], do: t["name"])
@@ -207,6 +209,65 @@ defmodule Graphboard.MCPTest do
         do: assert({200, %{"error" => %{"code" => -32602, "data" => %{"uri" => ^uri}}}, _} = read.(who, uri))
 
     assert [_, _] = ask(ann, "resources/templates/list")["resourceTemplates"]
+  end
+
+  test "kinds of an ontology are told where a board of one's own can use them, and no others", %{
+    owner: owner,
+    ann: ann,
+    bob: bob,
+    n: n
+  } do
+    ns = "http://example.org/told#{n}#"
+
+    file = """
+    @prefix owl: <http://www.w3.org/2002/07/owl#> .
+    @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+    <#{ns}> a owl:Ontology .
+    <#{ns}Glider#{n}> a owl:Class ; rdfs:comment "it glides" .
+    <#{ns}towedBy#{n}> a owl:ObjectProperty ; rdfs:domain <#{ns}Glider#{n}> .
+    #{for i <- 1..45, do: "<#{ns}Extra#{n}-#{100 + i}> a owl:Class .\n"}
+    """
+
+    {:ok, onto} = Graphboard.Ontology.read(owner, %{"file" => file, "vocabulary" => "told#{n}"})
+    {:ok, _} = Graphboard.Ontology.take(owner, onto, Enum.map(onto["terms"], & &1["iri"]))
+
+    # bob's board keeps to it; ann's keeps to others, and ann may not read bob's
+    {:ok, :ok} = Graphboard.Vocabulary.keep(bob["id"], "bobs#{n}", ["told#{n}"])
+    {:ok, :ok} = Graphboard.Vocabulary.keep(ann["id"], "anns#{n}", ["work"])
+
+    told = fn who ->
+      tools = ask(who, "tools/list")["tools"] |> Enum.find(&(&1["name"] == "remember")) |> JSON.encode!()
+
+      {200, %{"result" => %{"contents" => [%{"text" => resource}]}}, _} =
+        post(who, body("resources/read", %{"uri" => "graphboard://kinds"}))
+
+      wrong = %{"board" => "x", "things" => [%{"kind" => "Nope", "key" => "x"}]}
+      {:error, error} = tool(who, "remember", wrong)
+      {tools, resource, error}
+    end
+
+    {tools, resource, error} = told.(ann)
+
+    for text <- [tools, resource, error],
+        do: refute(text =~ ~r/Glider#{n}|towedBy#{n}|Extra#{n}|told#{n}/)
+
+    # and the name of one is no kind for them
+    assert {:error, why} =
+             tool(ann, "remember", %{"board" => "anns#{n}", "things" => [%{"kind" => "Glider#{n}", "key" => "g"}]})
+
+    assert why =~ "There is no kind of thing called Glider#{n}"
+
+    {tools, resource, error} = told.(bob)
+    assert tools =~ "Extra#{n}-101" and tools =~ "towedBy#{n}" and error =~ "Extra#{n}-101"
+    assert resource =~ "- Glider#{n}: it glides" and resource =~ "Extra#{n}-145"
+    # forty are named, the rest are in the resource
+    assert length(Regex.scan(~r/Extra#{n}-\d+|Glider#{n}(?=,| or)/, tools)) == 40
+    assert tools =~ ~r/or one of \d+ more in graphboard:\/\/kinds/
+
+    # a board that keeps to nothing may use all: whoever may read it is told
+    {:ok, _} = Access.board(ann["id"], "open#{n}")
+    {tools, resource, _} = told.(ann)
+    assert tools =~ "graphboard://kinds" and resource =~ "Glider#{n}"
   end
 
   test "a request is what its headers say, in a version that is spoken", %{ann: ann} do

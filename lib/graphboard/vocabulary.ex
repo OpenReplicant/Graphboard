@@ -18,47 +18,52 @@ defmodule Graphboard.Vocabulary do
   thing's activation it passes on, and `"transitive"` says that a to b and b to c is a to c. `"parent"` is a wider kind.
   """
   def add(by, given) do
-    terms = List.wrap(given["terms"])
-
-    DB.as(by, fn ->
-      with :ok <- check(given["name"], terms) do
-        DB.all(
-          """
-          insert into graphboard.vocabulary as v (name, iri, about) values ($1, $2, coalesce($3, ''))
-          on conflict (name) do update set iri = coalesce(excluded.iri, v.iri), about = coalesce($3, v.about)
-          """,
-          [given["name"], given["iri"], given["about"]]
-        )
-
-        # the wider kinds may come later in the same list, so they are set when all are there
-        for t <- terms do
-          DB.one(
-            """
-            insert into graphboard.term as t (name, kind, vocabulary, spread, transitive, iri, about)
-            values ($1, $2, $3, coalesce($4, 0.5), coalesce($5, false), $6, coalesce($7, ''))
-            on conflict (name) do update set spread = coalesce($4, t.spread), transitive = coalesce($5, t.transitive),
-                   iri = coalesce($6, t.iri), about = coalesce($7, t.about)
-             where t.vocabulary = $3 and t.kind = $2 returning name
-            """,
-            [t["name"], t["kind"], given["name"], t["spread"], t["transitive"], t["iri"], t["about"]]
-          ) || throw({:taken, t["name"]})
-        end
-
-        for %{"parent" => parent} = t <- terms,
-            do: DB.all("update graphboard.term set parent = $2 where name = $1", [t["name"], parent])
-
-        for %{"ends" => ends} = t <- terms do
-          DB.all("delete from graphboard.term_ends where relation = $1", [t["name"]])
-
-          for [source, target] <- ends,
-              do: DB.all("insert into graphboard.term_ends values ($1, $2, $3)", [t["name"], source, target])
-        end
-
-        %{"name" => given["name"], "terms" => length(terms)}
-      end
-    end)
+    DB.as(by, fn -> put(given) end)
   catch
     {:taken, name} -> {:error, "#{name} is there already, as another kind or in another vocabulary"}
+  end
+
+  @doc false
+  # as `add/2`, inside `DB.as/2`; a term that is another's is thrown as `{:taken, name}`
+  def put(given) do
+    terms = List.wrap(given["terms"])
+
+    with :ok <- check(given["name"], terms) do
+      DB.all(
+        """
+        insert into graphboard.vocabulary as v (name, iri, about) values ($1, $2, coalesce($3, ''))
+        on conflict (name) do update set iri = coalesce(excluded.iri, v.iri), about = coalesce($3, v.about)
+        """,
+        [given["name"], given["iri"], given["about"]]
+      )
+
+      # the wider kinds may come later in the same list, so they are set when all are there
+      for t <- terms do
+        DB.one(
+          """
+          insert into graphboard.term as t (name, kind, vocabulary, spread, transitive, iri, about)
+          values ($1, $2, $3, coalesce($4, 0.5), coalesce($5, false), $6, coalesce($7, ''))
+          on conflict (name) do update set spread = coalesce($4, t.spread), transitive = coalesce($5, t.transitive),
+                 iri = coalesce($6, t.iri), about = coalesce($7, t.about),
+                 match = case when $6 is null or $6 = t.iri then t.match end
+           where t.vocabulary = $3 and t.kind = $2 returning name
+          """,
+          [t["name"], t["kind"], given["name"], t["spread"], t["transitive"], t["iri"], t["about"]]
+        ) || throw({:taken, t["name"]})
+      end
+
+      for %{"parent" => parent} = t <- terms,
+          do: DB.all("update graphboard.term set parent = $2 where name = $1", [t["name"], parent])
+
+      for %{"ends" => ends} = t <- terms do
+        DB.all("delete from graphboard.term_ends where relation = $1", [t["name"]])
+
+        for [source, target] <- ends,
+            do: DB.all("insert into graphboard.term_ends values ($1, $2, $3)", [t["name"], source, target])
+      end
+
+      %{"name" => given["name"], "terms" => length(terms)}
+    end
   end
 
   @doc """
@@ -89,11 +94,24 @@ defmodule Graphboard.Vocabulary do
     end)
   end
 
-  @doc "The vocabularies: `name`, `iri`, `about`, how many `terms` each has, and the `boards` that keep to it, of those the caller may read."
+  @doc "The vocabularies that a board which `by` may read can use: those it keeps to, or all, where it keeps to none."
+  def usable(by) do
+    DB.as(by, fn ->
+      """
+      select v.name from graphboard.vocabulary v
+       where exists (select from graphboard.board b where not exists (select from graphboard.board_vocabulary k where k.board = b.id))
+          or exists (select from graphboard.board b join graphboard.board_vocabulary k on k.board = b.id where k.vocabulary = v.name)
+      """
+      |> DB.all()
+      |> Enum.map(& &1["name"])
+    end)
+  end
+
+  @doc "The vocabularies: `name`, `iri`, `about`, what an ontology was taken from, how many `terms` each has, and the `boards` that keep to it, of those the caller may read."
   def list(by) do
     DB.as(by, fn ->
       DB.all("""
-      select v.name, v.iri, v.about, (select count(*) from graphboard.term t where t.vocabulary = v.name) as terms,
+      select v.name, v.iri, v.about, v.builtin, v.version, v.licence, v.source, v.hash, v.taken_at, (select count(*) from graphboard.term t where t.vocabulary = v.name) as terms,
              (select coalesce(jsonb_agg(b.name order by b.name), '[]') from graphboard.board_vocabulary k join graphboard.board b on b.id = k.board
                where k.vocabulary = v.name) as boards
         from graphboard.vocabulary v order by v.name

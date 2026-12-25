@@ -171,6 +171,13 @@ defmodule Graphboard.StepTest do
     # the second wait is longer than the first
     assert DateTime.diff(failing["retry_at"], failing["error_at"], :millisecond) in 1_900..2_100
     put(c, ["b"])
+
+    # the stream shows it once no older write is open, and other tests write too
+    wait_for(fn ->
+      {:ok, %{"changes" => changes}} = Graphboard.Changes.since(c.ann["id"])
+      Enum.any?(changes, &(&1["data"]["key"] == "b"))
+    end)
+
     Agent.update(broken, fn _ -> false end)
     assert %{"failed" => 0, "handled" => 2, "retry_at" => nil} = idle(c.owner, name, "anns#{c.n}")
     # the last try had both, in order
@@ -304,6 +311,20 @@ defmodule Graphboard.StepTest do
     assert %{"handled" => 1, "read" => [%{"unread" => 1}]} = row(c.owner, name)
     DB.system(done, [name, 3, c.board])
     assert %{"handled" => 2, "read" => [%{"unread" => 0}]} = row(c.owner, name)
+  end
+
+  test "a step can be changed while its batches are written down", c do
+    name = step(c, &nothing/1)
+    grant(c, name, "read")
+    put(c, ["a"])
+    idle(c.owner, name, "anns#{c.n}")
+    done = "select graphboard.step_done($1, 1, $2::text::uuid, $3::text::xid8, $4, 1, 0)"
+
+    writer =
+      Task.async(fn -> for i <- 1..300, do: DB.system(done, [name, c.board, "9999999", 9_999_999 + i]) end)
+
+    for _ <- 1..300, do: assert({:ok, _} = Step.change(c.owner, name, %{"active" => true}))
+    Task.await(writer, 30_000)
   end
 
   test "the key comes from the environment, and a redirect is not followed with it", c do
