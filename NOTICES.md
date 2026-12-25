@@ -11,7 +11,7 @@ Apache-2.0, whose text is `/app/licenses/LICENSE`.
 | Part | Licence |
 | --- | --- |
 | Erlang/OTP and Elixir, in the release | Apache-2.0 |
-| bandit, phoenix, phoenix_html, phoenix_live_view, phoenix_pubsub, phoenix_template, thousand_island, websock, websock_adapter | MIT |
+| bandit, phoenix, phoenix_html, phoenix_live_view, phoenix_pubsub, phoenix_template, saxy, thousand_island, websock, websock_adapter | MIT |
 | db_connection, decimal, hpax, mime, plug, plug_crypto, postgrex, telemetry | Apache-2.0 |
 | [force-graph](https://github.com/vasturiano/force-graph) 1.52.1, in `priv/static` | MIT (`force-graph.LICENSE` beside it) |
 
