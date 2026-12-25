@@ -13,6 +13,8 @@
   const readable = name => name.replace(/_/g, " ").replace(/(?<=[a-z])(?=[A-Z])/g, " ").toLowerCase();
   // from this zoom on the links in sight are named, as far as there is room
   const NAMED = 1.2;
+  // with more links than this, arrows and stronger lines are only for what is chosen or pointed at: they cost too much per frame
+  const MANY = 1500;
   const q = s => document.querySelector(s);
   const icon = d => `<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
   const PLAY = icon("M5 3.2v9.6L12.6 8Z"), PAUSE = icon("M5.5 3.5v9m5-9v9");
@@ -38,7 +40,7 @@
         .linkColor(l => this.linkColour(l)).linkWidth(l => (this.touches(l) || this.fresh(l) || l === this.picked ? 1.8 : 0.6))
         // the head of a link stops at the edge of what it leads to
         .nodeVal(n => (this.size(n) / 4) ** 2).linkDirectionalArrowRelPos(1)
-        .linkDirectionalArrowLength(l => (this.g.zoom() > 0.7 || this.touches(l) ? 3.5 : 0))
+        .linkDirectionalArrowLength(l => (this.touches(l) || this.links.size <= MANY && this.g.zoom() > 0.7 ? 3.5 : 0))
         .linkDirectionalArrowColor(l => this.linkColour(l).replace(/[\d.]+\)$/, a => `${Math.min(1, parseFloat(a) * 3)})`))
         .linkLabel(l => this.about(l, false)).onLinkClick(l => this.pick(l))
         .onNodeClick(n => { this.pick(null); this.pushEvent("open", { id: n.id }); })
@@ -401,7 +403,7 @@
       if (this.touches(l)) return `rgba(${INK},.6)`;
       const h = Math.min(this.nodes.get(end(l.source))?.heat ?? 0, this.nodes.get(end(l.target))?.heat ?? 0);
       if (h > 0.03) return `rgba(${this.asked ? PERSON : AGENT},${0.2 + h * 0.6})`;
-      return `rgba(140,160,190,${this.asked || this.focus ? 0.045 : this.lit().size ? 0.085 : (l.status === "provisional" ? 0.5 : 1) * (this.g.zoom() >= NAMED ? 0.32 : 0.15)})`;
+      return `rgba(140,160,190,${this.asked || this.focus ? 0.045 : this.lit().size ? 0.085 : (l.status === "provisional" ? 0.5 : 1) * (this.g.zoom() >= NAMED && this.links.size <= MANY ? 0.32 : 0.15)})`;
     },
     label(n) { const d = el("div", { className: "hint" }); d.textContent = n.title ? `${n.name}: ${n.title}` : n.name; return d; },
     draw(n, c, k) {
