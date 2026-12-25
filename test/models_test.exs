@@ -8,7 +8,7 @@ defmodule Graphboard.ModelsTest do
 
   defp terms(by) do
     {:ok, terms} = Graph.terms(by["id"])
-    builtin = ~w(common concepts work papers systems people catalog bpmn openapi)
+    builtin = ~w(common concepts work papers systems people)
     Enum.map(terms, &Map.put(&1, "builtin", &1["vocabulary"] in builtin))
   end
 
@@ -495,5 +495,67 @@ defmodule Graphboard.ModelsTest do
         ] do
       assert_raise RuntimeError, ~r/#{why}/, fn -> Source.BPMN.model(text, "x") end
     end
+  end
+
+  test "OpenAPI: the API, its operations, and what they take and give", %{ann: ann, board: b} do
+    d = Source.OpenAPI.read(["test/fixtures/bakery.openapi.yaml", "oven"])
+    things = Map.new(d["nodes"], &{&1["key"], &1})
+
+    assert %{
+             "type" => "API",
+             "name" => "Oven service",
+             "props" => %{"version" => "2.1", "url" => "http://127.0.0.1:9000"}
+           } = things["oven"]
+
+    assert Enum.sort(Map.keys(things)) ==
+             ["oven", "oven#DELETE /loaves/{id}", "oven#GET /loaves", "oven#Loaf", "oven#NewLoaf", "oven#POST /loaves"]
+
+    assert %{"name" => "listLoaves", "props" => %{"parameters" => ["oven (query)"], "gives" => ["200: array of Loaf"]}} =
+             things["oven#GET /loaves"]
+
+    assert %{"props" => %{"deprecated" => true, "parameters" => ["id (path, required)"]}} =
+             things["oven#DELETE /loaves/{id}"]
+
+    assert things["oven#Loaf"]["props"] == %{"about" => "A loaf of bread", "fields" => ["flour", "weight", "baked"]}
+
+    links = for %{"source" => [_, a], "relation" => r, "target" => [_, c]} <- d["edges"], do: {a, r, c}
+    assert {"oven#GET /loaves", "response", "oven#Loaf"} in links
+    assert {"oven#POST /loaves", "request_body", "oven#NewLoaf"} in links
+    assert {"oven#POST /loaves", "part_of", "oven"} in links
+
+    assert hd(d["documents"])["text"] =~
+             "It can:\n- GET /loaves: What is in the oven\n- POST /loaves: Put a loaf in\n- DELETE /loaves/{id}: takeOut"
+
+    assert d["say"] == ["not followed, a reference to outside the file: 1 (https://example.org/x.yaml#/Gone)"]
+
+    assert {:ok, %{"nodes" => 6, "missing" => []}} = give(ann, b, d)
+    assert {:ok, %{"nodes" => 0, "edges" => 0, "documents" => 0}} = give(ann, b, d)
+  end
+
+  test "OpenAPI read again takes back an operation that is gone; what is not OpenAPI 3 is refused", c do
+    %{ann: ann, n: n} = c
+    name = "anns#{n}"
+    text = File.read!("test/fixtures/bakery.openapi.yaml")
+    file = tmp("oven.yaml", text)
+    assert load(ann["key"], name, ["openapi", file]) =~ "6 things"
+    [before, rest] = String.split(text, "  /loaves/{id}:")
+    [_, components] = String.split(rest, "components:")
+    File.write!(file, before <> "components:" <> components)
+    assert load(ann["key"], name, ["openapi", file]) =~ "gone, and forgotten: oven#DELETE /loaves/{id}"
+
+    for {bad, why} <- [
+          {~s({"swagger": "2.0", "paths": {}}), "not OpenAPI 3"},
+          {"[1, 2]", "not OpenAPI 3"},
+          {"{", "not JSON"},
+          {"openapi: [", "not YAML"}
+        ] do
+      assert_raise RuntimeError, ~r/#{why}/, fn -> Source.OpenAPI.model(bad, "x") end
+    end
+
+    # a reference that goes in a circle ends, and what is not shaped as it should be is passed over
+    odd =
+      ~s({"openapi": "3.1.0", "info": 3, "paths": {"/a": {"get": {"parameters": [{"$ref": "#/x"}], "responses": [1]}}}, "x": {"$ref": "#/x"}})
+
+    assert [%{"type" => "API"}, %{"type" => "Operation"}] = Source.OpenAPI.model(odd, "x")["nodes"]
   end
 end

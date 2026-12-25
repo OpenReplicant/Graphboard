@@ -102,7 +102,7 @@ Access is kept in Postgres (row security), so no interface can forget it.
 ## The ontology
 
 Which kinds there are depends on what is described, so they come in vocabularies (`priv/sql/014_concepts.sql`, `lib/graphboard/vocabulary.ex`), each
-after a published one: `common`, `concepts` (SKOS), `work` (DOAP), `papers` (Dublin Core), `systems` (a small part of SysML v2), `catalog` (Backstage), `bpmn` (BPMN 2.0). A term's `iri` is the
+after a published one: `common`, `concepts` (SKOS), `work` (DOAP), `papers` (Dublin Core), `systems` (a small part of SysML v2), `catalog` (Backstage), `bpmn` (BPMN 2.0), `openapi` (OpenAPI 3). A term's `iri` is the
 published term, where there is one that means the same.
 
 - **A board selects.** `POST /api/keep` names the vocabularies of a board, beside `common` and `concepts`; without it, a board may use all.
@@ -165,7 +165,7 @@ has its predicate, and the other values of a thing its properties; its name is i
 - **Nothing is guessed.** Only kinds that the board's vocabularies have; a link only between kinds it may join. A kind that came with Graphboard
   is meant by its IRI only when the names agree, since that IRI may be wider (`Decision` has that of `prov:Entity`). What is left out is counted
   and named. A kind for it can be taken from its ontology first (above).
-- **A thing's key is its IRI.** A blank node is known by what it says; one that says only its type is left out.
+- **A thing's key is its IRI.** (The kinds of `catalog`, `bpmn` and `openapi` are meant by their IRIs as those of ontologies are.) A blank node is known by what it says; one that says only its type is left out.
 - **What a board gives as Turtle comes back** with its kinds, keys, names, labels, properties, status and links. Not its documents, its
   provisional links or properties that are lists, which are not written.
 - **JSON-LD** only as far as it can be read without fetching: expanded form, or with the `@context` in the file. A context at an address,
@@ -202,6 +202,19 @@ activity, what a call activity calls and what a participant carries out are link
 - **A thing's key is `NAME#id`**, NAME being the file's, or a second word after the file. Read again under it, it takes back what it no longer says.
 - **Left out**, and said: annotations, groups, data inputs and outputs, resources. The drawing and a tool's own extensions are not looked at.
 - At most 5 MB, 50,000 elements and 100 deep, in UTF-8 or Latin-1. A file with a DTD is refused.
+
+## What a service offers
+
+`bin/graphboard-load URL openapi openapi.yaml billing` reads an OpenAPI 3 description in JSON or YAML
+(`lib/graphboard/source/openapi.ex`), into the board `systems`: the API (`API`), its operations (`Operation`: method, path, summary,
+parameters, what it takes and gives) and the named schemas that they take (`request_body`) and answer a success with (`response`). Each
+operation is `part_of` the API, and each, with the API and the list of what it can do, is a document.
+
+- **As deep as "what can this service do"**: a schema has the names of its fields, not their shapes. Errors are not linked.
+- **The API's key** is the word after the file, else the file's name; with the name of an API of a catalog it is the same thing.
+- **References** are followed within the file only; one to elsewhere is said. Swagger 2 is not read.
+- **Read again** under the same name, it takes back what it no longer says. A board that keeps to vocabularies needs `openapi` and `catalog`.
+- At most 20 MB and 5,000 operations.
 
 ## What is so, and what is expected
 

@@ -2,8 +2,9 @@
 -- that one's kind.
 set search_path = graphboard, public;
 
-insert into vocabulary (name, iri, about, builtin) values
-  ('bpmn', 'http://www.omg.org/spec/BPMN/20100524/MODEL', 'a process: its activities, events and gateways, and what flows between them (BPMN 2.0)', true)
+-- `taken_at`: from a published standard, so its kinds are listed where those of ontologies are, not in every conversation's tool list
+insert into vocabulary (name, iri, about, builtin, taken_at) values
+  ('bpmn', 'http://www.omg.org/spec/BPMN/20100524/MODEL', 'a process: its activities, events and gateways, and what flows between them (BPMN 2.0)', true, now())
   on conflict (name) do nothing;
 insert into term (name, kind, vocabulary, spread, iri, about)
 select t.name, t.kind, 'bpmn', 0.5, 'http://www.omg.org/spec/BPMN/20100524/MODEL#t' || t.local, t.about from (values

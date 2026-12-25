@@ -51,7 +51,9 @@ defmodule Graphboard.Source.RDF do
 
     builtin = for v <- ask.("/api/vocabularies"), v["builtin"], into: MapSet.new(), do: v["name"]
     name = Input.name(file, List.first(name))
-    data(Input.file!(file), name, Enum.map(terms, &Map.put(&1, "builtin", &1["vocabulary"] in builtin)))
+    # one that was taken from a standard has its exact IRI, also when it came with Graphboard
+    terms = Enum.map(terms, &Map.put(&1, "builtin", &1["vocabulary"] in builtin and !&1["taken"]))
+    data(Input.file!(file), name, terms)
   end
 
   @doc """

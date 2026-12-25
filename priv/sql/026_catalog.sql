@@ -2,8 +2,9 @@
 -- already. A name that another vocabulary has taken before stays that one's kind.
 set search_path = graphboard, public;
 
-insert into vocabulary (name, iri, about, builtin) values
-  ('catalog', 'https://backstage.io/docs/features/software-catalog/descriptor-format', 'a system as Backstage''s catalog describes it: what it is made of, who owns it and what it asks', true)
+-- `taken_at`: from a published standard, so its kinds are listed where those of ontologies are, not in every conversation's tool list
+insert into vocabulary (name, iri, about, builtin, taken_at) values
+  ('catalog', 'https://backstage.io/docs/features/software-catalog/descriptor-format', 'a system as Backstage''s catalog describes it: what it is made of, who owns it and what it asks', true, now())
   on conflict (name) do nothing;
 insert into term (name, kind, vocabulary, spread, iri, about)
 select t.name, t.kind, 'catalog', 0.5, 'https://backstage.io/docs/features/software-catalog/' || t.at, t.about from (values
