@@ -167,6 +167,31 @@ defmodule Graphboard.GraphTest do
         do: assert({:error, "ranking" <> _} = Graph.recall(ann["id"], "wombat", ranking: wrong))
   end
 
+  test "each ranking counts for as much as is asked, and not at all with 0", %{ann: ann, board: b, n: n} do
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "nodes" => [thing("saw#{n}")],
+        "documents" => [
+          %{"uri" => "about", "text" => "Sharpened in spring.", "about" => ["Thing", "saw#{n}"]},
+          %{"uri" => "says", "text" => "Quokka, quokka."}
+        ]
+      })
+
+    found = fn ranking ->
+      {:ok, %{"passages" => passages}} =
+        Graph.recall(ann["id"], "quokka saw#{n}", boards: ["anns#{n}"], ranking: ranking)
+
+      Enum.map(passages, & &1["uri"])
+    end
+
+    assert Enum.sort(found.(%{})) == ["about", "says"]
+    assert found.(%{"names" => 0}) == ["says"]
+    assert found.(%{"words" => 0}) == ["about"]
+    assert found.(%{"names" => 1, "words" => 10}) == ["says", "about"]
+    assert found.(%{"names" => 10, "words" => 0.5}) == ["about", "says"]
+    assert {:error, "ranking" <> _} = Graph.recall(ann["id"], "quokka", ranking: %{"alike" => -1})
+  end
+
   test "a document ties what it is about to what it names, provisionally, unless a source has said how", %{
     ann: ann,
     board: b,
