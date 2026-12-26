@@ -14,6 +14,8 @@ defmodule Graphboard do
   - `:owner` ("owner"), `:port` (8120) and `:bind` (`{127, 0, 0, 1}`);
   - `:embedder_url`, a server with OpenAI's `/v1/embeddings`, for recall by likeness, and `:embedder_model` (`Graphboard.Embedder`);
     `:embedder_wait` (5,000 ms), how long a recall waits at the most for one that says it is well; without one it goes by words and names alone;
+  - `:grader_url`, a server with `/v1/rerank`, which reads the first places of a recall once more, `:grader_model`, and `:grader_wait` (2,000 ms), how
+    long a recall waits for it at the most (`Graphboard.Grader`);
   - `:passage_chars` (1,200), about how long the passages of a document are that is added from now on;
   - `:time_zone` ("UTC"), such as "Europe/Berlin": where a day begins and ends, for what is due (`Graphboard.Expectation`);
   - `:extract`, for names and links that are found in texts: a list of settings (`Graphboard.Step.Extract.set/1`). Without it nothing is looked for;
@@ -47,6 +49,9 @@ defmodule Graphboard do
         embedder_url: nil,
         embedder_model: "qwen3-embedding-0.6b",
         embedder_wait: 5_000,
+        grader_url: nil,
+        grader_model: "grader",
+        grader_wait: 2_000,
         extract: nil,
         passage_chars: 1_200,
         time_zone: "UTC"
@@ -62,11 +67,12 @@ defmodule Graphboard do
 
     if opts[:companion], do: Application.put_env(:graphboard, :companion, opts[:companion])
 
-    for k <- [:embedder_wait, :passage_chars],
+    for k <- [:embedder_wait, :grader_wait, :passage_chars],
         not (is_integer(opts[k]) and opts[k] > 0),
         do: raise(ArgumentError, "#{inspect(k)} is a whole number above 0")
 
     Graphboard.Embedder.set(opts[:embedder_url], opts[:embedder_model], opts[:embedder_wait])
+    Graphboard.Grader.set(opts[:grader_url], opts[:grader_model], opts[:grader_wait])
     Graphboard.Step.Extract.set(opts[:extract])
     Application.put_env(:graphboard, :passage_chars, opts[:passage_chars])
     Application.put_env(:graphboard, :time_zone, opts[:time_zone])
