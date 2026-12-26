@@ -3,7 +3,7 @@ defmodule Graphboard.Graph do
   The graph: `add/3`, `recall/3`, `neighbours/3`, `view/4`, `gql/3`, each for a principal, who sees and changes only what they may
   (`Graphboard.DB.as/2`). `docs/spec.md` says what each promises.
   """
-  alias Graphboard.{Access, Action, DB, Embedder, Names}
+  alias Graphboard.{Access, Action, DB, Embedder, Grader, Names}
 
   # how recall ranks: the least and most that each number may be, and what it is when nobody says
   @ranking %{
@@ -14,7 +14,9 @@ defmodule Graphboard.Graph do
     "common" => {1, 100_000, 60},
     "words" => {0, 100, 1},
     "names" => {0, 100, 1},
-    "alike" => {0, 100, 1}
+    "alike" => {0, 100, 1},
+    "graded" => {0, 100, 0},
+    "graded_k" => {1, 1_000, 5}
   }
   # the most that is read of a heading, which is kept with each passage under it, and of a question
   @heading 200
@@ -403,7 +405,9 @@ defmodule Graphboard.Graph do
   and `:ranking`, for whoever compares ways to rank: a map of any of `"k1"` (1.2) and `"b"` (0.75), BM25's numbers for a word that is repeated and for a
   long passage; `"rrf_k"` (20), how little the first places count above the later ones when the rankings are joined; `"depth"` (60), how many places of
   each ranking count; `"common"` (60), in how many passages a name may be and still tell which are meant; and `"words"`, `"names"` and `"alike"` (1 each), how
-  much each of the rankings counts beside the others, 0 for not at all.
+  much each of the rankings counts beside the others, 0 for not at all. `"graded"` (0) is how many of the first places are read once more, each beside
+  the question, by a grader (`Graphboard.Grader`), whose order is then joined with this one; `"graded_k"` (5) is `"rrf_k"` of that. Without a grader
+  that answers in time, the order stays.
   Of the question the first 4,000 characters are read.
   """
   def recall(principal, query, opts \\ []) do
@@ -416,13 +420,13 @@ defmodule Graphboard.Graph do
           not match?(%{^k => {least, most, _}} when is_number(v) and v >= least and v <= most, @ranking),
           do: k
 
-    whole = for k <- ~w(rrf_k depth common), v = given[k], not is_integer(v), do: k
+    whole = for k <- ~w(rrf_k depth common graded graded_k), v = given[k], not is_integer(v), do: k
 
     if wrong ++ whole == [],
       do: {:ok, Map.new(@ranking, fn {k, {_, _, usual}} -> {k, given[k] || usual} end)},
       else:
         {:error,
-         "ranking has k1 (0 to 10), b (0 to 1), words, names and alike (0 to 100), and as whole numbers rrf_k, depth (1 to 1000) and common"}
+         "ranking has k1 (0 to 10), b (0 to 1), words, names and alike (0 to 100), and as whole numbers rrf_k, graded_k, depth (1 to 1000), graded (0 to 100) and common"}
   end
 
   defp ranking(_), do: {:error, "ranking is a map of numbers"}
@@ -431,7 +435,42 @@ defmodule Graphboard.Graph do
     query = String.slice(query, 0, @question)
     # before the transaction, which would hold a connection while it waits
     vector = Embedder.question(query)
+    limit = opts[:limit] || 8
+    graded = if Grader.url(), do: ranking["graded"], else: 0
+    opts = Keyword.put(opts, :limit, max(limit, graded))
 
+    with {:ok, %{"passages" => passages} = found} <- found(principal, query, opts, ranking, vector) do
+      # and this one after it, for the same reason
+      {:ok, %{found | "passages" => passages |> graded(query, graded, ranking["graded_k"]) |> Enum.take(limit)}}
+    end
+  end
+
+  # the first `most` in the order that joins their own with the grader's
+  defp graded(passages, _, 0, _), do: passages
+
+  defp graded(passages, query, most, k) do
+    {first, rest} = Enum.split(passages, most)
+
+    case Grader.grades(query, Enum.map(first, & &1["text"])) do
+      nil ->
+        passages
+
+      grades ->
+        first
+        |> Enum.zip(grades)
+        |> Enum.with_index(1)
+        |> Enum.sort_by(fn {{_, grade}, _} -> -grade end)
+        |> Enum.with_index(1)
+        |> Enum.map(fn {{{passage, _}, own}, by_grade} ->
+          {%{passage | "score" => 1 / (k + own) + 1 / (k + by_grade)}, own}
+        end)
+        |> Enum.sort_by(fn {passage, own} -> {-passage["score"], own} end)
+        |> Enum.map(&elem(&1, 0))
+        |> Kernel.++(rest)
+    end
+  end
+
+  defp found(principal, query, opts, ranking, vector) do
     DB.as(principal, fn ->
       boards = Access.among(opts[:boards], opts[:visibility])
       named = query |> Names.in_text() |> Enum.filter(&(opts[:visibility] == nil or &1["on"] in boards))
@@ -466,7 +505,7 @@ defmodule Graphboard.Graph do
             from best join graphboard.passage p on p.id = best.id join graphboard.document d on d.id = p.document join graphboard.board b on b.id = p.board
            order by best.score desc, p.id
           """,
-          [query, Enum.map(named, & &1["id"]), boards, opts[:limit] || 8, alike, opts[:per_document]] ++
+          [query, Enum.map(named, & &1["id"]), boards, opts[:limit], alike, opts[:per_document]] ++
             Enum.map(~w(k1 b rrf_k depth common words names alike), &ranking[&1])
         )
 

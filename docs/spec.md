@@ -581,6 +581,9 @@ after 3 to 5 s; with the server stopped, a change was in the graph 7 s after the
 
 The step `embed` gives each passage a vector, one at a time, on the boards where it may write. A recall asks the embedder for the question's vector, if
 its `/health` says that it is there, and waits 5 s at most (it may have to wake); without it, words and names answer alone. The 60 nearest passages are a third ranking beside those two, joined by reciprocal rank. How much each of the three counts can be asked for (`ranking`: `words`, `names`, `alike`), 1 each otherwise.
+A recall may ask for its first places to be read once more by a grader (`ranking`: `graded`, how many), a small model that takes the question and a passage together
+(`GRAPHBOARD_GRADER_URL`). Its order and the recall's are joined by reciprocal rank. It is asked outside the transaction, waited for 2 s at most, and left out when it is away.
+The passages go to that server, so it should be one you trust with all that the caller may read.
 Whoever may read fewer than 20,000 passages has each of them compared (0.05 s for 6,600). Above that the index (HNSW) is used, which holds everyone's passages
 and drops afterwards what may not be read; it goes on looking until it has 60, but a few that lie far from all others may be missed.
 

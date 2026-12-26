@@ -15,6 +15,9 @@
 | `GRAPHBOARD_EMBEDDER_URL` | a server with OpenAI's `/v1/embeddings` | recall goes by words and names |
 | `GRAPHBOARD_EMBEDDER_MODEL` | the model asked for there | `qwen3-embedding-0.6b` |
 | `GRAPHBOARD_EMBEDDER_WAIT` | the most that a recall waits for it, ms | 5000 |
+| `GRAPHBOARD_GRADER_URL` | a server with `/v1/rerank`, such as llama.cpp with `--rerank` | nothing is graded |
+| `GRAPHBOARD_GRADER_MODEL` | the model asked for there | `grader` |
+| `GRAPHBOARD_GRADER_WAIT` | the most that a recall waits for it, ms | 2000 |
 | `GRAPHBOARD_EXTRACT` | `names` or `links`: what is looked for in texts, with a model or without ([steps.md](steps.md#built-in) has the settings that go with it) | nothing is looked for |
 | `GRAPHBOARD_PASSAGE_CHARS` | about how long a passage is, for what is added from then on | 1200 |
 
@@ -24,6 +27,9 @@ The superuser is used only while the server starts; after that the server has a 
 **Likeness.** The vectors have 1,024 numbers, as llama.cpp gives them with Qwen3-Embedding-0.6B. With `GRAPHBOARD_EMBEDDER_URL` set there is a
 step `embed`; give it `write` on the boards that recall should search by likeness. A recall asks the server's `/health` first: when it is away or
 still starting, words and names answer alone, at once.
+
+**Grading.** With `GRAPHBOARD_GRADER_URL` set, a recall that asks for it (`"ranking": {"graded": 30}`) has its first 30 passages read once more, each beside
+the question, by a small model, and that order is joined with its own. The model is one made for this, a reranker. When it is away or too late, the order stays.
 
 **People.** Under your name on the page (`/people`) you choose a password, give others access to your boards, and add people, agents and roles.
 
