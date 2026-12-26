@@ -42,7 +42,7 @@ With Docker, add `-f db/Containerfile` and `-f Containerfile` to the two builds.
 ## Reading your own files in
 
 `bin/graphboard-load URL SOURCE ...` reads over the API, with the key of somebody who may write in `GRAPHBOARD_KEY`. It needs Elixir 1.18 here,
-and `mix deps.get` once. The sources are `git`, `decisions`, `ledger`, `folder` and `sysml`; `lib/graphboard/load.ex` says what each takes.
+and `mix deps.get` once. The sources are `git`, `decisions`, `ledger`, `folder`, `sysml`, `rdf`, `catalog`, `bpmn` and `openapi`; `lib/graphboard/load.ex` says what each takes.
 
 A folder of papers (PDF, Word, text, Markdown), saved mails (.eml) and spreadsheets (.xlsx, .csv, .tsv) is best read through the image, which
 has what that needs and sees nothing of your files but the folder:
@@ -56,6 +56,9 @@ and takes in each change within seconds. The files must be readable to user 1000
 `--userns=keep-id:uid=1000,gid=1000` on a `podman run` makes that user you.
 
 What a service's API holds becomes tables in such a folder with `connect/` ([spec.md](spec.md#what-a-service-holds)).
+
+A scanner of dependencies names orjson in `connect/requirements.txt`: its releases up to 3.13.0, the newest, have flaws. dlt 1.33.0 requires it
+to be installed, and the connector does not load it: `connect.py` and the image tell dlt to use simplejson (`DLT_USE_JSON`).
 
 ## Using it
 

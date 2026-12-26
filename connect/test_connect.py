@@ -138,6 +138,27 @@ class Connect(Base):
         with self.assertRaisesRegex(ValueError, "not a name"):
             connect.once(self.settings, self.folder)
 
+    def test_without_a_key_too_no_other_address_is_asked(self):
+        other = serve(self)                         # stands for what only this machine or its network reaches
+        there = f"http://127.0.0.1:{other.server_port}/inner"
+        for name, pages in (("a redirect", {"/orders": (302, {}, there)}),
+                            ("a next page", {"/orders": (200, [order(1)], "/more"), "/more": (302, {}, there)})):
+            with self.subTest(name):
+                ASKED.clear()
+                PAGES.clear()
+                PAGES.update(pages)
+                code, out = self.run_it(self.settings)
+                self.assertEqual(code, 1)
+                self.assertIn("not followed:", out)
+                self.assertEqual([a for a in ASKED if a[0] == other.server_port], [])
+                self.assertFalse((self.folder / "orders.csv").exists())
+
+    def test_outside_the_image_too_orjson_is_not_loaded(self):
+        env = {k: v for k, v in os.environ.items() if k != "DLT_USE_JSON"}
+        ask = "import sys, connect; from dlt.common.json import json; print(json._impl_name, 'orjson' in sys.modules)"
+        done = subprocess.run([sys.executable, "-c", ask], cwd=Path(connect.__file__).parent, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.stdout.split(), ["simplejson", "False"], done.stderr)
+
     def test_nobody_else_is_asked(self):
         asked, real = set(), socket.getaddrinfo
 

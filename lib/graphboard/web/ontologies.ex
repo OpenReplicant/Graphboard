@@ -1,6 +1,6 @@
 defmodule Graphboard.Web.Ontologies do
   @moduledoc """
-  The vocabularies in use, which of them each board keeps to, and the catalog of published ontologies (`Graphboard.Ontology`), from
+  The ontologies (vocabularies) in use, which of them each board keeps to, and the catalog of published ontologies (`Graphboard.Ontology`), from
   which an admin takes what is wanted. Others may look. What is read from a file or a repository is shown as text, never as a link.
   """
   use Phoenix.LiveView
@@ -11,15 +11,16 @@ defmodule Graphboard.Web.Ontologies do
   @shown 200
 
   @impl true
-  def mount(_params, %{"principal" => id}, socket) do
+  def mount(params, %{"principal" => id}, socket) do
     me = Access.me(id)
 
     socket =
       socket
-      |> assign(page_title: "Ontologies", me: me, note: nil, words: "", topic: "", open: nil, asked: nil)
+      |> assign(page_title: "Ontologies", me: me, note: nil, words: "", topic: "", open: nil, asked: nil, at: nil)
       |> assign(preview: nil, onto: nil, reading: nil, found: nil, searched: nil, forms: 0)
       |> load()
       |> catalog()
+      |> asked_for(params)
 
     socket =
       if me["admin"],
@@ -30,6 +31,19 @@ defmodule Graphboard.Web.Ontologies do
   end
 
   defp me(s), do: s.assigns.me["id"]
+
+  # a kind that another page leads to: the terms of its ontology are open at it
+  defp asked_for(s, %{"term" => name}) do
+    with {:ok, all} <- Graphboard.Graph.terms(me(s)),
+         %{"vocabulary" => vocabulary} <- Enum.find(all, &(&1["name"] == name)),
+         {:ok, terms} <- Ontology.terms(me(s), vocabulary) do
+      assign(s, open: {vocabulary, terms}, at: name)
+    else
+      _ -> s
+    end
+  end
+
+  defp asked_for(s, _), do: s
 
   defp load(s) do
     {:ok, vocabularies} = Vocabulary.list(me(s))
@@ -72,7 +86,7 @@ defmodule Graphboard.Web.Ontologies do
 
     text =
       if names == [],
-        do: "#{board} may use every vocabulary now.",
+        do: "#{board} may use every ontology now.",
         else: "#{board} keeps to #{Enum.join(names, ", ")} now, beside common and concepts."
 
     {:noreply, done(s, Vocabulary.keep(me(s), board, names), text)}
@@ -295,7 +309,7 @@ defmodule Graphboard.Web.Ontologies do
       <.preview :if={@preview} p={@preview} />
 
       <section class="card" id="in-use">
-        <h2>Vocabularies in use</h2>
+        <h2>Ontologies in use</h2>
         <ul class="rows">
           <li :for={v <- @vocabularies} id={"v-#{v["name"]}"}>
             <span class="who">{v["name"]}</span>
@@ -325,8 +339,12 @@ defmodule Graphboard.Web.Ontologies do
             </p>
             <table :if={@open && elem(@open, 0) == v["name"]} class="more terms">
               <tr><th>Term</th><th>Kind</th><th>Narrower than, or joins</th><th>Used</th></tr>
-              <tr :for={t <- elem(@open, 1)}>
-                <td title={if t["match"], do: "#{t["match"]}: #{t["iri"]}", else: t["iri"]}>{t["name"]}</td>
+              <tr :for={t <- elem(@open, 1)} id={"term-#{t["name"]}"} class={t["name"] == @at && "at"}>
+                <td>
+                  <b>{t["name"]}</b>
+                  <div :if={t["about"] not in [nil, ""]} class="quiet">{t["about"]}</div>
+                  <div :if={t["iri"]} class="quiet">{if t["match"], do: "#{t["match"]}: "}{t["iri"]}</div>
+                </td>
                 <td>{t["kind"]}</td>
                 <td>{if t["kind"] == "thing", do: t["parent"], else: ends(t["ends"])}</td>
                 <td>{t["used"]}</td>
@@ -437,7 +455,7 @@ defmodule Graphboard.Web.Ontologies do
       <h2>{@p.title}</h2>
       <p class="quiet">
         {@p.iri}<br />Version {@p.version}. Licence: {String.slice(@p.licence, 0, 300)}<br />
-        To be the vocabulary <b>{@p.vocabulary}</b>. {length(@p.terms)} terms in {@p.triples} triples; left out: {@p.left_out["value properties"]}
+        To be the ontology <b>{@p.vocabulary}</b>. {length(@p.terms)} terms in {@p.triples} triples; left out: {@p.left_out["value properties"]}
         properties whose values are texts or numbers, and {@p.left_out["other things declared"]} other things declared.
       </p>
       <div :if={@p.differs} class="differs">

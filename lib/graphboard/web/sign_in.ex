@@ -153,7 +153,7 @@ defmodule Graphboard.Web.SignIn do
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Sign in to Graphboard</title>
+        <title>Sign in · Graphboard</title>
         <link rel="icon" href="data:," />
         <link rel="stylesheet" href="/assets/app.css" />
       </head>
@@ -161,6 +161,10 @@ defmodule Graphboard.Web.SignIn do
         <main class="sign-in">
           <form method="post" action="/sign-in" class="card">
             <h1>Graphboard</h1>
+            <p class="quiet">
+              A graph that people and programs share. At the first start the name is <code>owner</code>; with Compose its key is shown by
+              <code>docker compose exec graphboard cat /secrets/owner</code>.
+            </p>
             <p :if={@why} class="wrong" role="alert">{said(@why)}</p>
             <label>Name <input name="name" value={@name} autocomplete="username" autocapitalize="none" required autofocus={@name == ""} /></label>
             <label>

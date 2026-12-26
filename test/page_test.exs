@@ -56,7 +56,8 @@ defmodule Graphboard.PageTest do
       assert %{"layout" => "lanes", "groups" => [%{"title" => "depends on this", "column" => 0}, %{"id" => "this"}]} =
                map
 
-      assert map["links"] == [%{"from" => "in:depends_on", "to" => elm}]
+      assert [%{"from" => "in:depends_on", "to" => ^elm, "label" => "depends on", "title" => told}] = map["links"]
+      assert told =~ "oak" and told =~ "depends on" and told =~ "ontology: common"
       assert Enum.map(map["parts"], & &1["id"]) == [elm, oak]
       # it stays so for the next one that is opened
       render_click(page, "open", %{"id" => oak})
@@ -65,6 +66,49 @@ defmodule Graphboard.PageTest do
       assert %{"layout" => "rings", "links" => [%{"from" => ^oak, "to" => ^elm}]} = laid(page)
       refute render_click(page, "laid", %{"as" => "graph"}) =~ ~s(id="laid")
     end
+  end
+
+  test "links of two kinds between the same two are one line that names both, and a kind can be hidden", %{
+    ann: ann,
+    board: b,
+    n: n,
+    oak: oak,
+    elm: elm
+  } do
+    {:ok, _} = Graph.add(ann["id"], b, %{"edges" => [link("oak#{n}", "refers_to", "elm#{n}")]})
+    page = open(ann)
+    render_click(page, "open", %{"id" => oak})
+    page |> element("#thing button", "Web") |> render_click()
+
+    assert [%{"from" => ^oak, "to" => ^elm, "label" => "depends on, refers to", "title" => told}] = laid(page)["links"]
+    assert told =~ "depends on" and told =~ "refers to" and told =~ "http://purl.org/dc/terms/requires"
+
+    assert has_element?(page, ~s(#thing h3 a[href="/ontologies?term=refers_to#term-refers_to"]), "refers to")
+    assert has_element?(page, ~s(#links button[aria-pressed="true"]), "refers to")
+
+    page |> element("#links button", "refers to") |> render_click()
+    assert_push_event(page, "unlink", %{kinds: ["refers_to"]})
+    assert [%{"label" => "depends on"}] = laid(page)["links"]
+    assert has_element?(page, ~s(#links button[aria-pressed="false"]), "refers to")
+
+    {:ok, onto, html} = ann |> browser() |> get("/ontologies?term=depends_on") |> live()
+    assert html =~ "Ontologies in use"
+    assert has_element?(onto, "tr#term-depends_on.at", "http://purl.org/dc/terms/requires")
+  end
+
+  test "a question that only texts answer says so, and the tab says where one is", %{ann: ann, board: b, n: n} do
+    {:ok, _} =
+      Graph.add(ann["id"], b, %{
+        "documents" => [
+          %{"uri" => "memo#{n}", "title" => "Memo", "text" => "The kettle#{n} is descaled on Fridays."}
+        ]
+      })
+
+    page = open(ann)
+    assert page_title(page) =~ "Graph · Graphboard"
+    render_change(page, "ask", %{"query" => "when is the kettle#{n} descaled?"})
+    assert_push_event(page, "asked", %{ids: [], texts: texts})
+    assert texts > 0
   end
 
   describe "what is active" do

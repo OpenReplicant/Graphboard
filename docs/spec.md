@@ -279,8 +279,9 @@ a folder, which `watch folder` keeps in step with a board. The two meet in the f
 
     podman run ... -v ./key:/run/secrets/key:ro ...
 
-- **The key goes to one address**: that of `base_url` (that of `access_token_url` for the secret of OAuth2), over https only, but on this machine. A redirect or a next page at another scheme, host or
-  port is not followed, and the read fails.
+- **One address is asked**: that of `base_url` (that of `access_token_url` for the secret of OAuth2), with a key or without. A redirect or a next page at another scheme, host or
+  port is not followed, and the read fails. So what a service answers does not send the connector to something else on your network.
+- **A key goes over https only**, but on this machine.
 - **A key is printed nowhere**: no answer of a service is printed, what is printed of a failure has the key struck out, and when the key comes back in a row, nothing is written.
 - A sign-in that needs a person in a browser (OAuth2 with a redirect) is not there. An API key goes in a header, never in the address.
 

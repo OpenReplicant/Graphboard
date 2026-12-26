@@ -304,7 +304,7 @@ defmodule Graphboard.Ontology do
         {:ok, had["name"]}
 
       Enum.any?(all, &(&1["name"] == onto["vocabulary"])) ->
-        {:error, "there is a vocabulary #{onto["vocabulary"]} already, of something else: give it another name"}
+        {:error, "there is an ontology #{onto["vocabulary"]} already, of something else: give it another name"}
 
       true ->
         {:ok, onto["vocabulary"]}

@@ -52,7 +52,7 @@ defmodule Graphboard.OntologyPageTest do
     page |> form("#own form[phx-submit=file]", %{"vocabulary" => "fp#{n}"}) |> render_submit()
     html = render_async(page, 5_000)
 
-    assert html =~ "To be the vocabulary" and html =~ "fp#{n}"
+    assert html =~ "To be the ontology" and html =~ "fp#{n}"
     assert html =~ "Port is there already"
     # what a file says is text
     assert html =~ "&lt;script&gt;alert(1)&lt;/script&gt;"

@@ -123,6 +123,9 @@ defmodule Graphboard.AccessTest do
     {:ok, things} = Graph.things(bob["id"], [id], [])
     {:ok, said} = Graph.said(bob["id"], id)
 
+    {:ok, kinds} = Graph.link_kinds(bob["id"], ["anns#{n}"])
+    assert kinds == [] == (believed == nil)
+
     # what the page of sources and the page beside a thing read
     {:ok, writers} = Graph.writers(bob["id"])
     assert inspect(writers, limit: :infinity) =~ board_of(id) == (believed != nil)

@@ -7,8 +7,12 @@ The first tagged release.
 - The graph on Postgres 17 with pgvector and pgGraph: boards, things, links and documents, kept apart by row security.
 - Recall by words, names and, with an embedder, likeness; neighbours, views, GQL queries, and every change in order.
 - A thing that is open can be laid out with what it is linked to: in lanes by kind of link, as a web, or in rings. Drawn by G6 5.1.1.
+- Links say what they are: named along the line, with an arrow, in the graph and laid out; what a kind means and its ontology by the
+  pointer, and its entry on `Ontologies` a click away. Kinds of links can be hidden.
 - A list of what is to be done: `Todo`, with actions that a board turns on, so that an agent proposes and a person says yes.
-- The connector reads JSON with simplejson: every orjson up to 3.13.0, the newest, can write past its buffer.
+- The connector reads JSON with simplejson: every orjson up to 3.13.0, the newest, can write past its buffer. It sets that itself, in the image or
+  out of it. A scanner still names orjson, since dlt 1.33.0 requires it to be installed.
+- The connector asks the address of `base_url` alone, also without a key: a redirect or a next page to another is not followed.
 - A new release of an Elixir package is taken when it is a week old, or after the wait in `HEX_COOLDOWN`.
 - The live page, sign-in, and `/people` for access and keys; a chat of another program can be beside the graph.
 - MCP for agents, with an event when a board changes.

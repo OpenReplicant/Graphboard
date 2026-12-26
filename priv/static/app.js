@@ -64,7 +64,7 @@
   addEventListener("keydown", e => {
     if (e.key === "/" && !typing(e.target) && !e.ctrlKey && !e.metaKey && q("#ask")) { e.preventDefault(); q("#ask input").focus(); }
     if (e.key !== "Escape" || !q("#stage") || q("#beside")?.contains(e.target)) return;
-    const open = q("#me[open] summary") ?? q("#time:not([hidden]) [data-time=close]") ?? q(".side .close");
+    const open = q("#unpick") ?? q("#me[open] summary") ?? q("#time:not([hidden]) [data-time=close]") ?? q(".side .close");
     const ask = q("#ask input");
     if (open) open.click();
     else if (ask.value) window.clearAsked();

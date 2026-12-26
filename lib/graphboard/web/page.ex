@@ -5,6 +5,7 @@ defmodule Graphboard.Web.Page do
   another program (`Graphboard.Web.Companion`). Everything is read as whoever signed in.
   """
   use Phoenix.LiveView
+  alias Phoenix.LiveView.JS
   alias Graphboard.{Access, Action, Changes, Glow, Graph, News}
   alias Graphboard.Web.{Companion, Known, Laid}
 
@@ -30,12 +31,13 @@ defmodule Graphboard.Web.Page do
     {:ok,
      socket
      |> assign(
-       page_title: "Graphboard",
+       page_title: "Graph",
        me: Access.me(id),
        beside: Companion.beside(id),
        beside?: false,
        boards: boards,
        hidden: [],
+       unlinked: [],
        query: "",
        found: nil,
        open: nil,
@@ -63,8 +65,8 @@ defmodule Graphboard.Web.Page do
     else
       {:ok, found} = Graph.recall(s.assigns.me["id"], query, boards: shown(s), limit: 6)
 
-      {:noreply,
-       s |> assign(query: query, found: found) |> push_event("asked", %{ids: Enum.map(found["named"], & &1["id"])})}
+      asked = %{ids: Enum.map(found["named"], & &1["id"]), texts: length(found["passages"])}
+      {:noreply, s |> assign(query: query, found: found) |> push_event("asked", asked)}
     end
   end
 
@@ -126,6 +128,14 @@ defmodule Graphboard.Web.Page do
   def handle_event("board", %{"name" => name}, s) do
     hidden = if name in s.assigns.hidden, do: List.delete(s.assigns.hidden, name), else: [name | s.assigns.hidden]
     {:noreply, s |> assign(hidden: hidden) |> legend() |> push_event("hide", %{boards: hidden})}
+  end
+
+  # the links of one kind, out of the picture and back
+  def handle_event("link_kind", %{"name" => name}, s) do
+    unlinked =
+      if name in s.assigns.unlinked, do: List.delete(s.assigns.unlinked, name), else: [name | s.assigns.unlinked]
+
+    {:noreply, s |> assign(unlinked: unlinked) |> push_event("unlink", %{kinds: unlinked})}
   end
 
   # the list of what changed, over what is open
@@ -232,7 +242,13 @@ defmodule Graphboard.Web.Page do
   defp legend(s) do
     {:ok, kinds} = Graph.kinds(s.assigns.me["id"], shown(s))
     {own, alike} = Enum.split_with(kinds, &(&1 in @coloured))
+    s = linked(s)
     if length(alike) > 5, do: assign(s, kinds: own, alike: alike), else: assign(s, kinds: kinds, alike: [])
+  end
+
+  defp linked(s) do
+    {:ok, links} = Graph.link_kinds(s.assigns.me["id"], shown(s))
+    assign(s, links: links)
   end
 
   defp changed(changes, s) do
@@ -255,6 +271,8 @@ defmodule Graphboard.Web.Page do
     # what was made before the time that is asked for may be told only now
     since = s.assigns.since
     kept = if since, do: Enum.filter(changes, &(DateTime.compare(&1["at"], since) != :lt)), else: changes
+
+    s = if edges == [] and gone == [], do: s, else: linked(s)
 
     s =
       s
@@ -307,7 +325,8 @@ defmodule Graphboard.Web.Page do
     with {:ok, %{"nodes" => [%{"id" => id} = node | near], "edges" => edges}} <-
            Graph.neighbours(me, [id], hops: 1, limit: 300),
          {:ok, said} <- Graph.said(me, id),
-         {:ok, actions} <- Action.for_thing(me, id) do
+         {:ok, actions} <- Action.for_thing(me, id),
+         {:ok, terms} <- Graph.terms(me) do
       by_id = Map.new(near, &{&1["id"], &1})
 
       links =
@@ -325,8 +344,13 @@ defmodule Graphboard.Web.Page do
       # until it is read anew, what was known of the same thing stays
       known = with %{node: %{"id" => ^id}, known: known} <- s.assigns.open, do: known, else: (_ -> nil)
 
+      used = MapSet.new(edges, & &1["relation"])
+      kinds = for t <- terms, t["name"] in used, into: %{}, do: {t["name"], t}
+
       s
-      |> assign(open: %{node: node, links: links, edges: edges, said: said, actions: actions, known: known})
+      |> assign(
+        open: %{node: node, links: links, edges: edges, kinds: kinds, said: said, actions: actions, known: known}
+      )
       |> start_async(:known, fn -> {id, Known.read(me, node)} end)
       |> push_event("focus", %{id: id})
     else
@@ -345,7 +369,7 @@ defmodule Graphboard.Web.Page do
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="csrf-token" content={Plug.CSRFProtection.get_csrf_token()} />
-        <.live_title>{assigns[:page_title]}</.live_title>
+        <.live_title suffix=" · Graphboard">{assigns[:page_title]}</.live_title>
         <link rel="icon" href="data:," />
         <link :if={@beside[:style]} rel="stylesheet" href={"/companion/" <> @beside.style} />
         <link rel="stylesheet" href="/assets/app.css" />
@@ -402,8 +426,8 @@ defmodule Graphboard.Web.Page do
               type="search"
               name="query"
               value={@query}
-              placeholder="Ask, or name something"
-              aria-label="Ask, or name something"
+              placeholder="Ask or search"
+              aria-label="Ask or search"
               phx-debounce="250"
               autocomplete="off"
               autofocus={!@beside}
@@ -439,11 +463,20 @@ defmodule Graphboard.Web.Page do
           </article>
         </section>
 
-        <Laid.map :if={@open && @laid} open={@open} as={@laid} />
+        <section :if={Enum.all?(@boards, &(&1["nodes"] == 0)) and !@found} class="fill panel" aria-label="How to begin">
+          <p>Graphboard shows what people and agents know as things and the links between them. There is nothing here yet.</p>
+          <p>
+            Fill it from <.link navigate="/sources">Sources</.link>, or load
+            <a href="https://github.com/OpenReplicant/Graphboard#start" target="_blank" rel="noreferrer">the sample</a>
+            to look around.
+          </p>
+        </section>
+
+        <Laid.map :if={@open && @laid} open={@open} as={@laid} unlinked={@unlinked} />
 
         <aside :if={@open} id="thing" class="side panel" aria-label="The thing that is open">
           <button class="close" phx-click="close" aria-label="Close"><.icon name="close" /></button>
-          <p class={"kind k-#{@open.node["type"]}"}>{words(@open.node["type"])}<span :if={@open.node["status"] == "provisional"}>, provisional</span></p>
+          <p class={"kind k-#{@open.node["type"]}"}><a href={term(@open.node["type"])}>{words(@open.node["type"])}</a><span :if={@open.node["status"] == "provisional"}>, provisional</span></p>
           <h2>{@open.node["name"]}</h2>
           <p :if={title = Graph.title(@open.node)} class="title">{title}</p>
           <p :if={@open.links != []} class="choose" role="group" aria-label="How it is shown">
@@ -465,7 +498,7 @@ defmodule Graphboard.Web.Page do
           </section>
           <Known.section :if={@open.known} known={@open.known} id={@open.node["id"]} />
           <section :for={{relation, out?, near} <- @open.links}>
-            <h3>{if out?, do: words(relation), else: "#{words(relation)} this"} <span class="count">{length(near)}</span></h3>
+            <h3><a href={term(relation)}>{words(relation)}</a>{if !out?, do: " this"} <span class="count">{length(near)}</span></h3>
             <p class="chips">
               <.thing :for={n <- Enum.take(near, 24)} id={n["id"]} type={n["type"]} name={n["name"]} title={Graph.title(n)} />
               <span :if={length(near) > 24} class="quiet">and {length(near) - 24} more</span>
@@ -522,9 +555,15 @@ defmodule Graphboard.Web.Page do
             <button :for={b <- @boards} phx-click="board" phx-value-name={b["name"]} aria-pressed={to_string(b["name"] not in @hidden)}>{b["name"]} <span class="count">{b["nodes"]}</span></button>
           </div>
           <ul class="legend">
-            <li :for={k <- @kinds} class={"k-#{k}"}><.shape type={k} />{words(k)}</li>
+            <li :for={k <- @kinds} class={"k-#{k}"}><a href={term(k)}><.shape type={k} />{words(k)}</a></li>
             <li :if={@alike != []} class="k-Thing" title={Enum.map_join(@alike, ", ", &words/1)}><.shape type="Thing" />{length(@alike)} other kinds</li>
           </ul>
+          <details :if={@links != []} id="links" phx-mounted={JS.ignore_attributes("open")}>
+            <summary class="plain" title="Which kinds of links are shown">Links<span :if={@unlinked != []} class="unread">{length(@unlinked)} off</span></summary>
+            <div class="panel" role="group" aria-label="Kinds of links">
+              <button :for={k <- @links} phx-click="link_kind" phx-value-name={k} aria-pressed={to_string(k not in @unlinked)}>{words(k)}</button>
+            </div>
+          </details>
           <button data-time="open" class="plain"><.icon name="clock" />From the start</button>
         </footer>
 
@@ -658,6 +697,10 @@ defmodule Graphboard.Web.Page do
     <time id={@id} phx-hook="Clock" datetime={DateTime.to_iso8601(@at)}>{Calendar.strftime(@at, "%-d %b %H:%M")}</time>
     """
   end
+
+  # a kind's entry on the page of ontologies
+  defp term(name),
+    do: "/ontologies?" <> URI.encode_query(term: name) <> "#term-" <> URI.encode(name, &URI.char_unreserved?/1)
 
   defp short(text, most), do: text |> String.replace(["**", "`"], "") |> cut(most)
   defp cut(text, most), do: if(String.length(text) > most, do: String.slice(text, 0, most) <> "…", else: text)
