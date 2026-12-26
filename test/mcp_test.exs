@@ -64,8 +64,8 @@ defmodule Graphboard.MCPTest do
     assert ["recall", "about", "changes"] = for(t <- tools, t["annotations"]["readOnlyHint"], do: t["name"])
     assert ["remember", "forget"] = for(t <- tools, t["annotations"]["destructiveHint"], do: t["name"])
 
-    # an agent pays for these in every conversation; the board's name has a number of any length in this test, so it is not counted
-    assert tools |> JSON.encode!() |> String.replace("anns#{n}", "anns") |> byte_size() < 7_500
+    # an agent pays for these in every conversation. The kinds that other tests add, a word and a number, are not counted
+    assert tools |> JSON.encode!() |> String.replace(~r/\b[A-Za-z]+\d+, /, "") |> byte_size() < 7_500
     assert inspect(tools, limit: :infinity, printable_limit: :infinity) =~ "supersedes"
   end
 
