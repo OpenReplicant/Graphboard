@@ -121,7 +121,7 @@ model it is given: a decision model of its own for 4 has not been tried. Each is
 
 Which kinds there are depends on what is described, so they come in vocabularies (`priv/sql/014_concepts.sql`, `lib/graphboard/vocabulary.ex`), each
 after a published one: `common`, `concepts` (SKOS), `work` (DOAP), `papers` (Dublin Core), `systems` (a small part of SysML v2),
-`catalog` (Backstage), `bpmn` (BPMN 2.0), `openapi` (OpenAPI 3). A term's `iri` is the
+`catalog` (Backstage), `bpmn` (BPMN 2.0), `openapi` (OpenAPI 3), `research` (schema.org). A term's `iri` is the
 published term, where there is one. Where that term is only near the kind, `match` says how, in SKOS's words: `broadMatch` (the term is
 wider, as `prov:Entity` is than `Decision`) or `closeMatch` (`priv/sql/026_iri_match.sql`). Without a `match`, the kind is that term.
 
@@ -239,6 +239,18 @@ operation is `part_of` the API, and each, with the API and the list of what it c
 - **References** are followed within the file only; one to elsewhere is said. Swagger 2 is not read.
 - **Read again** under the same name, it takes back what it no longer says. A board that keeps to vocabularies needs `openapi` and `catalog`.
 - At most 20 MB and 5,000 operations.
+
+## What was read, and what came of it
+
+`bin/graphboard-load URL research hopper.json` reads the list that Morphogen's research writes (`lib/graphboard/source/research.ex`), into the board
+`research`. A `Claim` is `stated_in` an `Article`, `serves` a `Goal` (`by` little, some or much) and is `tried_by` a `Trial`, which has its hours, its
+state and its gain; an article is `about` the `Question` that it was found for. So the graph answers which claims would serve a goal, what was tried on
+a part, and, with an embedder, which claim is like another.
+
+- **An article is one thing** for all systems that read it, by arXiv's number. Its claims, goals, trials and questions are each system's own, under
+  its name: what holds on one system need not on another.
+- **Nothing here is taken as true.** `Chance` and `Worth` are what a model gave before the trial, and `State` says what came of it.
+- **Read again**, a claim or a goal that is no longer in the list is forgotten; articles stay.
 
 ## What is so, and what is expected
 
