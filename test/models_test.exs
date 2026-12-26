@@ -537,6 +537,96 @@ defmodule Graphboard.ModelsTest do
     assert {:ok, %{"nodes" => 0, "edges" => 0, "documents" => 0}} = give(ann, b, d)
   end
 
+  @hopper %{
+    "version" => 1,
+    "system" => %{"name" => "oven"},
+    "topics" => [%{"name" => "heat", "question" => "Does less heat do?"}],
+    "goals" => [%{"name" => "fast", "says" => "in ten minutes", "weight" => 3}],
+    "papers" => [
+      %{
+        "id" => "2611.1",
+        "title" => "Less Heat",
+        "url" => "https://arxiv.org/abs/2611.1",
+        "status" => "read",
+        "topics" => ["heat", "gone"]
+      },
+      %{"id" => "2611.2", "title" => "Unread", "url" => "javascript:alert(1)", "topics" => 7},
+      "not a paper"
+    ],
+    "claims" => [
+      %{
+        "name" => "less",
+        "paper" => "2611.1",
+        "statement" => "Half the heat bakes as well.",
+        "quote" => "half was as good",
+        "quote_checked" => true,
+        "chance" => 0.4,
+        "worth" => 0.5,
+        "serves" => [
+          %{"goal" => "fast", "by" => "some", "because" => "it heats up sooner"},
+          %{"goal" => "unknown", "by" => "much"}
+        ],
+        "state" => "held here",
+        "tests" => ["paper-less", "gone"]
+      },
+      %{"name" => "lost", "paper" => "nowhere", "statement" => "Of no paper."}
+    ],
+    "tests" => [
+      %{
+        "name" => "paper-less",
+        "part" => "door",
+        "change" => "half the heat",
+        "chance" => 0.4,
+        "hours" => 7,
+        "state" => "merged",
+        "result" => %{"gain" => 0.3, "from" => 0.2, "to" => 0.4}
+      }
+    ]
+  }
+
+  test "research: a claim with its paper, the goal it serves and what came of trying it", %{ann: ann, board: b, n: n} do
+    d = @hopper |> JSON.encode!() |> Source.Research.model()
+    things = Map.new(d["nodes"], &{&1["key"], &1})
+
+    assert Enum.sort(Map.keys(things)) ==
+             [
+               "arXiv:2611.1",
+               "arXiv:2611.2",
+               "oven#claim:less",
+               "oven#goal:fast",
+               "oven#question:heat",
+               "oven#trial:paper-less"
+             ]
+
+    assert %{"State" => "held here", "Chance" => 0.4, "Worth" => 0.5} = things["oven#claim:less"]["props"]
+    assert %{"Hours" => 7, "Gain" => 0.3, "Part" => "door"} = things["oven#trial:paper-less"]["props"]
+    refute things["arXiv:2611.2"]["props"]["url"]
+
+    links = for %{"source" => [_, a], "relation" => r, "target" => [_, c]} <- d["edges"], do: {a, r, c}
+
+    assert Enum.sort(links) ==
+             [
+               {"arXiv:2611.1", "about", "oven#question:heat"},
+               {"oven#claim:less", "serves", "oven#goal:fast"},
+               {"oven#claim:less", "stated_in", "arXiv:2611.1"},
+               {"oven#claim:less", "tried_by", "oven#trial:paper-less"}
+             ]
+
+    assert [%{"text" => text, "title" => "Less Heat"}] = d["documents"]
+    assert text =~ "Half the heat bakes as well.\n\nIn the paper's words: \"half was as good\"\n\nHere: held here."
+    assert {:ok, %{"nodes" => 6, "edges" => 4, "documents" => 1, "missing" => []}} = give(ann, b, d)
+    assert {:ok, %{"nodes" => 0, "edges" => 0, "documents" => 0}} = give(ann, b, d)
+
+    # another system that read the same paper shares it; a claim that is gone from the list is forgotten, and the paper stays
+    file = tmp("hopper.json", JSON.encode!(@hopper))
+    assert load(ann["key"], "anns#{n}", ["research", file, "kiln"]) =~ "4 things"
+    File.write!(file, JSON.encode!(%{@hopper | "claims" => []}))
+    assert load(ann["key"], "anns#{n}", ["research", file, "kiln"]) =~ "gone, and forgotten: kiln#claim:less"
+
+    for bad <- ["[", ~s({"version": 2})],
+        do: assert_raise(RuntimeError, ~r/not a hopper.json/, fn -> Source.Research.model(bad) end)
+  end
+
   test "OpenAPI read again takes back an operation that is gone; what is not OpenAPI 3 is refused", c do
     %{ann: ann, n: n} = c
     name = "anns#{n}"

@@ -11,10 +11,11 @@ defmodule Graphboard.Load do
       bin/graphboard-load http://127.0.0.1:8120 catalog DIR/catalog-info.yaml
       bin/graphboard-load http://127.0.0.1:8120 bpmn process.bpmn
       bin/graphboard-load http://127.0.0.1:8120 openapi openapi.yaml billing
+      bin/graphboard-load http://127.0.0.1:8120 research hopper.json
       bin/graphboard-load http://127.0.0.1:8120 watch folder DIR office
 
   The key is in `GRAPHBOARD_KEY`. `git` and `decisions` go to the board `projects`, `ledger` to `conversations`, `folder` to `papers`,
-  `sysml` to `systems`;
+  `sysml` to `systems`, `research` to `research`;
   `rdf` goes to `data`; `GRAPHBOARD_BOARD` names another. `catalog`, `bpmn` and `openapi` go to `systems`. A second word after the file of `rdf`, `catalog`, `bpmn` or `openapi` is the name under which
   what it says is kept, else the file's. Read again as often as you like: only what is new changes anything. What has gone from a folder or
   a model is forgotten, and so is an answer in a ledger that was called bad. With `watch` it goes on, and takes in what changes
@@ -32,7 +33,8 @@ defmodule Graphboard.Load do
     "rdf" => Source.RDF,
     "catalog" => Source.Catalog,
     "bpmn" => Source.BPMN,
-    "openapi" => Source.OpenAPI
+    "openapi" => Source.OpenAPI,
+    "research" => Source.Research
   }
 
   @doc """

@@ -11,7 +11,10 @@ defmodule Graphboard.Graph do
     "b" => {0, 1, 0.75},
     "rrf_k" => {1, 1_000, 20},
     "depth" => {1, 1_000, 60},
-    "common" => {1, 100_000, 60}
+    "common" => {1, 100_000, 60},
+    "words" => {0, 100, 1},
+    "names" => {0, 100, 1},
+    "alike" => {0, 100, 1}
   }
   # the most that is read of a heading, which is kept with each passage under it, and of a question
   @heading 200
@@ -399,7 +402,8 @@ defmodule Graphboard.Graph do
   `:per_document` (the most passages of one document; no bound without it. 1 suits short documents, such as what was said in a conversation),
   and `:ranking`, for whoever compares ways to rank: a map of any of `"k1"` (1.2) and `"b"` (0.75), BM25's numbers for a word that is repeated and for a
   long passage; `"rrf_k"` (20), how little the first places count above the later ones when the rankings are joined; `"depth"` (60), how many places of
-  each ranking count; and `"common"` (60), in how many passages a name may be and still tell which are meant.
+  each ranking count; `"common"` (60), in how many passages a name may be and still tell which are meant; and `"words"`, `"names"` and `"alike"` (1 each), how
+  much each of the rankings counts beside the others, 0 for not at all.
   Of the question the first 4,000 characters are read.
   """
   def recall(principal, query, opts \\ []) do
@@ -416,7 +420,9 @@ defmodule Graphboard.Graph do
 
     if wrong ++ whole == [],
       do: {:ok, Map.new(@ranking, fn {k, {_, _, usual}} -> {k, given[k] || usual} end)},
-      else: {:error, "ranking has k1 (0 to 10), b (0 to 1), and as whole numbers rrf_k, depth (1 to 1000) and common"}
+      else:
+        {:error,
+         "ranking has k1 (0 to 10), b (0 to 1), words, names and alike (0 to 100), and as whole numbers rrf_k, depth (1 to 1000) and common"}
   end
 
   defp ranking(_), do: {:error, "ranking is a map of numbers"}
@@ -451,8 +457,9 @@ defmodule Graphboard.Graph do
           -- what is about a thing that was named counts twice
           ours as (select p.id, row_number() over (order by p.n, p.id) as r from p join graphboard.document d on d.id = p.document
                     where d.about = any($2::text[]::uuid[]) and p.n < 3 order by 2 limit $10),
-          fits as (select id, sum(1.0 / ($9::int + r)) as score from (select * from words union all select * from things union all select * from ours
-                     union all select p.id, a.r from unnest($5::text[]) with ordinality a(id, r) join p on p.id = a.id::uuid) x group by id),
+          fits as (select id, sum(w / ($9::int + r)) as score from (select id, r, $12::float8 as w from words union all select id, r, $13::float8 from things
+                     union all select id, r, $13::float8 from ours
+                     union all select p.id, a.r, $14::float8 from unnest($5::text[]) with ordinality a(id, r) join p on p.id = a.id::uuid) x where w > 0 group by id),
           best as (select id, score from (select f.*, row_number() over (partition by p.document order by f.score desc, f.id) as nth from fits f join p using (id)) y
                     where $6::int is null or nth <= $6 order by score desc, id limit $4)
           select p.id, p.text, d.title, d.uri, p.place, d.said_at, b.name as board, best.score::float8 as score
@@ -460,7 +467,7 @@ defmodule Graphboard.Graph do
            order by best.score desc, p.id
           """,
           [query, Enum.map(named, & &1["id"]), boards, opts[:limit] || 8, alike, opts[:per_document]] ++
-            Enum.map(~w(k1 b rrf_k depth common), &ranking[&1])
+            Enum.map(~w(k1 b rrf_k depth common words names alike), &ranking[&1])
         )
 
       %{"named" => named, "passages" => passages}
