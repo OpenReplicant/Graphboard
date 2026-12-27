@@ -13,6 +13,7 @@ defmodule Graphboard.WordNetTest do
     "2-n" => %{
       "members" => ["nut"],
       "definition" => ["a dry fruit"],
+      "partOfSpeech" => "n",
       "ili" => "i2",
       "hypernym" => ["9-n"],
       "domain_topic" => ["1-n"]
@@ -48,7 +49,8 @@ defmodule Graphboard.WordNetTest do
       zip(%{
         "noun.food.json" => JSON.encode!(@food),
         "noun.person.json" => JSON.encode!(@other),
-        "entries-p.json" => ~s({"peanut": {}})
+        "entries-p.json" =>
+          ~s({"peanut": {"n": {"sense": []}}, "nut": {"n": {"form": ["nutten"]}, "v": {"form": ["nutted"]}}})
       })
 
   test "a subject, with what it is a kind of up to the top; what is left out is told" do
@@ -64,6 +66,8 @@ defmodule Graphboard.WordNetTest do
              "subject" => "noun.food",
              "wikidata" => "Q1"
            }
+
+    assert by["ili:i2"]["props"]["labels"] == ["nutten"]
 
     assert w["edges"]
            |> Enum.map(&{List.last(&1["source"]), &1["relation"], List.last(&1["target"]), &1["props"]})
@@ -106,6 +110,8 @@ defmodule Graphboard.WordNetTest do
     end
 
     assert named.([]) == []
+    {:ok, found} = Graphboard.DB.as(ann["id"], fn -> Names.in_text("two peanuts", kinds: ["LexicalConcept"]) end)
+    assert [_, _] = for(n <- found, n["board"] == b, do: "peanuts" = n["said"])
     assert Enum.sort(named.(kinds: ["LexicalConcept"])) == ["ili:i1", "ili:i8"]
     mentions = fn -> Graphboard.DB.all("select 1 from graphboard.mention where board = $1::text::uuid", [b]) end
     assert Graphboard.DB.as(ann["id"], mentions) == {:ok, []}

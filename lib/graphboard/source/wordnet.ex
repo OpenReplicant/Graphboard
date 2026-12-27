@@ -2,7 +2,7 @@ defmodule Graphboard.Source.WordNet do
   @moduledoc """
   The meanings of words, from Open English WordNet's release in JSON (a .zip): `FILE [SUBJECT...]`. No model.
 
-  A meaning (a synset) is a `LexicalConcept`: its name is its first word, its `labels` the other words for it, its `definition` what WordNet says it is.
+  A meaning (a synset) is a `LexicalConcept`: its name is its first word, its `labels` the other words for it and their irregular forms (`loaves`), its `definition` what WordNet says it is.
   Its key is its number in the Collaborative Interlingual Index, `ili:i77699`, which stays from one edition to the next and is the same in the wordnets of
   other languages; the few that have none have `oewn:` and the edition's own number. Links go by these:
 
@@ -49,7 +49,12 @@ defmodule Graphboard.Source.WordNet do
 
     {links, left} =
       Enum.reduce(kept, {[], []}, fn {id, s}, {links, left} ->
-        for {relation, targets} <- s, relation not in @own, is_list(targets), t <- targets, reduce: {links, left} do
+        for {relation, targets} <- s,
+            is_binary(relation),
+            relation not in @own,
+            is_list(targets),
+            t <- targets,
+            reduce: {links, left} do
           {links, left} ->
             cond do
               relation not in @links -> {links, [relation | left]}
@@ -77,7 +82,7 @@ defmodule Graphboard.Source.WordNet do
       "name" => Input.text(name, 300),
       "props" =>
         Input.props(%{
-          "labels" => labels,
+          "labels" => Enum.uniq(labels ++ s[:forms]) -- [name],
           "definition" => s["definition"] |> List.wrap() |> Enum.join("; ") |> Input.text(),
           "subject" => s[:subject],
           "wikidata" => s["wikidata"] |> List.wrap() |> Enum.join(" ")
@@ -130,25 +135,39 @@ defmodule Graphboard.Source.WordNet do
     files =
       case :zip.table(bytes) do
         {:ok, [_ | entries]} ->
-          for {:zip_file, name, info, _, _, _} <- entries, subject(name), do: {name, elem(info, 1)}
+          for {:zip_file, name, info, _, _, _} <- entries, subject(name) || letter?(name), do: {name, elem(info, 1)}
 
         {:error, _} ->
           raise "#{file} is not a zip file"
       end
 
-    if files == [], do: raise("#{file} has no synsets of Open English WordNet in JSON")
+    if not Enum.any?(files, &subject(elem(&1, 0))), do: raise("#{file} has no synsets of Open English WordNet in JSON")
 
     if files |> Enum.map(&elem(&1, 1)) |> Enum.sum() > @whole,
       do: raise("#{file} holds more than #{div(@whole, 1_000_000)} MB")
 
     {:ok, read} = :zip.unzip(bytes, [:memory, file_list: Enum.map(files, &elem(&1, 0))])
 
-    for {name, text} <- read, {id, %{"members" => [_ | _]} = s} <- JSON.decode!(text), into: %{} do
-      {id, Map.put(s, :subject, subject(name))}
+    {words, meanings} = Enum.split_with(read, fn {name, _} -> letter?(name) end)
+
+    forms =
+      for {_, text} <- words,
+          {word, by_part} <- JSON.decode!(text),
+          {part, %{"form" => forms}} <- by_part,
+          into: %{},
+          do: {{word, part}, List.wrap(forms)}
+
+    for {name, text} <- meanings, {id, %{"members" => [_ | _] = members} = s} <- JSON.decode!(text), into: %{} do
+      # an adjective that belongs to another (`s`) is among the words an adjective
+      part = if s["partOfSpeech"] == "s", do: "a", else: s["partOfSpeech"]
+      {id, Map.merge(s, %{subject: subject(name), forms: Enum.flat_map(members, &Map.get(forms, {&1, part}, []))})}
     end
   end
 
-  # src/yaml/noun.food.json; the words by letter (entries-a.json) and the frames of verbs are no synsets
+  # the words by letter: entries-a.json
+  defp letter?(name), do: Path.basename(to_string(name)) =~ ~r/^entries-\w\.json$/
+
+  # src/yaml/noun.food.json; the frames of verbs are no synsets
   defp subject(name) do
     case Regex.run(~r/^(?:noun|verb|adj|adv)\.\w+(?=\.json$)/, Path.basename(to_string(name))) do
       [subject] -> subject
