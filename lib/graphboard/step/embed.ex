@@ -5,7 +5,7 @@ defmodule Graphboard.Step.Embed do
   have none.
   """
   @behaviour Graphboard.Step
-  alias Graphboard.{DB, Embedder}
+  alias Graphboard.{DB, Embedder, Embedding}
 
   @impl true
   def wants, do: %{"what" => ["document"], "op" => ["added", "changed"]}
@@ -37,8 +37,10 @@ defmodule Graphboard.Step.Embed do
   defp bare([], _), do: []
 
   defp bare(passages, step) do
-    sql = "select id from graphboard.passage where id = any($1::text[]::uuid[]) and embedding is null"
-    {:ok, rows} = DB.as(step["principal"], fn -> DB.all(sql, [Enum.map(passages, & &1["id"])]) end)
+    sql =
+      "select id from graphboard.passage p where id = any($1::text[]::uuid[]) and not exists (select from graphboard.embedding e where e.passage = p.id and e.model = $2)"
+
+    {:ok, rows} = DB.as(step["principal"], fn -> DB.all(sql, [Enum.map(passages, & &1["id"]), Embedder.model()]) end)
     bare = MapSet.new(rows, & &1["id"])
     Enum.filter(passages, &(&1["id"] in bare))
   end
@@ -46,9 +48,7 @@ defmodule Graphboard.Step.Embed do
   # One at a time, so that a question waits for one at most: a small server takes what it is sent in turn. A passage that was
   # replaced in the meantime is not there to be changed, and its document is in the stream again.
   defp embed(passage, step) do
-    with {:ok, vector} <- Embedder.passage(passage) do
-      sql = "update graphboard.passage set embedding = $2::text::public.vector where id = $1::text::uuid"
-      DB.as(step["principal"], fn -> DB.all(sql, [passage["id"], vector]) end)
-    end
+    with {:ok, vector} <- Embedder.passage(passage),
+         do: DB.as(step["principal"], fn -> Embedding.passage(passage["id"], Embedder.model(), vector) end)
   end
 end

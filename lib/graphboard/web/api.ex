@@ -14,6 +14,8 @@ defmodule Graphboard.Web.API do
   | `POST /forget` | `board` (a name), `nodes` (`[type, key]`), `documents` (uris), `properties` (`[type, key, property]`), or `all`: true for the whole board | how many were forgotten |
   | `POST /recall` | `query`, `boards`, `limit`, `per_document` (the most passages of one document), `ranking` (`Graphboard.Graph.recall/3`) | `passages`, each with the `uri` of its document and its `place` in it (a page, or the headings above), and what the query `named` |
   | `POST /named` | `text`, `kinds` (only things of these; what words can mean, `LexicalConcept`, is given only so) | the known things it names, each with its `title` and the name of its board, `on` |
+  | `POST /embeddings` | `board`, `model`, `kind` (`text`, `sound`, `picture`, `video`), `vectors`: a list of `thing` (`[type, key]`), `vector` and, if a thing has several, `part` | how many were kept (`Graphboard.Embedding`) |
+  | `POST /alike` | `model`, `vector`, `boards`, `kind`, `kinds` (of things), `limit` | the `things` whose vectors of that model are nearest, each with how `alike` it is |
   | `POST /neighbours` | `ids`, `hops` (0 for the things alone), `limit`; to follow only some links: `links` (kinds) or `vocabularies`, and `way` (`out`, `in`, `both`); `valid`, a moment: by the links that were so then, else now | `nodes`, each with how many `links` it has, and `edges` |
   | `POST /view` | `view` (`about`), `ids` or `text`, `boards`, `max` | `text` |
   | `POST /gql` | `query`, `params` | `rows` |
@@ -55,7 +57,7 @@ defmodule Graphboard.Web.API do
   """
   use Plug.Router
   require Logger
-  alias Graphboard.{Access, Action, Belief, Changes, Expectation, Graph, Ontology, Step, Vocabulary, World}
+  alias Graphboard.{Access, Action, Belief, Changes, Embedding, Expectation, Graph, Ontology, Step, Vocabulary, World}
   alias Graphboard.Ontology.Export
 
   plug :match
@@ -170,6 +172,14 @@ defmodule Graphboard.Web.API do
           end)
         ),
       else: answer(conn, {:error, "`kinds` is a list of names"})
+  end
+
+  post("/embeddings", do: on(conn, &Embedding.put(me(conn), &1, conn.body_params)))
+
+  post "/alike" do
+    b = conn.body_params
+    opts = [boards: b["boards"], kind: b["kind"], kinds: b["kinds"], limit: b["limit"]]
+    answer(conn, Embedding.like(me(conn), b, opts))
   end
 
   post("/neighbours",

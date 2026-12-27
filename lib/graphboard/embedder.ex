@@ -20,6 +20,9 @@ defmodule Graphboard.Embedder do
 
   def url, do: Application.get_env(:graphboard, :embedder_url)
 
+  @doc "The model asked for there: its name is kept with each vector."
+  def model, do: Application.get_env(:graphboard, :embedder_model)
+
   @doc """
   The vector of a question as Postgres reads it, or `nil` when there is no embedder that answers. Its health is asked first (`/health`, as llama.cpp and
   vLLM have it): one that is away or still starting is not waited for, and one that is well is, also when it slept and has to wake.
@@ -29,7 +32,7 @@ defmodule Graphboard.Embedder do
          true <- Graphboard.HTTP.up?(url <> "/health"),
          {:ok, vector} <-
            vector(url, @ask <> String.slice(text, 0, 4_000), Application.get_env(:graphboard, :embedder_wait)) do
-      vector
+      JSON.encode!(vector)
     else
       _ -> nil
     end
@@ -39,12 +42,12 @@ defmodule Graphboard.Embedder do
   def passage(passage), do: vector(url(), String.slice("#{passage["head"]}\n#{passage["text"]}", 0, 4_000), @passage)
 
   defp vector(url, text, timeout) do
-    body = %{"model" => Application.get_env(:graphboard, :embedder_model), "input" => [text]}
+    body = %{"model" => model(), "input" => [text]}
 
     with {:ok, answer} <- Graphboard.HTTP.post(url <> "/v1/embeddings", body, timeout: timeout) do
       with %{"data" => [%{"embedding" => vector}]} when length(vector) == @size <- answer,
            true <- Enum.all?(vector, &is_number/1) do
-        {:ok, JSON.encode!(vector)}
+        {:ok, vector}
       else
         _ -> {:error, "the embedder does not give a vector of #{@size} numbers"}
       end

@@ -604,6 +604,14 @@ The passages go to that server, so it should be one you trust with all that the 
 Whoever may read fewer than 20,000 passages has each of them compared (0.05 s for 6,600). Above that the index (HNSW) is used, which holds everyone's passages
 and drops afterwards what may not be read; it goes on looking until it has 60, but a few that lie far from all others may be missed.
 
+Every vector says which model made it (`embedding`), and only those of one model are compared: a vector of another means nothing beside them, also when it is of the
+same size. The database holds a model to one size, and gives each an index of its own. So several can be there at once; which one a recall goes by is `GRAPHBOARD_EMBEDDER_MODEL`.
+After that is changed the step `embed` has to be started again, and until it is through, recall finds by likeness only what is done. What the model before made stays.
+
+**Things have vectors too** (`POST /embeddings`, `POST /alike`; `Graphboard.Embedding`), made by whoever has the model: of text, sound, pictures or video. With a model that puts
+these in one space, a sound that was never heard lies near the words for it, so the nearest things are guesses at what it is. There is always a nearest one: how near is
+near enough is for who asks. A clip that somebody confirmed is kept as one more vector of the thing, and the next is compared with that too.
+
 ## Names and links found in text
 
 `lib/graphboard/step/extract.ex`: the step `extract`, off until `GRAPHBOARD_EXTRACT` is set ([steps.md](steps.md#built-in) has the settings). It reads each passage of the boards where it may write.

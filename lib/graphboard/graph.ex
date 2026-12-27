@@ -3,7 +3,7 @@ defmodule Graphboard.Graph do
   The graph: `add/3`, `recall/3`, `neighbours/3`, `view/4`, `gql/3`, each for a principal, who sees and changes only what they may
   (`Graphboard.DB.as/2`). `docs/spec.md` says what each promises.
   """
-  alias Graphboard.{Access, Action, DB, Embedder, Grader, Names}
+  alias Graphboard.{Access, Action, DB, Embedder, Embedding, Grader, Names}
 
   # how recall ranks: the least and most that each number may be, and what it is when nobody says
   @ranking %{
@@ -523,35 +523,9 @@ defmodule Graphboard.Graph do
   end
 
   @doc false
-  # Inside `DB.as/2`: the ids of the `near` passages nearest to `vector`, of those the caller may read. The index holds everyone's: what may
-  # not be read is passed over after the search, and a few that are far from the others may not be reached by it at all. So whoever may read
-  # fewer than `few` has each compared, and only above that is the index used, with room to look further than by default.
-  def alike(vector, boards, near, few \\ 20_000) do
-    mine =
-      "embedding is not null and ($1::text[] is null or board in (select id from graphboard.board where name = any($1)))"
-
-    sql = "select count(*) as n from (select from graphboard.passage where #{mine} limit $2) x"
-
-    if DB.one(sql, [boards, few])["n"] < few do
-      DB.all(
-        """
-        with mine as materialized (select id, embedding <=> $2::text::public.vector as far from graphboard.passage where #{mine})
-        select id from mine order by far, id limit $3
-        """,
-        [boards, vector, near]
-      )
-    else
-      DB.all(
-        "select set_config('hnsw.max_scan_tuples', '100000', true), set_config('hnsw.scan_mem_multiplier', '16', true)"
-      )
-
-      DB.all(
-        "select id from graphboard.passage where #{mine} order by embedding <=> $2::text::public.vector limit $3",
-        [boards, vector, near]
-      )
-    end
-    |> Enum.map(& &1["id"])
-  end
+  # Inside `DB.as/2`: the ids of the `near` passages nearest to a question's vector, by the model that made that
+  def alike(vector, boards, near, few \\ 20_000),
+    do: :passage |> Embedding.near(vector, Embedder.model(), near, boards: boards, few: few) |> Enum.map(& &1["id"])
 
   @doc """
   What is linked to the things `ids`, up to `:hops` (1, at most 4) links away and `:limit` (200) things, nearest first, and of those equally near the ones that a link of more `spread` leads to, then the newest:
