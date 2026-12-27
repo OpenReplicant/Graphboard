@@ -215,7 +215,7 @@ defmodule Graphboard.Belief do
   defp history(board, node, property) do
     DB.all(
       """
-      select s.value, coalesce(n.name, p.name, 'somebody') as by, s.at, s.valid_from, s.valid_to from graphboard.statement s
+      select s.value, coalesce(n.name, p.name, 'somebody') as by, s.at, s.evidence, s.valid_from, s.valid_to from graphboard.statement s
         left join graphboard.node n on n.id = s.source left join graphboard.principal p on p.id = s.by
        where s.board = $1::text::uuid and s.node = $2::text::uuid and s.property = $3 and s.ended_at is null
        order by graphboard.starts(s), s.at, s.id limit 200
