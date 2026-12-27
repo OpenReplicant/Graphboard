@@ -49,6 +49,11 @@ defmodule Graphboard.BeliefTest do
     for s <- all, into: %{}, do: {s["name"], s["trust"]}
   end
 
+  test "a value may be as long as a note, and no longer", c do
+    assert [%{"value" => _}] = state(c, [says("ada", String.duplicate("a", 2000))]) |> List.wrap() |> Enum.take(1)
+    assert {:error, _} = Belief.state(c.ann["id"], c.board, [says("ada", String.duplicate("b", 2001))])
+  end
+
   test "without a choice the newest word is believed, also when an older one is told later", c do
     state(c, [says("ada", "900", %{"at" => on(5)})])
     assert now(c) == "900"

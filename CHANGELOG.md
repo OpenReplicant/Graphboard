@@ -12,6 +12,7 @@ The first tagged release.
   pointer, and its entry on `Ontologies` a click away. Kinds of links can be hidden.
 - When something was so (`valid_from`, `valid_to`), of statements and of links, apart from when it was said and when it was known here: ask what was so on a
   day, or for the history. What is told of a time to come is so once that has come.
+- A value that was stated or observed may have 2,000 characters (it was 200): a note on somebody is longer than a state.
 - A research graph (source `research`): papers, what they claim, the goals that would serve, and what came of trying it.
 - What words can mean (source `wordnet`): the meanings of Open English WordNet, all or by subject, with what each is a kind of and a part of. A text does not
   name them by itself; `/api/named` gives them for `kinds: ["LexicalConcept"]`.
