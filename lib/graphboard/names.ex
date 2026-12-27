@@ -13,9 +13,11 @@ defmodule Graphboard.Names do
 
   @doc """
   Inside `DB.as/2`: the known things named in `text`, each with the words that name it (`said`), its `title` and its board's name
-  (`on`), the longest words first. Of a word like `Cascode#99` or `lib/x.ex` the parts are looked at when the whole is not known.
+  (`on`), the longest words first. Kinds that are `asked_for`, such as what words can mean, are left out; `kinds: ["LexicalConcept"]` gives only
+  those of the kinds that it names, and then all that a word may mean. Of a word like `Cascode#99` or `lib/x.ex` the parts are looked at when the whole is not known.
   """
-  def in_text(text) do
+  def in_text(text, opts \\ []) do
+    kinds = opts[:kinds]
     runs = runs(text)
     parts = parts(runs)
 
@@ -29,9 +31,11 @@ defmodule Graphboard.Names do
             """
             select n.id, n.type, n.key, n.name, n.props->>'title' as title, n.board, b.name as on, l.text as said
               from graphboard.label l join graphboard.node n on n.id = l.node join graphboard.board b on b.id = n.board
-             where l.text = any($1) and n.status <> 'retired' order by length(l.text) desc, n.name, n.id limit 500
+             where l.text = any($1) and n.status <> 'retired'
+               and case when $2::text[] is null then not (select t.asked_for from graphboard.term t where t.name = n.type) else n.type = any($2) end
+             order by length(l.text) desc, n.name, n.id limit 500
             """,
-            [names]
+            [names, kinds]
           )
 
         whole = found |> MapSet.new(& &1["said"]) |> MapSet.intersection(MapSet.new(runs))
@@ -42,7 +46,7 @@ defmodule Graphboard.Names do
         times = Enum.frequencies_by(found, & &1["said"])
 
         found
-        |> Enum.filter(&(&1["said"] in meant and times[&1["said"]] < @several))
+        |> Enum.filter(&(&1["said"] in meant and (kinds != nil or times[&1["said"]] < @several)))
         |> Enum.uniq_by(& &1["id"])
         |> Enum.take(100)
     end

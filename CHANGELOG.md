@@ -13,6 +13,8 @@ The first tagged release.
 - When something was so (`valid_from`, `valid_to`), of statements and of links, apart from when it was said and when it was known here: ask what was so on a
   day, or for the history. What is told of a time to come is so once that has come.
 - A research graph (source `research`): papers, what they claim, the goals that would serve, and what came of trying it.
+- What words can mean (source `wordnet`): the meanings of Open English WordNet, all or by subject, with what each is a kind of and a part of. A text does not
+  name them by itself; `/api/named` gives them for `kinds: ["LexicalConcept"]`.
 - A list of what is to be done: `Todo`, with actions that a board turns on, so that an agent proposes and a person says yes.
 - The connector reads JSON with simplejson: every orjson up to 3.13.0, the newest, can write past its buffer. It sets that itself, in the image or
   out of it. A scanner still names orjson, since dlt 1.33.0 requires it to be installed.

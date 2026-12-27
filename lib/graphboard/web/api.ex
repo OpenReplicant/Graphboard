@@ -13,7 +13,7 @@ defmodule Graphboard.Web.API do
   | `POST /add` | `board` (a name, made if new), `origin`, `nodes`, `edges`, `documents` | how many of each are new or changed, and the ends of links that were `missing` |
   | `POST /forget` | `board` (a name), `nodes` (`[type, key]`), `documents` (uris), `properties` (`[type, key, property]`), or `all`: true for the whole board | how many were forgotten |
   | `POST /recall` | `query`, `boards`, `limit`, `per_document` (the most passages of one document), `ranking` (`Graphboard.Graph.recall/3`) | `passages`, each with the `uri` of its document and its `place` in it (a page, or the headings above), and what the query `named` |
-  | `POST /named` | `text` | the known things it names, each with its `title` and the name of its board, `on` |
+  | `POST /named` | `text`, `kinds` (only things of these; what words can mean, `LexicalConcept`, is given only so) | the known things it names, each with its `title` and the name of its board, `on` |
   | `POST /neighbours` | `ids`, `hops` (0 for the things alone), `limit`; to follow only some links: `links` (kinds) or `vocabularies`, and `way` (`out`, `in`, `both`); `valid`, a moment: by the links that were so then, else now | `nodes`, each with how many `links` it has, and `edges` |
   | `POST /view` | `view` (`about`), `ids` or `text`, `boards`, `max` | `text` |
   | `POST /gql` | `query`, `params` | `rows` |
@@ -158,13 +158,19 @@ defmodule Graphboard.Web.API do
       else: answer(conn, {:error, "it takes the id of an `act`, and `yes` as true or false"})
   end
 
-  post("/named",
-    do:
-      answer(
-        conn,
-        Graphboard.DB.as(me(conn), fn -> %{"named" => Graphboard.Names.in_text(to_string(conn.body_params["text"]))} end)
-      )
-  )
+  post "/named" do
+    kinds = conn.body_params["kinds"]
+
+    if kinds == nil or (is_list(kinds) and Enum.all?(kinds, &is_binary/1)),
+      do:
+        answer(
+          conn,
+          Graphboard.DB.as(me(conn), fn ->
+            %{"named" => Graphboard.Names.in_text(to_string(conn.body_params["text"]), kinds: kinds)}
+          end)
+        ),
+      else: answer(conn, {:error, "`kinds` is a list of names"})
+  end
 
   post("/neighbours",
     do:

@@ -252,6 +252,18 @@ a part, and, with an embedder, which claim is like another.
 - **Nothing here is taken as true.** `Chance` and `Worth` are what a model gave before the trial, and `State` says what came of it.
 - **Read again**, a claim or a goal that is no longer in the list is forgotten; articles stay.
 
+## What words can mean
+
+`bin/graphboard-load URL wordnet english-wordnet-2026-json.zip [SUBJECT...]` reads Open English WordNet (`lib/graphboard/source/wordnet.ex`), into the board
+`words`: each meaning a `LexicalConcept` (OntoLex), a narrower kind of `Concept`, with the words for it and its definition, `broader` than, `related` to and `part_of`
+others. With subjects (`food`), only those and what they are kinds of. No model.
+
+- **A text does not name a meaning** (`asked_for` of the kind): every text has such words, and what is known of people and projects would be lost among them.
+  `POST /api/named` with `kinds: ["LexicalConcept"]` gives all that the words of a text can mean; which is meant is for the caller to say.
+- **A meaning's key** is its number in the Collaborative Interlingual Index, so another edition, and a wordnet of another language, mean the same thing by it.
+- **Definitions are properties**, not documents: they are not in recall, and have no vector.
+- **Nothing is taken back** when a later edition leaves a meaning out.
+
 ## What is so, and what is expected
 
 `lib/graphboard/world.ex`, over the API; the tables (`priv/sql/015_world.sql`) follow SOSA, W3C's vocabulary for observations. The graph says what there is and how
