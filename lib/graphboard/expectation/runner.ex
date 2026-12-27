@@ -1,11 +1,11 @@
 defmodule Graphboard.Expectation.Runner do
   @moduledoc """
   Checks the expectations (`Graphboard.Expectation`): those of a board a second after something changed or was observed there, and all when another day has begun. Each
-  with the rights of whoever made it.
+  with the rights of whoever made it. Before that, what was told of a time to come is settled if that has come (`Graphboard.Belief`).
   """
   use GenServer
   require Logger
-  alias Graphboard.{DB, Expectation}
+  alias Graphboard.{Belief, DB, Expectation}
 
   # what changes together is checked once
   @after_change 1_000
@@ -22,6 +22,8 @@ defmodule Graphboard.Expectation.Runner do
     Phoenix.PubSub.subscribe(Graphboard.PubSub, "changed")
     # a time zone that there is not stops the start, and says so
     Expectation.today_here()
+    # what was told of a time that has come while the server was away is settled at the start
+    Process.put(:turned, ~U[2000-01-01 00:00:00Z])
     {:ok, false, {:continue, :sweep}}
   end
 
@@ -49,6 +51,7 @@ defmodule Graphboard.Expectation.Runner do
   def handle_info(_, waits), do: {:noreply, waits}
 
   defp look do
+    Process.put(:turned, Belief.turned(Process.get(:turned)))
     today = Expectation.today_here()
 
     for e <- DB.system("select id, board, by from graphboard.expectations_due($1)", [today]) do

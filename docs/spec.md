@@ -380,8 +380,8 @@ payment written in the file ended the discrepancy of its invoice in 6 s. 5,000 i
 `lib/graphboard/belief.ex`, `priv/sql/021_belief.sql`, over the API. No model. A sheet says that an invoice is 900 and a mail says 620: which is it?
 
     POST /api/state     {"board": "papers", "said": [{"thing": ["Row", "..."], "property": "Amount", "value": "620", "source": ["Author", "ada@bell.example"],
-                         "evidence": "office/ada.eml", "sure": 0.9, "at": "2026-12-21"}]}
-    POST /api/believed  {"board": "papers", "thing": ["Row", "..."], "property": "Amount"}     and "known" or "valid", a moment
+                         "evidence": "office/ada.eml", "sure": 0.9, "at": "2026-12-21", "valid_from": "2026-12-01"}]}
+    POST /api/believed  {"board": "papers", "thing": ["Row", "..."], "property": "Amount"}     and "known" or "valid", a moment; "history": true
     POST /api/belief    {"board": "papers", "resolve": "weighed", "half_life": 90}             how the board settles it; without any of these: how it does
     POST /api/trust     {"board": "papers", "who": ["Author", "ada@bell.example"], "trust": 0.9}
     POST /api/sources   {"board": "papers"}                                                    how far each is trusted, and how often they were right
@@ -397,6 +397,11 @@ payment written in the file ended the discrepancy of its invoice in 6 s. 5,000 i
 - **What is not settled** stays as it was, and is a `Question` in the graph, `about` the thing, with the answers there are. A step that `wants` it is told. The action `answer it` ends it; then the
   open questions are looked at again, since the trust in some has moved. What was said before an answer counts no more; what is said later does.
 - **What is believed is an observation**, so expectations, rules and views go by it. Where something was stated of a property, an `observe` of it is one more statement; an act is so.
+- **When it was so** is apart from when it was said: `valid_from` and `valid_to`, each if it is known. Without them a statement is so from when it was said. "In Leeds until October" and
+  "in Bradford from October" are both kept, and `valid` asks for either; `"history": true` gives all of it in order. What is told of a time to come is so once that has come, within
+  half a minute. When the last answer has ended and there is no other, nothing is believed; the observation stays as the last that was known.
+- **Links have both too** (`add`). `neighbours`, `view` and the rules go by the links that are so now, or, for `neighbours`, at the moment `valid`. A link has one such time: that
+  somebody worked at a place twice takes a thing for each, such as a `Membership`. The page and `gql` show links of any time.
 - **It is worked out when something is said, answered or set**, not as time goes by: with a `half_life` a question can stay open longer than it must.
 - **Belief gives no rights.** To state takes `write`, to choose how it is settled and whom to trust takes `manage`. Whoever may write may name any source; `by` is who it was, and trust set for them counts too.
 

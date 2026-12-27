@@ -14,7 +14,7 @@ defmodule Graphboard.Web.API do
   | `POST /forget` | `board` (a name), `nodes` (`[type, key]`), `documents` (uris), `properties` (`[type, key, property]`), or `all`: true for the whole board | how many were forgotten |
   | `POST /recall` | `query`, `boards`, `limit`, `per_document` (the most passages of one document), `ranking` (`Graphboard.Graph.recall/3`) | `passages`, each with the `uri` of its document and its `place` in it (a page, or the headings above), and what the query `named` |
   | `POST /named` | `text` | the known things it names, each with its `title` and the name of its board, `on` |
-  | `POST /neighbours` | `ids`, `hops` (0 for the things alone), `limit`; to follow only some links: `links` (kinds) or `vocabularies`, and `way` (`out`, `in`, `both`) | `nodes`, each with how many `links` it has, and `edges` |
+  | `POST /neighbours` | `ids`, `hops` (0 for the things alone), `limit`; to follow only some links: `links` (kinds) or `vocabularies`, and `way` (`out`, `in`, `both`); `valid`, a moment: by the links that were so then, else now | `nodes`, each with how many `links` it has, and `edges` |
   | `POST /view` | `view` (`about`), `ids` or `text`, `boards`, `max` | `text` |
   | `POST /gql` | `query`, `params` | `rows` |
   | `GET /changes` | `after` (a cursor, or `now`), `limit`, `wait` (seconds, at most 25, when there is nothing new) | `changes`, each with its own `cursor`, and the last `cursor` |
@@ -175,7 +175,8 @@ defmodule Graphboard.Web.API do
           limit: conn.body_params["limit"],
           links: conn.body_params["links"],
           vocabularies: conn.body_params["vocabularies"],
-          way: conn.body_params["way"]
+          way: conn.body_params["way"],
+          valid: conn.body_params["valid"]
         )
       )
   )

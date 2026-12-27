@@ -270,4 +270,82 @@ defmodule Graphboard.BeliefTest do
     {:ok, _} = Graph.forget(ann["id"], "anns#{n}", %{"nodes" => [["Thing", "INV-1"]]})
     assert {:ok, []} = Belief.sources(ann["id"], b)
   end
+
+  test "when it was so is apart from when it was said", c do
+    leeds = says("ada", "Leeds", %{"at" => on(1)})
+    state(c, [leeds])
+    state(c, [says("ada", "Bradford", %{"at" => on(9), "valid_from" => on(5)})])
+    assert now(c) == "Bradford"
+    assert [{"Leeds", _}] = believed(c, %{"valid" => on(4)})
+    # said on the 9th, so as it was known; so on the 6th already
+    assert [{"Bradford", _}] = believed(c, %{"valid" => on(6)})
+
+    # who only adds until when it was so has not said that it is so again
+    state(c, [says("ada", "Leeds", %{"at" => on(10), "valid_to" => on(5)})])
+    assert now(c) == "Bradford"
+    assert [{"Bradford", _}] = believed(c)
+    assert [{"Leeds", _}] = believed(c, %{"valid" => "2026-11-01T00:00:00Z"})
+
+    {:ok, %{"history" => all}} = Belief.of(c.ann["id"], c.board, ["Thing", "INV-1"], "Amount", %{"history" => true})
+    assert ["Leeds", "Leeds", "Bradford"] == Enum.map(all, & &1["value"])
+  end
+
+  test "what has ended is not believed, and one source's end takes nothing from another", c do
+    state(c, [says("ada", "Leeds", %{"at" => on(1)})])
+    state(c, [says("ada", "Leeds", %{"at" => on(3), "valid_to" => on(2)})])
+    assert believed(c) == []
+    state(c, [says("bob", "York", %{"at" => on(1)})])
+    assert [{"York", _}] = believed(c)
+    # of two times with one value each stays
+    state(c, [
+      says("cy", "Hull", %{"valid_from" => on(1), "valid_to" => on(2)}),
+      says("cy", "Hull", %{"valid_from" => on(4), "valid_to" => on(5)})
+    ])
+
+    for {day, there} <- [{1, true}, {3, false}, {4, true}, {6, false}],
+        do: assert(Enum.any?(believed(c, %{"valid" => on(day)}), &match?({"Hull", _}, &1)) == there)
+  end
+
+  test "what is told of a time to come is so once that has come", c do
+    soon = DateTime.add(DateTime.utc_now(), 1_500, :millisecond)
+    state(c, [says("ada", "York", %{"valid_from" => DateTime.to_iso8601(soon)})])
+    assert now(c) == nil
+    state(c, [says("ada", "Leeds")])
+    assert now(c) == "Leeds"
+    Process.sleep(1_800)
+    Belief.turned(~U[2000-01-01 00:00:00Z])
+    assert now(c) == "York"
+  end
+
+  test "a link is followed while it is so", c do
+    link =
+      &%{
+        "edges" => [
+          Map.merge(%{"source" => ["Thing", "ada"], "relation" => "part_of", "target" => ["Thing", "bob"]}, &1)
+        ]
+      }
+
+    add = fn more ->
+      {:ok, %{"edges" => n}} = Graph.add(c.ann["id"], c.board, link.(more))
+      n
+    end
+
+    ada = id(c.ann, c.board, "ada")
+
+    near = fn opts ->
+      {:ok, %{"edges" => e}} = Graph.neighbours(c.ann["id"], [ada], opts)
+      length(e)
+    end
+
+    assert add.(%{"valid_from" => on(1), "valid_to" => on(5)}) == 1
+    assert add.(%{"valid_from" => on(1), "valid_to" => on(5)}) == 0
+    # told again without a time, it keeps the one it has
+    assert add.(%{}) == 0
+    assert near.([]) == 0
+    assert near.(valid: on(3)) == 1
+    assert near.(valid: on(5)) == 0
+    assert add.(%{"valid_to" => "infinity"}) == 1
+    assert add.(%{"valid_to" => "infinity"}) == 0
+    assert near.([]) == 1
+  end
 end

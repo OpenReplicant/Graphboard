@@ -21,7 +21,8 @@ defmodule Graphboard.Belief do
 
   @doc """
   What was said, on a board (its id): a list of `%{"thing" => id or [type, key], "property" => "Amount", "value" => "900"}`, with who says it (`"source"`,
-  a thing as well; else it is `by`), where that is from (`"evidence"`), how sure they are (`"sure"`, up to 1) and when they said it (`"at"`). With `"taken_back" => true` and no
+  a thing as well; else it is `by`), where that is from (`"evidence"`), how sure they are (`"sure"`, up to 1) and when they said it (`"at"`). When it was so is
+  `"valid_from"` and `"valid_to"`, each if known: without them it is so from when it was said. With `"taken_back" => true` and no
   value, what this source said of it counts no more. Answers with what each is believed to be now (the `value`, how far, `p`), and whether that is `settled`.
   """
   def state(by, board, said) do
@@ -76,18 +77,19 @@ defmodule Graphboard.Belief do
     rows =
       for {s, n} <- Enum.with_index(said) do
         s
-        |> Map.take(~w(property value evidence sure at))
+        |> Map.take(~w(property value evidence sure at valid_from valid_to))
         |> Map.merge(%{"n" => n, "node" => known[s["thing"]], "source" => known[s["source"]]})
       end
 
     DB.all(
       """
-      insert into graphboard.statement (board, node, property, value, source, evidence, sure, at)
-      select $1::text::uuid, x.node, x.property, x.value, x.source, x.evidence, coalesce(x.sure, 1), coalesce(x.at, clock_timestamp())
-        from jsonb_to_recordset($2) as x(n int, node uuid, property text, value text, source uuid, evidence text, sure real, at timestamptz)
+      insert into graphboard.statement (board, node, property, value, source, evidence, sure, at, valid_from, valid_to)
+      select $1::text::uuid, x.node, x.property, x.value, x.source, x.evidence, coalesce(x.sure, 1), coalesce(x.at, clock_timestamp()), x.valid_from, x.valid_to
+        from jsonb_to_recordset($2) as x(n int, node uuid, property text, value text, source uuid, evidence text, sure real, at timestamptz, valid_from timestamptz, valid_to timestamptz)
        -- said again of the same moment is the same
        where not exists (select from graphboard.statement s where s.node = x.node and s.board = $1::text::uuid and s.property = x.property and s.value = x.value
-                            and s.said_by = coalesce(x.source, graphboard.me()) and s.at = x.at and s.ended_at is null)
+                            and s.said_by = coalesce(x.source, graphboard.me()) and s.at = x.at and s.ended_at is null
+                            and (s.valid_from, s.valid_to) is not distinct from (x.valid_from, x.valid_to))
        order by x.n
       """,
       [board, rows]
@@ -167,7 +169,7 @@ defmodule Graphboard.Belief do
       DB.all(
         """
         select x.n, b.value, b.p, b.at, b.wins, b.disputed,
-               (select jsonb_agg(jsonb_build_object('name', coalesce(n.name, p.name, 'somebody'), 'id', s.said_by, 'at', s.at, 'sure', s.sure, 'evidence', s.evidence) order by i.n)
+               (select jsonb_agg(jsonb_build_object('name', coalesce(n.name, p.name, 'somebody'), 'id', s.said_by, 'at', s.at, 'sure', s.sure, 'evidence', s.evidence, 'valid_from', s.valid_from, 'valid_to', s.valid_to) order by i.n)
                   from unnest(b.statements) with ordinality i(id, n) join graphboard.statement s on s.id = i.id
                   left join graphboard.node n on n.id = s.source left join graphboard.principal p on p.id = s.by) as by
           from jsonb_to_recordset($2) as x(n int, node uuid, property text) cross join lateral
@@ -193,7 +195,8 @@ defmodule Graphboard.Belief do
 
   @doc """
   What is believed of one property of a thing (its id or `[type, key]`), the best first: each `value` with `p`, how far it is believed, and `by` whom. With `"known"`: as
-  it was known at that moment; with `"valid"`: of what was so then.
+  it was known at that moment; with `"valid"`: of what was so then. With `"history": true` there is also the `history`: all that was said and not taken back, with
+  when it was so, the earliest first.
   """
   def of(by, board, thing, property, asked \\ %{}) do
     DB.as(by, fn ->
@@ -203,9 +206,38 @@ defmodule Graphboard.Belief do
 
         %{"id" => node} ->
           answers = believed(board, node, property, asked["known"], asked["valid"])
-          %{"settled" => answers != [] and not hd(answers)["disputed"], "answers" => shown(answers)}
+          found = %{"settled" => answers != [] and not hd(answers)["disputed"], "answers" => shown(answers)}
+          if asked["history"] == true, do: Map.put(found, "history", history(board, node, property)), else: found
       end
     end)
+  end
+
+  defp history(board, node, property) do
+    DB.all(
+      """
+      select s.value, coalesce(n.name, p.name, 'somebody') as by, s.at, s.valid_from, s.valid_to from graphboard.statement s
+        left join graphboard.node n on n.id = s.source left join graphboard.principal p on p.id = s.by
+       where s.board = $1::text::uuid and s.node = $2::text::uuid and s.property = $3 and s.ended_at is null
+       order by graphboard.starts(s), s.at, s.id limit 200
+      """,
+      [board, node, property]
+    )
+  end
+
+  @doc false
+  # what was told of a time to come is settled once that has come. Answers with the moment to go on from
+  def turned(since) do
+    %{"now" => now} = hd(DB.system("select clock_timestamp() as now"))
+
+    for %{"board" => board, "by" => by, "things" => things} <-
+          DB.system("select board, by, things from graphboard.belief_turned($1)", [since]) do
+      DB.as(by, fn ->
+        lock(board)
+        settle(board, for(t <- things, do: {t["node"], t["property"]}))
+      end)
+    end
+
+    now
   end
 
   @doc false

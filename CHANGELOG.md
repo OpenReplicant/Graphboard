@@ -10,6 +10,8 @@ The first tagged release.
 - A thing that is open can be laid out with what it is linked to: in lanes by kind of link, as a web, or in rings. Drawn by G6 5.1.1.
 - Links say what they are: named along the line, with an arrow, in the graph and laid out; what a kind means and its ontology by the
   pointer, and its entry on `Ontologies` a click away. Kinds of links can be hidden.
+- When something was so (`valid_from`, `valid_to`), of statements and of links, apart from when it was said and when it was known here: ask what was so on a
+  day, or for the history. What is told of a time to come is so once that has come.
 - A research graph (source `research`): papers, what they claim, the goals that would serve, and what came of trying it.
 - A list of what is to be done: `Todo`, with actions that a board turns on, so that an agent proposes and a person says yes.
 - The connector reads JSON with simplejson: every orjson up to 3.13.0, the newest, can write past its buffer. It sets that itself, in the image or
