@@ -8,6 +8,7 @@ Graphboard is a small core with modules round it. The page **Modules** and `GET 
 | ontology | says which kinds there are | take a published one on the page Ontologies, or `POST /api/vocabularies` |
 | encoder | turns texts into numbers, or grades them | a server with `/v1/embeddings` or `/v1/rerank`, and its address in a setting |
 | step | is told what changed, and may add to the graph | any HTTP server ([steps.md](steps.md)), or a module with `Graphboard.Step` |
+| policy | when this happens and that is so, tells somebody | nothing to write, only to say: a step with a `policy` ([steps.md](steps.md#a-policy-a-step-without-a-program)) |
 | action | what may be done about a thing | nothing to write, only to say: `POST /api/actions` |
 | exporter | writes the graph in a form that others read | not open yet: ontologies and boards as Turtle are built in |
 | view | answers a question as text for a model | not open yet: `about` is built in |

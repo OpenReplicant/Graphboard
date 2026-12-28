@@ -76,11 +76,16 @@ defmodule Graphboard.Modules do
 
   defp steps(list) do
     for s <- list do
-      about = if s["runs"] in ~w(embed extract), do: "Built in: #{s["runs"]}.", else: "Another program, over HTTP."
+      about =
+        cond do
+          s["policy"] -> "A policy: tells `#{s["policy"]["give"]["type"]}`."
+          s["runs"] in ~w(embed extract) -> "Built in: #{s["runs"]}."
+          true -> "Another program, over HTTP."
+        end
 
       module("step", s["name"], about,
         reads: wants(s["wants"]),
-        gives: "things, links",
+        gives: if(s["policy"], do: "messages", else: "things, links"),
         on: s["active"],
         where: "/sources"
       )

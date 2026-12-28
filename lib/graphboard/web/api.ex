@@ -19,7 +19,7 @@ defmodule Graphboard.Web.API do
   | `POST /neighbours` | `ids`, `hops` (0 for the things alone), `limit`; to follow only some links: `links` (kinds) or `vocabularies`, and `way` (`out`, `in`, `both`); `valid`, a moment: by the links that were so then, else now | `nodes`, each with how many `links` it has, and `edges` |
   | `POST /view` | `view` (`about`), `ids` or `text`, `boards`, `max` | `text` |
   | `POST /gql` | `query`, `params` | `rows` |
-  | `GET /changes` | `after` (a cursor, or `now`), `limit`, `wait` (seconds, at most 25, when there is nothing new) | `changes`, each with its own `cursor`, and the last `cursor` |
+  | `GET /changes` | `after` (a cursor, or `now`), `limit`, `wait` (seconds, at most 25, when there is nothing new) | `changes`, each with its own `cursor`, and in `was` what was another before, and the last `cursor` |
   | `GET /graph` | `boards` (names, with commas), `limit` | `nodes`, `edges` |
   | `GET /terms`, `GET /boards`, `GET /me` | | |
   | `POST /observe` | `board`, `seen`: a list of `thing` (an id or `[type, key]`), `property`, `value`, `at`, `acted` | what changed, and the `predictions` made of it (`Graphboard.World`) |
@@ -47,7 +47,8 @@ defmodule Graphboard.Web.API do
   | `POST /access` | `board`, `principal` (names), `level` (`read`, `write`, `manage` or null) | |
   | `GET /modules` | | what this Graphboard is made of (`Graphboard.Modules`) |
   | `GET /steps` | | the steps, for an admin (`docs/steps.md`) |
-  | `POST /steps` | `name`, `runs` (a URL or a built-in), and if need be `wants`, `board`, `key_from`, `active` | the new one |
+  | `POST /steps` | `name`, `runs` (a URL, a built-in, or with a policy `board`), and if need be `policy` (`Graphboard.Policy`), `wants`, `board`, `key_from`, `active` | the new one |
+  | `POST /policies/try` | `board`, `policy` (`Graphboard.Policy`) | what it would have told of the last changes; nothing is sent |
   | `POST /steps/NAME` | what is to change: `runs`, `wants`, `board`, `key_from`, `active` (false turns it off) | the step |
   | `POST /steps/NAME/again` | | starts it from the beginning of the stream |
   | `DELETE /steps/NAME` | | |
@@ -69,6 +70,7 @@ defmodule Graphboard.Web.API do
     Graph,
     Modules,
     Ontology,
+    Policy,
     Step,
     Vocabulary,
     World
@@ -303,6 +305,7 @@ defmodule Graphboard.Web.API do
 
   get("/modules", do: answer(conn, Modules.list(me(conn))))
   get("/steps", do: answer(conn, Step.list(me(conn))))
+  post("/policies/try", do: on(conn, &Policy.try(me(conn), &1, conn.body_params["policy"])))
   post("/steps", do: answer(conn, Step.add(me(conn), conn.body_params)))
   post("/steps/:name", do: answer(conn, Step.change(me(conn), name, conn.body_params)))
   post("/steps/:name/again", do: answer(conn, Step.again(me(conn), name)))

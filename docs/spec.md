@@ -40,6 +40,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | `view` | text for a model, with where each line is from | tests |
 | `changes` | every change, in order, none missed, from any place in the stream | tests, with transactions that overlap |
 | `steps` | each is given every change it wants, in order within a board, again until it has handled it, and never its own; it sees and writes what its own principal may; what it adds is `provisional` | tests, with a server that fails and a runner that is killed |
+| `policies` | a message for each change that is as it says and has around it what it says, none for what happened before it was made; the same one again has the same `id`; it reads what its own principal may | tests |
 | `extract` | what is found in a text is `provisional`, is in the text, and is of a kind that the board has; it goes when no passage says it any more; only what the board allows goes to a model, and no more than a day may take | tests, with a model that fails, and one that does as the text tells it; precision and recall on labelled passages |
 | `gql` | graph queries (pgGraph), as the one who asks | tests |
 | `modules` | everything this Graphboard is made of, as the one who asks may see it; no address and no key is told ([modules.md](modules.md)) | tests |

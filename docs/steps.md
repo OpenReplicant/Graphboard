@@ -61,6 +61,25 @@ It begins with what is there already.
 - **What it adds is `provisional`** unless it says `"status": "confirmed"`, and its `origin` is the step's name.
 - A link with an end that is not there is left out, so send the thing with it. An answer has at most 10 MB.
 
+## A policy: a step without a program
+
+Often all that is wanted is "when this happens, and that is so, tell somebody". That is a step with a `policy`, which is only said:
+
+    {"name": "late-and-unhappy", "runs": "board", "policy": {
+      "on": [{"all": [{"field": "data.type", "eq": "Invoice"}, {"field": "data.props.status", "eq": "late"},
+                      {"not": {"field": "old.props.status", "eq": "late"}}]}],
+      "where": [{"as": "customer", "of": "thing", "link": "billed_to"},
+                {"as": "complaint", "of": "customer", "link": "raised_by", "way": "in", "when": {"field": "props.status", "eq": "open"}}],
+      "give": {"type": "invoice.late", "data": {"text": "{thing.name} is late, and {customer.name} has complained: {complaint.name}"}}}}
+
+`on` looks at the change alone, in memory; only when it is met is the graph asked for what is in `where`. `give` is the message. With `runs` as a
+URL the message is sent there, as a CloudEvent; with `board` it is a `Message` on the board, which an agent's session can follow. The step's
+principal needs `read` on the board, and `write` to put messages there. `Graphboard.Policy` says the rest. `POST /api/policies/try` takes a
+`board` and a `policy`, and says what it would have told of the last changes, without sending anything.
+
+It tells only what happens after it was made. When two things have to be so, either may come last, and a policy begins at one of them: make one
+for each. A change has `old`, all that the thing was before, so "became late" is not "is late".
+
 ## Manage them
 
 | Call | Does |

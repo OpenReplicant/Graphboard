@@ -9,6 +9,9 @@ The first tagged release.
   default); neighbours, views, GQL queries, and every change in order.
 - A thing that is open can be laid out with what it is linked to: in lanes by kind of link, as a web, or in rings. Drawn by G6 5.1.1.
 - One page and `GET /api/modules` say what this Graphboard is made of; `docs/modules.md` says how to add a part, and which can be another program.
+- Policies: when a change is as described, and the graph around it is too, a message goes to a program or onto the board. A change now says
+  what was there before (`was`).
+- Who waits for changes is told of a board that was made meanwhile; it came only when the wait was over, up to 25 seconds.
 - Links say what they are: named along the line, with an arrow, in the graph and laid out; what a kind means and its ontology by the
   pointer, and its entry on `Ontologies` a click away. Kinds of links can be hidden.
 - When something was so (`valid_from`, `valid_to`), of statements and of links, apart from when it was said and when it was known here: ask what was so on a

@@ -51,7 +51,7 @@ defmodule Graphboard.Changes do
   @doc "The last changes that `principal` may see, up to `most`, oldest first; with a time, only those from then on."
   def last(principal, from \\ nil, most \\ 500) do
     sql = """
-    select seq, at, board, op, what, id, by, data from graphboard.change
+    select seq, at, board, op, what, id, by, data, was from graphboard.change
      where $1::timestamptz is null or at >= $1 order by tx desc, seq desc limit $2
     """
 
@@ -69,8 +69,9 @@ defmodule Graphboard.Changes do
     Task.await(
       Task.async(fn ->
         if place(principal) do
-          for board <- Graphboard.Access.boards(principal), do: subscribe(board["id"])
-          wait_until(principal, cursor, most, System.monotonic_time(:millisecond) + ms)
+          Phoenix.PubSub.subscribe(Graphboard.PubSub, "boards")
+          boards = listen(principal, [])
+          wait_until(principal, boards, cursor, most, System.monotonic_time(:millisecond) + ms)
         else
           {:error, :busy}
         end
@@ -79,12 +80,20 @@ defmodule Graphboard.Changes do
     )
   end
 
+  # to the boards that it may read and does not listen to yet; gives all of them
+  defp listen(principal, before) do
+    now = for board <- Graphboard.Access.boards(principal), do: board["id"]
+    for board <- now -- before, do: subscribe(board)
+    Enum.uniq(now ++ before)
+  end
+
   # a notice may be of something older than the cursor, so what counts is what is read after it
-  defp wait_until(principal, cursor, most, until) do
+  defp wait_until(principal, boards, cursor, most, until) do
     case since(principal, cursor, most) do
       {:ok, %{"changes" => []}} = nothing ->
         receive do
-          {__MODULE__, _, _} -> wait_until(principal, cursor, most, until)
+          {__MODULE__, :boards} -> wait_until(principal, listen(principal, boards), cursor, most, until)
+          {__MODULE__, _, _} -> wait_until(principal, boards, cursor, most, until)
         after
           max(until - System.monotonic_time(:millisecond), 0) -> nothing
         end
@@ -103,7 +112,7 @@ defmodule Graphboard.Changes do
         "select coalesce(max(tx::text::bigint), 0)::text as tx, coalesce(max(seq), 0) as seq from graphboard.change"
       )
 
-    {:ok, %{at: {tx, seq}, timer: nil}}
+    {:ok, %{at: {tx, seq}, timer: nil, boards: MapSet.new()}}
   end
 
   @impl true
@@ -134,6 +143,13 @@ defmodule Graphboard.Changes do
           )
 
     if rows != [], do: Phoenix.PubSub.broadcast(Graphboard.PubSub, "changed", :changed)
+    # those who wait listen to the boards that there were when they began
+    boards = MapSet.new(rows, & &1["board"])
+
+    if not MapSet.subset?(boards, s.boards),
+      do: Phoenix.PubSub.broadcast(Graphboard.PubSub, "boards", {__MODULE__, :boards})
+
+    s = %{s | boards: MapSet.union(s.boards, boards)}
     s = if rows == [], do: s, else: %{s | at: {List.last(rows)["tx"], List.last(rows)["seq"]}}
     # one that waits for an older transaction does not ring again
     [%{"more" => more}] =
@@ -146,7 +162,8 @@ defmodule Graphboard.Changes do
   end
 
   defp sql,
-    do: "select tx::text as tx, seq, at, board, op, what, id, by, data from graphboard.changes($1::text::xid8, $2, $3)"
+    do:
+      "select tx::text as tx, seq, at, board, op, what, id, by, data, was from graphboard.changes($1::text::xid8, $2, $3)"
 
   defp cursor([], before), do: before
   defp cursor(rows, _), do: List.last(rows)["tx"] <> "-" <> to_string(List.last(rows)["seq"])

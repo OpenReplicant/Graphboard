@@ -25,8 +25,9 @@ defmodule Graphboard.Step.Remote do
     end
   end
 
-  defp key(nil), do: {:ok, nil}
-  defp key(from), do: with(nil <- System.get_env(from), do: {:error, "#{from} is not set"}) |> found()
+  @doc false
+  def key(nil), do: {:ok, nil}
+  def key(from), do: with(nil <- System.get_env(from), do: {:error, "#{from} is not set"}) |> found()
 
   defp found({:error, _} = error), do: error
   defp found(key), do: {:ok, key}
