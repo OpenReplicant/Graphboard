@@ -9,7 +9,7 @@ defmodule Graphboard.Step do
 
   **A step may be given the same change twice**, after a crash or a restart, so it must be safe to repeat. `add` is.
   """
-  alias Graphboard.{DB, Embedder}
+  alias Graphboard.{DB, Embedder, Policy}
   alias Graphboard.Step.Runner
 
   @doc "The changes it wants unless its row says otherwise: `%{\"what\" => [...], \"op\" => [...], \"type\" => [...]}`. What is left out may be anything."
@@ -42,7 +42,7 @@ defmodule Graphboard.Step do
   def list(by) do
     DB.as(by, fn ->
       DB.all("""
-      select s.name, s.runs, s.key_from, b.name as board, s.wants, s.active, s.handled, s.added, coalesce(w.failed, 0) as failed, w.error, w.error_at, w.retry_at, s.ran_at,
+      select s.name, s.runs, s.key_from, b.name as board, s.wants, s.policy, s.active, s.handled, s.added, coalesce(w.failed, 0) as failed, w.error, w.error_at, w.retry_at, s.ran_at,
              (select coalesce(jsonb_agg(jsonb_build_object('board', d.name, 'level', a.level, 'failed', coalesce(r.failed, 0), 'unread',
                        (select count(*) from graphboard.change c where c.board = d.id
                          and (r.tx is null or (c.tx, c.seq) > (r.tx, r.seq)))) order by d.name), '[]')
@@ -64,8 +64,9 @@ defmodule Graphboard.Step do
   the only one it is for), `"key_from"` and `"active"`. Give it access as anyone else (`Graphboard.Access.grant/4`): `write` to add.
   """
   def add(by, given) do
-    with {:ok, given} <- check(Map.merge(%{"name" => nil, "runs" => nil}, given)) do
-      wants = given["wants"] || module(given["runs"]).wants()
+    with {:ok, given} <- check(Map.merge(%{"name" => nil, "runs" => nil}, given)),
+         nil <- fits(given["runs"], given["policy"]) do
+      wants = given["wants"] || if(given["policy"], do: %{}, else: module(given["runs"]).wants())
 
       DB.as(by, fn ->
         with {:ok, board} <- board(given["board"]) do
@@ -74,20 +75,32 @@ defmodule Graphboard.Step do
 
           DB.one(
             """
-            insert into graphboard.step (name, principal, runs, key_from, board, wants, active)
-            values ($1, $2::text::uuid, $3, $4, $5::text::uuid, $6, $7) returning name, runs, wants, active
+            insert into graphboard.step (name, principal, runs, key_from, board, wants, active, policy)
+            values ($1, $2::text::uuid, $3, $4, $5::text::uuid, $6, $7, $8) returning name, runs, wants, active
             """,
-            [given["name"], id, given["runs"], given["key_from"], board, wants, Map.get(given, "active", true)]
+            [
+              given["name"],
+              id,
+              given["runs"],
+              given["key_from"],
+              board,
+              wants,
+              Map.get(given, "active", true),
+              given["policy"]
+            ]
           )
         end
       end)
       |> told(given["name"])
+    else
+      {:error, why} -> {:error, why}
+      why -> {:error, why}
     end
   end
 
   @doc "Changes what is given of `\"runs\"`, `\"wants\"`, `\"board\"`, `\"key_from\"` and `\"active\"`. It goes on from where it was, and at once if it was waiting after an error."
   def change(by, name, given) do
-    given = Map.take(given, ~w(runs wants board key_from active))
+    given = Map.take(given, ~w(runs wants board key_from active policy))
 
     with {:ok, given} <- check(given) do
       DB.as(by, fn ->
@@ -97,11 +110,12 @@ defmodule Graphboard.Step do
             DB.one(
               """
               update graphboard.step set runs = coalesce($2, runs), wants = coalesce($3, wants), active = coalesce($4, active),
-                     key_from = case when $5 then $6 else key_from end, board = case when $7 then $8::text::uuid else board end
+                     key_from = case when $5 then $6 else key_from end, board = case when $7 then $8::text::uuid else board end,
+                     policy = coalesce($9, policy)
                where name = $1 returning name, runs, wants, active
               """,
               [name, given["runs"], given["wants"], given["active"], is_map_key(given, "key_from"), given["key_from"]] ++
-                [is_map_key(given, "board"), board]
+                [is_map_key(given, "board"), board, given["policy"]]
             )
 
           DB.all("update graphboard.step_at set retry_at = null where step = $1", [name])
@@ -157,11 +171,13 @@ defmodule Graphboard.Step do
   end
 
   defp wrong("runs", runs) do
-    if not (is_binary(runs) and module(runs) != nil),
+    if not (is_binary(runs) and (runs == "board" or module(runs) != nil)),
       do:
         "what it runs is a URL (http or https, with no password in it) or one of: #{Enum.join(Map.keys(built_in()), ", ")}"
   end
 
+  defp wrong("policy", nil), do: nil
+  defp wrong("policy", policy), do: Policy.wrong(policy)
   defp wrong("wants", nil), do: nil
 
   defp wrong("wants", wants) do
@@ -185,6 +201,12 @@ defmodule Graphboard.Step do
   defp wrong("board", board), do: if(not (is_nil(board) or is_binary(board)), do: "a board is given by its name")
   defp wrong("active", active), do: if(not is_boolean(active), do: "active is true or false")
   defp wrong(_, _), do: nil
+
+  # with a policy it is where its messages go
+  defp fits(runs, nil), do: if(runs == "board", do: "only a policy runs `board`")
+
+  defp fits(runs, _),
+    do: if(runs != "board" and not url?(runs), do: "with a policy it runs `board`, or a URL that is sent the messages")
 
   defp url?(text) do
     match?(

@@ -3,10 +3,13 @@ defmodule Graphboard.HTTP do
 
   @most 10_000_000
 
-  @doc "`{:ok, what the answer holds}` (`nil` when it is empty) or `{:error, why}`. Options: `:timeout` (ms, for all of it) and `:key` (a bearer key)."
+  @doc "`{:ok, what the answer holds}` (`nil` when it is empty) or `{:error, why}`. Options: `:timeout` (ms, for all of it) `:key` (a bearer key) and `:type` (of what is sent, JSON when it is not said)."
   def post(url, body, opts) do
     # in a process of its own: an answer that comes too late is a message to nobody
-    task = Task.async(fn -> send_and_read(url, JSON.encode!(body), opts[:key]) end)
+    task =
+      Task.async(fn ->
+        send_and_read(url, JSON.encode!(body), opts[:key], to_charlist(opts[:type] || "application/json"))
+      end)
 
     case Task.yield(task, opts[:timeout]) || Task.shutdown(task, :brutal_kill) do
       {:ok, result} -> result
@@ -28,13 +31,13 @@ defmodule Graphboard.HTTP do
     end
   end
 
-  defp send_and_read(url, body, key) do
+  defp send_and_read(url, body, key, type) do
     headers = if key, do: [{~c"authorization", ~c"Bearer #{key}"}], else: []
     http = [connect_timeout: 5_000, autoredirect: false]
     http = if String.starts_with?(url, "https:"), do: [{:ssl, :httpc.ssl_verify_host_options(true)} | http], else: http
     options = [sync: false, stream: :self, body_format: :binary]
 
-    case :httpc.request(:post, {to_charlist(url), headers, ~c"application/json", body}, http, options) do
+    case :httpc.request(:post, {to_charlist(url), headers, type, body}, http, options) do
       {:ok, ref} -> read(ref, url, [], 0)
       {:error, why} -> {:error, "#{where(url)}: #{inspect(why)}"}
     end

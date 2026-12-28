@@ -6,7 +6,7 @@ defmodule Graphboard.Step.Runner do
   """
   use GenServer
   require Logger
-  alias Graphboard.{DB, Graph, Step}
+  alias Graphboard.{DB, Graph, Policy, Step}
 
   @tasks __MODULE__.Tasks
   # what a step is given at once: this many changes, or fewer when they hold this much text. One document is never cut.
@@ -155,7 +155,7 @@ defmodule Graphboard.Step.Runner do
   defp run([], _step), do: {:ok, 0}
 
   defp run(changes, step) do
-    module = Step.module(step["runs"])
+    module = if step["policy"], do: Policy, else: Step.module(step["runs"])
 
     case module && module.run(changes, step) do
       nil -> {:error, "there is no built-in step #{step["runs"]} here"}
@@ -184,15 +184,16 @@ defmodule Graphboard.Step.Runner do
   defp next(step) do
     DB.as(step["principal"], fn ->
       """
-      select c.tx::text as tx, seq, at, board, op, what, id, by, data from graphboard.change c
+      select c.tx::text as tx, seq, at, board, op, what, id, by, data, was from graphboard.change c
        where board = $1::text::uuid and (c.tx, seq) > ($2::text::xid8, $3) and c.tx < pg_snapshot_xmin(pg_current_snapshot())
        order by c.tx, seq limit $4 -- c.tx: tx alone is the text, by which 1000 comes before 999
       """
       |> DB.all([step["board"], step["tx"], step["seq"], @read])
-      |> Enum.reduce_while({nil, [], 0}, fn change, {_, taken, text} ->
+      |> marked(step)
+      |> Enum.reduce_while({nil, [], 0}, fn {change, wanted?}, {_, taken, text} ->
         at = {change["tx"], change["seq"]}
 
-        if wanted?(change, step) do
+        if wanted? do
           change = change |> Map.delete("tx") |> with_passages()
           text = text + (change |> Map.get("passages", []) |> Enum.map(&byte_size(&1["text"])) |> Enum.sum())
           taken = [change | taken]
@@ -204,6 +205,19 @@ defmodule Graphboard.Step.Runner do
       |> then(fn {at, taken, _} -> if at, do: {at, Enum.reverse(taken)} end)
     end)
   end
+
+  # each with whether the step wants it; a policy looks only at what came after it was made
+  defp marked(changes, %{"policy" => %{} = policy} = step) do
+    met =
+      changes
+      |> Enum.filter(&(wanted?(&1, step) and DateTime.compare(&1["at"], step["created_at"]) != :lt))
+      |> Policy.met(policy)
+      |> Map.new(&{&1["seq"], &1})
+
+    for c <- changes, do: {met[c["seq"]] || c, is_map_key(met, c["seq"])}
+  end
+
+  defp marked(changes, step), do: for(c <- changes, do: {c, wanted?(c, step)})
 
   # never what it wrote itself, or it would feed itself
   defp wanted?(change, step) do

@@ -51,7 +51,7 @@ defmodule Graphboard.Changes do
   @doc "The last changes that `principal` may see, up to `most`, oldest first; with a time, only those from then on."
   def last(principal, from \\ nil, most \\ 500) do
     sql = """
-    select seq, at, board, op, what, id, by, data from graphboard.change
+    select seq, at, board, op, what, id, by, data, was from graphboard.change
      where $1::timestamptz is null or at >= $1 order by tx desc, seq desc limit $2
     """
 
@@ -146,7 +146,8 @@ defmodule Graphboard.Changes do
   end
 
   defp sql,
-    do: "select tx::text as tx, seq, at, board, op, what, id, by, data from graphboard.changes($1::text::xid8, $2, $3)"
+    do:
+      "select tx::text as tx, seq, at, board, op, what, id, by, data, was from graphboard.changes($1::text::xid8, $2, $3)"
 
   defp cursor([], before), do: before
   defp cursor(rows, _), do: List.last(rows)["tx"] <> "-" <> to_string(List.last(rows)["seq"])
