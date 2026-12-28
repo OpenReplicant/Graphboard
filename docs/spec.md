@@ -42,6 +42,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | `steps` | each is given every change it wants, in order within a board, again until it has handled it, and never its own; it sees and writes what its own principal may; what it adds is `provisional` | tests, with a server that fails and a runner that is killed |
 | `extract` | what is found in a text is `provisional`, is in the text, and is of a kind that the board has; it goes when no passage says it any more; only what the board allows goes to a model, and no more than a day may take | tests, with a model that fails, and one that does as the text tells it; precision and recall on labelled passages |
 | `gql` | graph queries (pgGraph), as the one who asks | tests |
+| `modules` | everything this Graphboard is made of, as the one who asks may see it; no address and no key is told ([modules.md](modules.md)) | tests |
 | `access` | nobody reads or writes past their access, whatever the interface | tests on every interface |
 | `sign-in` | a name with its key or password opens a session, and nothing else does; a session that ends closes its pages at once | tests |
 | `mcp` | an agent has the graph as its memory, and is told when a board changes ([mcp.md](mcp.md)) | tests; the official Inspector and SDKs |

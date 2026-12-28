@@ -446,6 +446,7 @@ defmodule Graphboard.Web.Page do
               <.link navigate="/people">People and access</.link>
               <.link navigate="/ontologies">Ontologies</.link>
               <.link navigate="/sources">Sources</.link>
+              <.link navigate="/modules">Modules</.link>
               <form method="post" action="/sign-out"><button>Sign out</button></form>
             </div>
           </details>

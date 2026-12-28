@@ -45,6 +45,7 @@ defmodule Graphboard.Web.API do
   | `POST /ontologies/preview` | `name` of the catalog, an `address` or a `file`; `vocabulary`, `format` | what it would be here, for an admin |
   | `POST /ontologies/take` | the same, `terms` (IRIs), `names` (by IRI), `hash` (of the preview) | the kinds added, updated and used, for an admin |
   | `POST /access` | `board`, `principal` (names), `level` (`read`, `write`, `manage` or null) | |
+  | `GET /modules` | | what this Graphboard is made of (`Graphboard.Modules`) |
   | `GET /steps` | | the steps, for an admin (`docs/steps.md`) |
   | `POST /steps` | `name`, `runs` (a URL or a built-in), and if need be `wants`, `board`, `key_from`, `active` | the new one |
   | `POST /steps/NAME` | what is to change: `runs`, `wants`, `board`, `key_from`, `active` (false turns it off) | the step |
@@ -57,7 +58,22 @@ defmodule Graphboard.Web.API do
   """
   use Plug.Router
   require Logger
-  alias Graphboard.{Access, Action, Belief, Changes, Embedding, Expectation, Graph, Ontology, Step, Vocabulary, World}
+
+  alias Graphboard.{
+    Access,
+    Action,
+    Belief,
+    Changes,
+    Embedding,
+    Expectation,
+    Graph,
+    Modules,
+    Ontology,
+    Step,
+    Vocabulary,
+    World
+  }
+
   alias Graphboard.Ontology.Export
 
   plug :match
@@ -285,6 +301,7 @@ defmodule Graphboard.Web.API do
     do: answer(conn, Access.principal(me(conn), conn.body_params["name"], conn.body_params["kind"] || "agent"))
   )
 
+  get("/modules", do: answer(conn, Modules.list(me(conn))))
   get("/steps", do: answer(conn, Step.list(me(conn))))
   post("/steps", do: answer(conn, Step.add(me(conn), conn.body_params)))
   post("/steps/:name", do: answer(conn, Step.change(me(conn), name, conn.body_params)))
