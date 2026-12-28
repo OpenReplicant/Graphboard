@@ -32,6 +32,16 @@ defmodule Graphboard.ChangesTest do
     assert {:ok, %{"changes" => [%{"data" => %{"key" => "after"}}]}} = Changes.wait(ann["id"], at, 100, 5000)
   end
 
+  test "who waits is told of a board that was made meanwhile", %{ann: ann} do
+    {:ok, %{"cursor" => at}} = Changes.since(ann["id"], "now")
+    waits = Task.async(fn -> Changes.wait(ann["id"], at, 100, 20_000) end)
+    # it is listening by then
+    Process.sleep(300)
+    {:ok, id} = Access.board(ann["id"], "made-#{System.unique_integer([:positive])}")
+    {:ok, _} = Graph.add(ann["id"], id, %{"nodes" => [thing("first")]})
+    assert {:ok, %{"changes" => [%{"data" => %{"key" => "first"}}]}} = Task.await(waits, 10_000)
+  end
+
   test "a change of an older transaction that ends late is not passed over", %{ann: ann, board: b} do
     Changes.subscribe(b)
     {:ok, %{"cursor" => before}} = Changes.since(ann["id"], nil, 5000)
