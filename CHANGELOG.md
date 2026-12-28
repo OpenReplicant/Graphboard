@@ -8,9 +8,17 @@ The first tagged release.
 - Recall by words, names and, with an embedder, likeness, each with a weight that can be asked for, and the first places read once more by a small model (`GRAPHBOARD_GRADER_URL`; off by
   default); neighbours, views, GQL queries, and every change in order.
 - A thing that is open can be laid out with what it is linked to: in lanes by kind of link, as a web, or in rings. Drawn by G6 5.1.1.
+- One page and `GET /api/modules` say what this Graphboard is made of; `docs/modules.md` says how to add a part, and which can be another program.
 - Links say what they are: named along the line, with an arrow, in the graph and laid out; what a kind means and its ontology by the
   pointer, and its entry on `Ontologies` a click away. Kinds of links can be hidden.
+- When something was so (`valid_from`, `valid_to`), of statements and of links, apart from when it was said and when it was known here: ask what was so on a
+  day, or for the history. What is told of a time to come is so once that has come.
+- Every vector says which model made it, and only those of one model are compared. Several models can be there at once, and things have vectors as passages have, of text, sound,
+  pictures or video (`POST /embeddings`, `POST /alike`). Those there were are taken to be of `qwen3-embedding-0.6b`: with another model, start the step `embed` again.
+- A value that was stated or observed may have 2,000 characters (it was 200): a note on somebody is longer than a state.
 - A research graph (source `research`): papers, what they claim, the goals that would serve, and what came of trying it.
+- What words can mean (source `wordnet`): the meanings of Open English WordNet, all or by subject, with what each is a kind of and a part of. A text does not
+  name them by itself; `/api/named` gives them for `kinds: ["LexicalConcept"]`.
 - A list of what is to be done: `Todo`, with actions that a board turns on, so that an agent proposes and a person says yes.
 - The connector reads JSON with simplejson: every orjson up to 3.13.0, the newest, can write past its buffer. It sets that itself, in the image or
   out of it. A scanner still names orjson, since dlt 1.33.0 requires it to be installed.

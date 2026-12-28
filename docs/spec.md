@@ -42,6 +42,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | `steps` | each is given every change it wants, in order within a board, again until it has handled it, and never its own; it sees and writes what its own principal may; what it adds is `provisional` | tests, with a server that fails and a runner that is killed |
 | `extract` | what is found in a text is `provisional`, is in the text, and is of a kind that the board has; it goes when no passage says it any more; only what the board allows goes to a model, and no more than a day may take | tests, with a model that fails, and one that does as the text tells it; precision and recall on labelled passages |
 | `gql` | graph queries (pgGraph), as the one who asks | tests |
+| `modules` | everything this Graphboard is made of, as the one who asks may see it; no address and no key is told ([modules.md](modules.md)) | tests |
 | `access` | nobody reads or writes past their access, whatever the interface | tests on every interface |
 | `sign-in` | a name with its key or password opens a session, and nothing else does; a session that ends closes its pages at once | tests |
 | `mcp` | an agent has the graph as its memory, and is told when a board changes ([mcp.md](mcp.md)) | tests; the official Inspector and SDKs |
@@ -252,6 +253,18 @@ a part, and, with an embedder, which claim is like another.
 - **Nothing here is taken as true.** `Chance` and `Worth` are what a model gave before the trial, and `State` says what came of it.
 - **Read again**, a claim or a goal that is no longer in the list is forgotten; articles stay.
 
+## What words can mean
+
+`bin/graphboard-load URL wordnet english-wordnet-2026-json.zip [SUBJECT...]` reads Open English WordNet (`lib/graphboard/source/wordnet.ex`), into the board
+`words`: each meaning a `LexicalConcept` (OntoLex), a narrower kind of `Concept`, with the words for it and its definition, `broader` than, `related` to and `part_of`
+others. With subjects (`food`), only those and what they are kinds of. No model.
+
+- **A text does not name a meaning** (`asked_for` of the kind): every text has such words, and what is known of people and projects would be lost among them.
+  `POST /api/named` with `kinds: ["LexicalConcept"]` gives all that the words of a text can mean; which is meant is for the caller to say.
+- **A meaning's key** is its number in the Collaborative Interlingual Index, so another edition, and a wordnet of another language, mean the same thing by it.
+- **Definitions are properties**, not documents: they are not in recall, and have no vector.
+- **Nothing is taken back** when a later edition leaves a meaning out.
+
 ## What is so, and what is expected
 
 `lib/graphboard/world.ex`, over the API; the tables (`priv/sql/015_world.sql`) follow SOSA, W3C's vocabulary for observations. The graph says what there is and how
@@ -380,8 +393,8 @@ payment written in the file ended the discrepancy of its invoice in 6 s. 5,000 i
 `lib/graphboard/belief.ex`, `priv/sql/021_belief.sql`, over the API. No model. A sheet says that an invoice is 900 and a mail says 620: which is it?
 
     POST /api/state     {"board": "papers", "said": [{"thing": ["Row", "..."], "property": "Amount", "value": "620", "source": ["Author", "ada@bell.example"],
-                         "evidence": "office/ada.eml", "sure": 0.9, "at": "2026-12-21"}]}
-    POST /api/believed  {"board": "papers", "thing": ["Row", "..."], "property": "Amount"}     and "known" or "valid", a moment
+                         "evidence": "office/ada.eml", "sure": 0.9, "at": "2026-12-21", "valid_from": "2026-12-01"}]}
+    POST /api/believed  {"board": "papers", "thing": ["Row", "..."], "property": "Amount"}     and "known" or "valid", a moment; "history": true
     POST /api/belief    {"board": "papers", "resolve": "weighed", "half_life": 90}             how the board settles it; without any of these: how it does
     POST /api/trust     {"board": "papers", "who": ["Author", "ada@bell.example"], "trust": 0.9}
     POST /api/sources   {"board": "papers"}                                                    how far each is trusted, and how often they were right
@@ -397,6 +410,11 @@ payment written in the file ended the discrepancy of its invoice in 6 s. 5,000 i
 - **What is not settled** stays as it was, and is a `Question` in the graph, `about` the thing, with the answers there are. A step that `wants` it is told. The action `answer it` ends it; then the
   open questions are looked at again, since the trust in some has moved. What was said before an answer counts no more; what is said later does.
 - **What is believed is an observation**, so expectations, rules and views go by it. Where something was stated of a property, an `observe` of it is one more statement; an act is so.
+- **When it was so** is apart from when it was said: `valid_from` and `valid_to`, each if it is known. Without them a statement is so from when it was said. "In Leeds until October" and
+  "in Bradford from October" are both kept, and `valid` asks for either; `"history": true` gives all of it in order. What is told of a time to come is so once that has come, within
+  half a minute. When the last answer has ended and there is no other, nothing is believed; the observation stays as the last that was known.
+- **Links have both too** (`add`). `neighbours`, `view` and the rules go by the links that are so now, or, for `neighbours`, at the moment `valid`. A link has one such time: that
+  somebody worked at a place twice takes a thing for each, such as a `Membership`. The page and `gql` show links of any time.
 - **It is worked out when something is said, answered or set**, not as time goes by: with a `half_life` a question can stay open longer than it must.
 - **Belief gives no rights.** To state takes `write`, to choose how it is settled and whom to trust takes `manage`. Whoever may write may name any source; `by` is who it was, and trust set for them counts too.
 
@@ -586,6 +604,14 @@ A recall may ask for its first places to be read once more by a grader (`ranking
 The passages go to that server, so it should be one you trust with all that the caller may read.
 Whoever may read fewer than 20,000 passages has each of them compared (0.05 s for 6,600). Above that the index (HNSW) is used, which holds everyone's passages
 and drops afterwards what may not be read; it goes on looking until it has 60, but a few that lie far from all others may be missed.
+
+Every vector says which model made it (`embedding`), and only those of one model are compared: a vector of another means nothing beside them, also when it is of the
+same size. The database holds a model to one size, and gives each an index of its own. So several can be there at once; which one a recall goes by is `GRAPHBOARD_EMBEDDER_MODEL`.
+After that is changed the step `embed` has to be started again, and until it is through, recall finds by likeness only what is done. What the model before made stays.
+
+**Things have vectors too** (`POST /embeddings`, `POST /alike`; `Graphboard.Embedding`), made by whoever has the model: of text, sound, pictures or video. With a model that puts
+these in one space, a sound that was never heard lies near the words for it, so the nearest things are guesses at what it is. There is always a nearest one: how near is
+near enough is for who asks. A clip that somebody confirmed is kept as one more vector of the thing, and the next is compared with that too.
 
 ## Names and links found in text
 

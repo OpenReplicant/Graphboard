@@ -3,7 +3,7 @@ defmodule Graphboard.Graph do
   The graph: `add/3`, `recall/3`, `neighbours/3`, `view/4`, `gql/3`, each for a principal, who sees and changes only what they may
   (`Graphboard.DB.as/2`). `docs/spec.md` says what each promises.
   """
-  alias Graphboard.{Access, Action, DB, Embedder, Grader, Names}
+  alias Graphboard.{Access, Action, DB, Embedder, Embedding, Grader, Names}
 
   # how recall ranks: the least and most that each number may be, and what it is when nobody says
   @ranking %{
@@ -37,7 +37,7 @@ defmodule Graphboard.Graph do
         "documents" => [%{"uri" => "...", "title" => "...", "text" => "...", "about" => ["Decision", "S-340"], "said_at" => "2026-12-22"}]}
 
   A thing is known by its type and key, within the board; an end of a link is `[type, key]` in this board, or the id of any thing that
-  the caller can see. What is there already is brought up to date, and what is the same changes nothing. A thing that was
+  the caller can see. A link may say when it is so, `"valid_from"` and `"valid_to"` (`"infinity"` takes the end away again). What is there already is brought up to date, and what is the same changes nothing. A thing that was
   `confirmed` stays so when it is offered again as `provisional`. The things that a document names, among those known, are
   tied to its passages, and to what the document is `about`.
   """
@@ -100,7 +100,9 @@ defmodule Graphboard.Graph do
           "t" => known[&1["target"]],
           "r" => &1["relation"],
           "p" => &1["props"] || %{},
-          "u" => &1["status"] || "confirmed"
+          "u" => &1["status"] || "confirmed",
+          "vf" => &1["valid_from"],
+          "vt" => &1["valid_to"]
         }
       )
       |> Enum.uniq_by(&{&1["s"], &1["r"], &1["t"]})
@@ -114,16 +116,23 @@ defmodule Graphboard.Graph do
   # `retired` takes a link back: one that is not there is not made for that, and its props stay. What is stated (`confirmed`) later
   # brings it back; what is only guessed (`provisional`) does not.
   defp link(board, rows, origin) do
+    # the row that is put in has none for `infinity` as for what is not told, so the two are told apart by what was asked
+    ends =
+      "case when exists (select from jsonb_to_recordset($2) as y(s uuid, t uuid, r text, vt text) where (y.s, y.t, y.r, y.vt) = (e.source, e.target, e.relation, 'infinity')) then null else coalesce(excluded.valid_to, e.valid_to) end"
+
     DB.all(
       """
-      insert into graphboard.edge as e (board, source, target, relation, props, status, origin)
-      select $1::text::uuid, s::uuid, t::uuid, r, p, u, $3 from jsonb_to_recordset($2) as x(s text, t text, r text, p jsonb, u text)
+      insert into graphboard.edge as e (board, source, target, relation, props, status, origin, valid_from, valid_to)
+      select $1::text::uuid, s::uuid, t::uuid, r, p, u, $3, vf, nullif(vt, 'infinity')
+        from jsonb_to_recordset($2) as x(s text, t text, r text, p jsonb, u text, vf timestamptz, vt timestamptz)
        where u <> 'retired' or exists (select from graphboard.edge o where o.board = $1::text::uuid and o.source = x.s::uuid
                                           and o.target = x.t::uuid and o.relation = x.r)
       on conflict (source, relation, target, board) do update set
          props = case when excluded.status = 'retired' then e.props else e.props || excluded.props end,
-         status = case when excluded.status = 'provisional' then e.status else excluded.status end
+         status = case when excluded.status = 'provisional' then e.status else excluded.status end,
+         valid_from = coalesce(excluded.valid_from, e.valid_from), valid_to = #{ends}
        where (excluded.status <> 'retired' and e.props || excluded.props <> e.props)
+          or excluded.valid_from <> e.valid_from or (excluded.valid_from is not null and e.valid_from is null) or #{ends} is distinct from e.valid_to
           or (excluded.status <> 'provisional' and e.status <> excluded.status)
       returning id
       """,
@@ -514,35 +523,9 @@ defmodule Graphboard.Graph do
   end
 
   @doc false
-  # Inside `DB.as/2`: the ids of the `near` passages nearest to `vector`, of those the caller may read. The index holds everyone's: what may
-  # not be read is passed over after the search, and a few that are far from the others may not be reached by it at all. So whoever may read
-  # fewer than `few` has each compared, and only above that is the index used, with room to look further than by default.
-  def alike(vector, boards, near, few \\ 20_000) do
-    mine =
-      "embedding is not null and ($1::text[] is null or board in (select id from graphboard.board where name = any($1)))"
-
-    sql = "select count(*) as n from (select from graphboard.passage where #{mine} limit $2) x"
-
-    if DB.one(sql, [boards, few])["n"] < few do
-      DB.all(
-        """
-        with mine as materialized (select id, embedding <=> $2::text::public.vector as far from graphboard.passage where #{mine})
-        select id from mine order by far, id limit $3
-        """,
-        [boards, vector, near]
-      )
-    else
-      DB.all(
-        "select set_config('hnsw.max_scan_tuples', '100000', true), set_config('hnsw.scan_mem_multiplier', '16', true)"
-      )
-
-      DB.all(
-        "select id from graphboard.passage where #{mine} order by embedding <=> $2::text::public.vector limit $3",
-        [boards, vector, near]
-      )
-    end
-    |> Enum.map(& &1["id"])
-  end
+  # Inside `DB.as/2`: the ids of the `near` passages nearest to a question's vector, by the model that made that
+  def alike(vector, boards, near, few \\ 20_000),
+    do: :passage |> Embedding.near(vector, Embedder.model(), near, boards: boards, few: few) |> Enum.map(& &1["id"])
 
   @doc """
   What is linked to the things `ids`, up to `:hops` (1, at most 4) links away and `:limit` (200) things, nearest first, and of those equally near the ones that a link of more `spread` leads to, then the newest:
@@ -558,7 +541,15 @@ defmodule Graphboard.Graph do
         # along links that carry on (a depends on b, b on c) the answer is at the end
         hops = opts[:hops] || if(links != nil and Enum.all?(links, & &1["transitive"]), do: @far, else: 1)
         most = if links, do: @far, else: 4
-        around(ids, min(hops, most), min(opts[:limit] || 200, 5_000), links && Enum.map(links, & &1["name"]), way)
+
+        around(
+          ids,
+          min(hops, most),
+          min(opts[:limit] || 200, 5_000),
+          links && Enum.map(links, & &1["name"]),
+          way,
+          opts[:valid]
+        )
       end
     end)
   end
@@ -577,24 +568,30 @@ defmodule Graphboard.Graph do
     end
   end
 
+  defp so(at) do
+    at = "coalesce(#{at}::text::timestamptz, clock_timestamp())"
+    "(valid_from is null or valid_from <= #{at}) and (valid_to is null or valid_to > #{at})"
+  end
+
   defp way(way) when way in [nil, "both", "out", "in"], do: {:ok, way || "both"}
   defp way(_), do: {:error, "way is out, in or both"}
 
   @doc false
-  def around(ids, hops, limit, only \\ nil, way \\ "both") do
+  # only links that are so at the moment `valid`, which is now if nothing else is asked
+  def around(ids, hops, limit, only \\ nil, way \\ "both", valid \\ nil) do
     start = for id <- ids |> Enum.uniq() |> Enum.take(@starts), uuid?(id), into: %{}, do: {String.downcase(id), 0}
 
     distance =
       Enum.reduce_while(1..hops//1, {start, Map.keys(start)}, fn hop, {seen, edge} ->
         next =
           """
-          select x.id from (select target as id, relation from graphboard.edge where $4 <> 'in' and source = any($1::text[]::uuid[]) and status <> 'retired'
-                            union all select source, relation from graphboard.edge where $4 <> 'out' and target = any($1::text[]::uuid[]) and status <> 'retired') x
+          select x.id from (select target as id, relation from graphboard.edge where $4 <> 'in' and source = any($1::text[]::uuid[]) and status <> 'retired' and #{so("$5")}
+                            union all select source, relation from graphboard.edge where $4 <> 'out' and target = any($1::text[]::uuid[]) and status <> 'retired' and #{so("$5")}) x
             join graphboard.node n on n.id = x.id and n.status <> 'retired' join graphboard.term t on t.name = x.relation
            where $3::text[] is null or x.relation = any($3)
            group by x.id order by max(t.spread) desc, max(n.updated_at) desc, x.id limit $2
           """
-          |> DB.all([edge, limit + map_size(seen), only, way])
+          |> DB.all([edge, limit + map_size(seen), only, way, valid])
           |> Enum.map(& &1["id"])
           |> Enum.reject(&is_map_key(seen, &1))
           |> Enum.take(max(limit - map_size(seen), 0))
@@ -610,17 +607,17 @@ defmodule Graphboard.Graph do
       DB.all(
         """
         select id, type, key, name, props, status, origin, board, updated_at,
-               (select count(*) from graphboard.edge e where e.source = n.id and e.status <> 'retired')
-               + (select count(*) from graphboard.edge e where e.target = n.id and e.status <> 'retired') as links
+               (select count(*) from graphboard.edge e where e.source = n.id and e.status <> 'retired' and #{so("$2")})
+               + (select count(*) from graphboard.edge e where e.target = n.id and e.status <> 'retired' and #{so("$2")}) as links
           from graphboard.node n where id = any($1::text[]::uuid[])
         """,
-        [all]
+        [all, valid]
       )
 
     edges =
       DB.all(
-        "select e.id, e.source, e.target, e.relation, e.status, e.origin, e.board, t.spread from graphboard.edge e join graphboard.term t on t.name = e.relation where e.source = any($1::text[]::uuid[]) and e.target = any($1::text[]::uuid[]) and e.status <> 'retired' and ($2::text[] is null or e.relation = any($2))",
-        [all, only]
+        "select e.id, e.source, e.target, e.relation, e.status, e.origin, e.board, e.valid_from, e.valid_to, t.spread from graphboard.edge e join graphboard.term t on t.name = e.relation where e.source = any($1::text[]::uuid[]) and e.target = any($1::text[]::uuid[]) and e.status <> 'retired' and ($2::text[] is null or e.relation = any($2)) and #{so("$3")}",
+        [all, only, valid]
       )
 
     %{

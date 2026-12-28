@@ -55,8 +55,10 @@ defmodule Graphboard.EmbedTest do
 
   defp embedded(c, count) do
     wait_for(fn ->
-      sql = "select count(*) as n from graphboard.passage where board = $1::text::uuid and embedding is not null"
-      {:ok, %{"n" => n}} = DB.as(c.ann["id"], fn -> DB.one(sql, [c.board]) end)
+      sql =
+        "select count(*) as n from graphboard.embedding where board = $1::text::uuid and passage is not null and model = $2"
+
+      {:ok, %{"n" => n}} = DB.as(c.ann["id"], fn -> DB.one(sql, [c.board, Embedder.model()]) end)
       n == count
     end)
   end
@@ -253,8 +255,9 @@ defmodule Graphboard.EmbedTest do
     assert length(uris) == 8 and Enum.all?(uris, &(&1 =~ "his"))
     assert Enum.all?(uris(c.ann, sofa), &(&1 =~ "anns"))
 
+    index = "embedding_passage_" <> (:crypto.hash(:md5, "m") |> Base.encode16(case: :lower) |> String.slice(0, 12))
     # by the index too, which has everyone's: made to be used here, where the table is small
-    Postgrex.query!(superuser(), "reindex index graphboard.passage_embedding_idx", [])
+    Postgrex.query!(superuser(), "reindex index graphboard.#{index}", [])
     vector = Embedder.question(sofa)
 
     by_index = fn who ->
@@ -263,7 +266,7 @@ defmodule Graphboard.EmbedTest do
           DB.all("select set_config('enable_seqscan', 'off', true), set_config('enable_sort', 'off', true)")
           ids = Graph.alike(vector, nil, 60, 0)
 
-          {DB.one("select pg_stat_get_xact_numscans('graphboard.passage_embedding_idx'::regclass) as n")["n"], ids}
+          {DB.one("select pg_stat_get_xact_numscans('graphboard.#{index}'::regclass) as n")["n"], ids}
         end)
 
       assert scans > 0
@@ -279,6 +282,21 @@ defmodule Graphboard.EmbedTest do
     {:ok, :ok} = Access.grant(c.ann["id"], "anns#{c.n}", c.bob["name"], "read")
     {:ok, %{"passages" => passages}} = Graph.recall(c.bob["id"], sofa, boards: ["bobs#{c.n}"])
     assert length(passages) == 8 and Enum.all?(passages, &(&1["uri"] =~ "his"))
+  end
+
+  test "a vector says its model: another model finds none of them until it has made its own", c do
+    embedder()
+    name = step(c)
+    put(c, [{"sofa", "The sofa is red."}])
+    embedded(c, 1)
+    Embedder.set(Embedder.url(), "other")
+    assert uris(c.ann, "couch") == []
+    {:ok, :ok} = Step.again(c.owner, name)
+    embedded(c, 1)
+    assert uris(c.ann, "couch") == ["sofa"]
+    # the first ones are still there
+    Embedder.set(Embedder.url(), "m")
+    assert uris(c.ann, "couch") == ["sofa"]
   end
 
   test "with an embedder it is there from the start, once, and as it was left", c do

@@ -71,7 +71,9 @@ defmodule Graphboard.DB do
       ] ++
         for(
           {name, size} <- @sizes,
-          do: Supervisor.child_spec({Postgrex, conn ++ [name: name, pool_size: size]}, id: name)
+          # all queries are short: to compile one takes a hundred times as long as to run it
+          do:
+            Supervisor.child_spec({Postgrex, conn ++ [name: name, pool_size: size, parameters: [jit: "off"]]}, id: name)
         ),
       strategy: :one_for_one
     )

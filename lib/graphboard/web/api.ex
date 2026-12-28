@@ -13,8 +13,10 @@ defmodule Graphboard.Web.API do
   | `POST /add` | `board` (a name, made if new), `origin`, `nodes`, `edges`, `documents` | how many of each are new or changed, and the ends of links that were `missing` |
   | `POST /forget` | `board` (a name), `nodes` (`[type, key]`), `documents` (uris), `properties` (`[type, key, property]`), or `all`: true for the whole board | how many were forgotten |
   | `POST /recall` | `query`, `boards`, `limit`, `per_document` (the most passages of one document), `ranking` (`Graphboard.Graph.recall/3`) | `passages`, each with the `uri` of its document and its `place` in it (a page, or the headings above), and what the query `named` |
-  | `POST /named` | `text` | the known things it names, each with its `title` and the name of its board, `on` |
-  | `POST /neighbours` | `ids`, `hops` (0 for the things alone), `limit`; to follow only some links: `links` (kinds) or `vocabularies`, and `way` (`out`, `in`, `both`) | `nodes`, each with how many `links` it has, and `edges` |
+  | `POST /named` | `text`, `kinds` (only things of these; what words can mean, `LexicalConcept`, is given only so) | the known things it names, each with its `title` and the name of its board, `on` |
+  | `POST /embeddings` | `board`, `model`, `kind` (`text`, `sound`, `picture`, `video`), `vectors`: a list of `thing` (`[type, key]`), `vector` and, if a thing has several, `part` | how many were kept (`Graphboard.Embedding`) |
+  | `POST /alike` | `model`, `vector`, `boards`, `kind`, `kinds` (of things), `limit` | the `things` whose vectors of that model are nearest, each with how `alike` it is |
+  | `POST /neighbours` | `ids`, `hops` (0 for the things alone), `limit`; to follow only some links: `links` (kinds) or `vocabularies`, and `way` (`out`, `in`, `both`); `valid`, a moment: by the links that were so then, else now | `nodes`, each with how many `links` it has, and `edges` |
   | `POST /view` | `view` (`about`), `ids` or `text`, `boards`, `max` | `text` |
   | `POST /gql` | `query`, `params` | `rows` |
   | `GET /changes` | `after` (a cursor, or `now`), `limit`, `wait` (seconds, at most 25, when there is nothing new) | `changes`, each with its own `cursor`, and the last `cursor` |
@@ -43,6 +45,7 @@ defmodule Graphboard.Web.API do
   | `POST /ontologies/preview` | `name` of the catalog, an `address` or a `file`; `vocabulary`, `format` | what it would be here, for an admin |
   | `POST /ontologies/take` | the same, `terms` (IRIs), `names` (by IRI), `hash` (of the preview) | the kinds added, updated and used, for an admin |
   | `POST /access` | `board`, `principal` (names), `level` (`read`, `write`, `manage` or null) | |
+  | `GET /modules` | | what this Graphboard is made of (`Graphboard.Modules`) |
   | `GET /steps` | | the steps, for an admin (`docs/steps.md`) |
   | `POST /steps` | `name`, `runs` (a URL or a built-in), and if need be `wants`, `board`, `key_from`, `active` | the new one |
   | `POST /steps/NAME` | what is to change: `runs`, `wants`, `board`, `key_from`, `active` (false turns it off) | the step |
@@ -55,7 +58,22 @@ defmodule Graphboard.Web.API do
   """
   use Plug.Router
   require Logger
-  alias Graphboard.{Access, Action, Belief, Changes, Expectation, Graph, Ontology, Step, Vocabulary, World}
+
+  alias Graphboard.{
+    Access,
+    Action,
+    Belief,
+    Changes,
+    Embedding,
+    Expectation,
+    Graph,
+    Modules,
+    Ontology,
+    Step,
+    Vocabulary,
+    World
+  }
+
   alias Graphboard.Ontology.Export
 
   plug :match
@@ -158,13 +176,27 @@ defmodule Graphboard.Web.API do
       else: answer(conn, {:error, "it takes the id of an `act`, and `yes` as true or false"})
   end
 
-  post("/named",
-    do:
-      answer(
-        conn,
-        Graphboard.DB.as(me(conn), fn -> %{"named" => Graphboard.Names.in_text(to_string(conn.body_params["text"]))} end)
-      )
-  )
+  post "/named" do
+    kinds = conn.body_params["kinds"]
+
+    if kinds == nil or (is_list(kinds) and Enum.all?(kinds, &is_binary/1)),
+      do:
+        answer(
+          conn,
+          Graphboard.DB.as(me(conn), fn ->
+            %{"named" => Graphboard.Names.in_text(to_string(conn.body_params["text"]), kinds: kinds)}
+          end)
+        ),
+      else: answer(conn, {:error, "`kinds` is a list of names"})
+  end
+
+  post("/embeddings", do: on(conn, &Embedding.put(me(conn), &1, conn.body_params)))
+
+  post "/alike" do
+    b = conn.body_params
+    opts = [boards: b["boards"], kind: b["kind"], kinds: b["kinds"], limit: b["limit"]]
+    answer(conn, Embedding.like(me(conn), b, opts))
+  end
 
   post("/neighbours",
     do:
@@ -175,7 +207,8 @@ defmodule Graphboard.Web.API do
           limit: conn.body_params["limit"],
           links: conn.body_params["links"],
           vocabularies: conn.body_params["vocabularies"],
-          way: conn.body_params["way"]
+          way: conn.body_params["way"],
+          valid: conn.body_params["valid"]
         )
       )
   )
@@ -268,6 +301,7 @@ defmodule Graphboard.Web.API do
     do: answer(conn, Access.principal(me(conn), conn.body_params["name"], conn.body_params["kind"] || "agent"))
   )
 
+  get("/modules", do: answer(conn, Modules.list(me(conn))))
   get("/steps", do: answer(conn, Step.list(me(conn))))
   post("/steps", do: answer(conn, Step.add(me(conn), conn.body_params)))
   post("/steps/:name", do: answer(conn, Step.change(me(conn), name, conn.body_params)))
