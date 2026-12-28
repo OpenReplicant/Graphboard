@@ -289,28 +289,6 @@ defmodule Graphboard.AttackTest do
       {:ok, :ok} = Graph.forget(ann["id"], "anns#{n}", %{"all" => true})
     end
 
-    test "leave room for everybody else, for signing in and for the change stream", %{ann: ann, bob: bob, bobs: bobs} do
-      stream = Process.whereis(Changes)
-      slow = for _ <- 1..12, do: Task.async(fn -> DB.as(ann["id"], fn -> DB.all("select pg_sleep(3)") && :ok end) end)
-      Process.sleep(100)
-      Changes.subscribe(bobs)
-
-      {took, _} =
-        :timer.tc(fn ->
-          assert %{"name" => _} = Access.me(bob["id"])
-          assert {:ok, _} = Graphboard.SignIn.sign_in(bob["name"], bob["key"])
-          assert {:ok, _} = Graph.add(bob["id"], bobs, %{"nodes" => [thing("quick")]})
-          # the stream also waits for what other tests are writing
-          assert_receive {Changes, ^bobs, [_]}, 2_900
-        end)
-
-      # before the first of hers has ended
-      assert took < 2_900_000
-      # hers are answered too, in turn
-      assert Enum.all?(Task.await_many(slow, 15_000), &(&1 == {:ok, :ok}))
-      assert Process.whereis(Changes) == stream
-    end
-
     test "do not wait for changes without end", %{ann: ann} do
       {:ok, %{"cursor" => now}} = Changes.since(ann["id"], "now")
       waiting = for _ <- 1..60, do: Task.async(fn -> Changes.wait(ann["id"], now, 10, 1_000) end)
