@@ -40,6 +40,7 @@ defmodule Graphboard.Web.API do
   | `GET /vocabularies/NAME` | | its kinds, each with `iri`, `match` (how it stands to that, if it is not it) and how many things or links are of it |
   | `DELETE /vocabularies/NAME` | | takes it out, when nothing uses it, for an admin |
   | `GET /vocabularies/NAME/turtle`, `GET /boards/NAME/turtle` | | it as Turtle (`Graphboard.Ontology.Export`) |
+  | `GET /boards/NAME/json` | `limit` (10,000 things, those changed last first), `kinds` (with commas) | the board as `POST /add` takes it: `nodes`, `edges` |
   | `GET /ontologies` | `q`, `topic` | the catalog of published ontologies and repositories (`Graphboard.Ontology`) |
   | `GET /ontologies/search` | `repository`, `q` | what that repository has, for an admin |
   | `POST /ontologies/preview` | `name` of the catalog, an `address` or a `file`; `vocabulary`, `format` | what it would be here, for an admin |
@@ -257,6 +258,12 @@ defmodule Graphboard.Web.API do
   delete("/vocabularies/:name", do: answer(conn, Ontology.remove(me(conn), name)))
   get("/vocabularies/:name/turtle", do: turtle(conn, name, Export.vocabulary(me(conn), name)))
   get("/boards/:name/turtle", do: turtle(conn, name, Export.board(me(conn), name)))
+
+  get "/boards/:name/json" do
+    q = Plug.Conn.fetch_query_params(conn).query_params
+    kinds = if q["kinds"] not in [nil, ""], do: String.split(q["kinds"], ",")
+    answer(conn, Graph.whole(me(conn), name, limit: number(q["limit"], 10_000), kinds: kinds))
+  end
 
   get "/ontologies" do
     q = Plug.Conn.fetch_query_params(conn).query_params

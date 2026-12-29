@@ -11,6 +11,7 @@ The first tagged release.
 - One page and `GET /api/modules` say what this Graphboard is made of; `docs/modules.md` says how to add a part, and which can be another program.
 - Policies: when a change is as described, and the graph around it is too, a message goes to a program or onto the board. A change now says
   what was there before (`was`).
+- A board as JSON (`GET /api/boards/NAME/json`), which `POST /api/add` takes back: to copy one, or for a program to load what it wrote.
 - Who waits for changes is told of a board that was made meanwhile; it came only when the wait was over, up to 25 seconds.
 - Links say what they are: named along the line, with an arrow, in the graph and laid out; what a kind means and its ontology by the
   pointer, and its entry on `Ontologies` a click away. Kinds of links can be hidden.

@@ -854,6 +854,53 @@ defmodule Graphboard.Graph do
     end)
   end
 
+  @doc """
+  A board (its name) as `add/3` takes it: `{:ok, %{"nodes" => [...], "edges" => [...]}}`, each also with its `"id"`. The things that were changed
+  last come first, up to `:limit` (10,000, at most 100,000), of the kinds `:kinds` if those are given; then the links of the board between them, or from one of them to a thing
+  on another board, which is told by its id. Not its documents, nor what is retired or no longer so.
+  """
+  def whole(principal, name, opts \\ []) do
+    DB.as(principal, fn ->
+      case DB.one("select id from graphboard.board where name = $1", [name]) do
+        nil -> {:error, :not_found}
+        %{"id" => board} -> {:ok, things_and_links(board, opts[:kinds], min(opts[:limit] || 10_000, 100_000))}
+      end
+    end)
+    |> case do
+      {:ok, {_, _} = answer} -> answer
+      answer -> answer
+    end
+  end
+
+  defp things_and_links(board, kinds, limit) do
+    nodes =
+      DB.all(
+        """
+        select id, type, key, name, props, status from graphboard.node
+         where board = $1::text::uuid and status <> 'retired' and ($2::text[] is null or type = any($2)) order by updated_at desc, id limit $3
+        """,
+        [board, kinds, limit]
+      )
+
+    # an end that is on this board and not among those told is left out with its link
+    edges =
+      DB.all(
+        """
+        select e.id, e.relation, e.props, e.status, e.valid_from, e.valid_to,
+               case when a.board = e.board then jsonb_build_array(a.type, a.key) else to_jsonb(a.id) end as source,
+               case when b.board = e.board then jsonb_build_array(b.type, b.key) else to_jsonb(b.id) end as target
+          from graphboard.edge e join graphboard.node a on a.id = e.source join graphboard.node b on b.id = e.target
+         where e.board = $1::text::uuid and e.status <> 'retired' and (e.valid_to is null or e.valid_to > now())
+           and (e.source = any($2::text[]::uuid[]) or e.target = any($2::text[]::uuid[]))
+           and (a.board <> e.board or e.source = any($2::text[]::uuid[])) and (b.board <> e.board or e.target = any($2::text[]::uuid[]))
+         order by e.created_at, e.id
+        """,
+        [board, Enum.map(nodes, & &1["id"])]
+      )
+
+    %{"nodes" => nodes, "edges" => edges}
+  end
+
   @doc "The kinds that the things on the boards named are of, in order of name."
   def kinds(principal, boards) do
     DB.as(principal, fn ->

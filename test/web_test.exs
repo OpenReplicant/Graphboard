@@ -54,6 +54,48 @@ defmodule Graphboard.WebTest do
     assert {200, [%{"name" => "anns" <> _}, %{"name" => "new" <> _}]} = call(ann, :get, "/api/boards")
   end
 
+  test "a board as JSON is what add takes: put on another board, it is the same again", %{ann: ann, bob: bob, n: n} do
+    add = &call(ann, :post, "/api/add", Map.put(&2, "board", &1))
+    far = "far#{n}"
+    {200, _} = add.(far, %{"nodes" => [thing("sun#{n}")]})
+    {200, %{"nodes" => [%{"id" => sun}]}} = call(ann, :get, "/api/boards/#{far}/json")
+
+    {200, %{"missing" => []}} =
+      add.("one#{n}", %{
+        "nodes" => [
+          Map.put(thing("a#{n}"), "props", %{"size" => 3}),
+          thing("b#{n}"),
+          Map.put(thing("gone#{n}"), "status", "retired")
+        ],
+        "edges" => [
+          Map.put(link("a#{n}", "about", "b#{n}"), "props", %{"weight" => 0.5}),
+          Map.put(link("b#{n}", "about", "a#{n}"), "valid_to", "2020-01-01"),
+          link("a#{n}", "about", "gone#{n}"),
+          Map.put(link("a#{n}", "about", "x"), "target", sun)
+        ]
+      })
+
+    assert {200, %{"nodes" => [_, _] = nodes, "edges" => [_, _] = edges} = whole} =
+             call(ann, :get, "/api/boards/one#{n}/json")
+
+    assert Enum.any?(nodes, &(&1["props"] == %{"size" => 3} and &1["status"] == "confirmed"))
+    assert sun in Enum.map(edges, & &1["target"])
+    {200, %{"nodes" => 2, "edges" => 2, "missing" => []}} = add.("two#{n}", whole)
+    {200, again} = call(ann, :get, "/api/boards/two#{n}/json")
+
+    bare = fn whole ->
+      for {k, all} <- whole, into: %{}, do: {k, all |> Enum.map(&Map.delete(&1, "id")) |> Enum.sort()}
+    end
+
+    assert bare.(again) == bare.(whole)
+
+    # a link without one of its things is not told
+    assert {200, %{"nodes" => [_], "edges" => edges}} = call(ann, :get, "/api/boards/one#{n}/json?limit=1")
+    assert Enum.all?(edges, &(&1["target"] == sun))
+    assert {200, %{"nodes" => []}} = call(ann, :get, "/api/boards/one#{n}/json?kinds=Nothing")
+    assert {404, _} = call(bob, :get, "/api/boards/one#{n}/json")
+  end
+
   test "an admin adds a step, turns it off, starts it again and removes it, over HTTP", %{ann: ann, n: n} do
     owner = %{"key" => System.fetch_env!("GRAPHBOARD_OWNER_KEY")}
     name = "web#{n}"
