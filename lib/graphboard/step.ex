@@ -29,7 +29,8 @@ defmodule Graphboard.Step do
   def built_in do
     for {name, module, true} <- [
           {"embed", Graphboard.Step.Embed, Embedder.url() != nil},
-          {"extract", Graphboard.Step.Extract, Graphboard.Step.Extract.settings() != nil}
+          {"extract", Graphboard.Step.Extract, Graphboard.Step.Extract.settings() != nil},
+          {"wikipedia", Graphboard.Step.Wikipedia, Graphboard.Step.Wikipedia.settings() != nil}
         ],
         into: %{},
         do: {name, module}

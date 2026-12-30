@@ -469,6 +469,35 @@ spec:
   consumesApis: [access, chat-completions, graph-write]
 ---
 apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: mediawiki
+  description: "pages, searches and Wikidata's entities, by MediaWiki's Action API"
+spec:
+  type: openapi
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  definition: https://www.mediawiki.org/wiki/API:Action_API
+  morphogen:
+    tests: ./test.sh test/wikipedia_test.exs
+    external: provides
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: step-wikipedia
+  description: 'Looks up in Wikipedia what a question on a board asks for.'
+  annotations: {backstage.io/source-location: 'dir:lib/graphboard/step/wikipedia.ex, lib/graphboard/step/wikipedia/'}
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:default/openreplicant
+  system: graphboard
+  providesApis: [step]
+  consumesApis: [access, embeddings, graph-write, mediawiki]
+---
+apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: names

@@ -32,6 +32,7 @@ defmodule Graphboard.Application do
           grader_model: alone[:grader_model],
           grader_wait: alone[:grader_wait],
           extract: alone[:extract],
+          wikipedia: alone[:wikipedia],
           passage_chars: alone[:passage_chars],
           time_zone: alone[:time_zone]
         )

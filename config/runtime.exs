@@ -21,5 +21,11 @@ config :graphboard, :alone,
     passage_tokens: String.to_integer(System.get_env("GRAPHBOARD_EXTRACT_PASSAGE_TOKENS", "6000")),
     day_tokens: String.to_integer(System.get_env("GRAPHBOARD_EXTRACT_DAY_TOKENS", "200000"))
   ],
+  wikipedia: [
+    language: System.get_env("GRAPHBOARD_WIKIPEDIA"),
+    names: System.get_env("GRAPHBOARD_WIKIPEDIA_NAMES", "public"),
+    chars: String.to_integer(System.get_env("GRAPHBOARD_WIKIPEDIA_CHARS", "8000")),
+    pause: String.to_integer(System.get_env("GRAPHBOARD_WIKIPEDIA_PAUSE", "400"))
+  ],
   passage_chars: String.to_integer(System.get_env("GRAPHBOARD_PASSAGE_CHARS", "1200")),
   time_zone: System.get_env("GRAPHBOARD_TIME_ZONE", "UTC")
