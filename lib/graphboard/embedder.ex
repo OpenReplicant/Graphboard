@@ -41,6 +41,40 @@ defmodule Graphboard.Embedder do
   @doc "`{:ok, vector}` of a passage (`%{\"head\", \"text\"}`), or `{:error, why}`."
   def passage(passage), do: vector(url(), String.slice("#{passage["head"]}\n#{passage["text"]}", 0, 4_000), @passage)
 
+  @doc """
+  How alike a question is to each of some short texts, from -1 to 1, or `nil` when there is no embedder that answers. `task` says in a sentence what is looked for.
+  """
+  def alike(task, question, texts) do
+    with url when url != nil <- url(),
+         true <- Graphboard.HTTP.up?(url <> "/health"),
+         {:ok, [asked | vectors]} <- vectors(url, ["Instruct: #{task}\nQuery: #{question}" | texts]) do
+      Enum.map(vectors, &cosine(asked, &1))
+    else
+      _ -> nil
+    end
+  end
+
+  defp vectors(url, texts) do
+    texts
+    |> Enum.chunk_every(32)
+    |> Enum.reduce_while({:ok, []}, fn some, {:ok, had} ->
+      body = %{"model" => model(), "input" => some}
+
+      case Graphboard.HTTP.post(url <> "/v1/embeddings", body, timeout: @passage) do
+        {:ok, %{"data" => data}} when length(data) == length(some) ->
+          {:cont, {:ok, had ++ Enum.map(data, & &1["embedding"])}}
+
+        _ ->
+          {:halt, :error}
+      end
+    end)
+  end
+
+  defp cosine(a, b) do
+    dot = fn x, y -> Enum.zip_reduce(x, y, 0, fn p, q, sum -> sum + p * q end) end
+    dot.(a, b) / :math.sqrt(dot.(a, a) * dot.(b, b))
+  end
+
   defp vector(url, text, timeout) do
     body = %{"model" => model(), "input" => [text]}
 

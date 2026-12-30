@@ -114,5 +114,27 @@ are new get one. After a change of model, start it again: then all are done.
 
 After a change of model, or when a board was opened to it, start `extract` again: it reads what this model has not read yet.
 
+`wikipedia` looks up what somebody on a board does not know ([spec.md](spec.md#what-an-encyclopedia-says) says how, and how well). It is there when `GRAPHBOARD_WIKIPEDIA` is set, and works on
+the boards to which `wikipedia` has `write`. Give it `read` on the board that has your people: a name that somebody there has is never sent out. Who asks adds the `Concept`, and an open `Question` that is `about` it, in one call:
+
+```json
+{"nodes": [{"type": "Concept", "key": "riddim", "name": "riddim"},
+           {"type": "Question", "key": "what is riddim", "name": "What is riddim?",
+            "props": {"property": "definition", "state": "open", "meant": "a style of dubstep"}}],
+ "edges": [{"source": ["Question", "what is riddim"], "relation": "about", "target": ["Concept", "riddim"]}]}
+```
+
+`meant` may be left out; it stays here. The question then has `title`, the article or why there is none, and `state` `answered`; or it is still `open` and has `could_be`, the articles that it might be. Change `meant` to have it looked up again.
+
+| Setting | Is | Without it |
+| --- | --- | --- |
+| `GRAPHBOARD_WIKIPEDIA` | the language of the Wikipedia that is asked, such as `en` | nothing is looked up |
+| `GRAPHBOARD_WIKIPEDIA_NAMES` | from which boards a name with a capital letter may be sent, by whom they are for (`visibility`): words with commas between, or `*` for every board | `public` |
+| `GRAPHBOARD_WIKIPEDIA_CHARS` | the most that is kept of one article, characters | 8000 |
+| `GRAPHBOARD_WIKIPEDIA_PAUSE` | the ms between two requests over time; after a quiet time the first 20 go at once. A question takes up to 9 | 400, which is 150 a minute; Wikimedia [allows 200](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits) |
+
+The passages are Wikipedia's, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): show the article's address, which each has, with what you show of them. A picture or a sound has a licence of its own, on its page at Wikimedia
+Commons; only addresses are kept here. What is told of links is Wikidata's (CC0).
+
 A built-in step is a module with the behaviour `Graphboard.Step`
 and a line in `Graphboard.Step.built_in/0`.

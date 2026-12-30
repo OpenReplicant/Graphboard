@@ -79,7 +79,7 @@ defmodule Graphboard.Modules do
       about =
         cond do
           s["policy"] -> "A policy: tells `#{s["policy"]["give"]["type"]}`."
-          s["runs"] in ~w(embed extract) -> "Built in: #{s["runs"]}."
+          s["runs"] in ~w(embed extract wikipedia) -> "Built in: #{s["runs"]}."
           true -> "Another program, over HTTP."
         end
 

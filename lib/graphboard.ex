@@ -19,6 +19,7 @@ defmodule Graphboard do
   - `:passage_chars` (1,200), about how long the passages of a document are that is added from now on;
   - `:time_zone` ("UTC"), such as "Europe/Berlin": where a day begins and ends, for what is due (`Graphboard.Expectation`);
   - `:extract`, for names and links that are found in texts: a list of settings (`Graphboard.Step.Extract.set/1`). Without it nothing is looked for;
+  - `:wikipedia`, for questions that an encyclopedia answers: a list of settings (`Graphboard.Step.Wikipedia.set/1`). Without it nothing is looked up;
   - `:companion`, what is beside the graph on the page (`Graphboard.Web.Companion`).
 
   Give `:url` and `:key` as functions of no arguments, which are called where they are used, so no child specification,
@@ -53,6 +54,7 @@ defmodule Graphboard do
         grader_model: "grader",
         grader_wait: 2_000,
         extract: nil,
+        wikipedia: nil,
         passage_chars: 1_200,
         time_zone: "UTC"
       ])
@@ -74,6 +76,7 @@ defmodule Graphboard do
     Graphboard.Embedder.set(opts[:embedder_url], opts[:embedder_model], opts[:embedder_wait])
     Graphboard.Grader.set(opts[:grader_url], opts[:grader_model], opts[:grader_wait])
     Graphboard.Step.Extract.set(opts[:extract])
+    Graphboard.Step.Wikipedia.set(opts[:wikipedia])
     Application.put_env(:graphboard, :passage_chars, opts[:passage_chars])
     Application.put_env(:graphboard, :time_zone, opts[:time_zone])
 

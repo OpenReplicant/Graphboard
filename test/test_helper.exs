@@ -6,6 +6,12 @@ defmodule Graphboard.Answers do
   import Plug.Conn
   def init(answer), do: answer
 
+  # a question in the address, as MediaWiki's API has it
+  def call(%{method: "GET", request_path: "/w/api.php"} = conn, answer) do
+    {status, what} = answer.(fetch_query_params(conn).query_params, Map.new(conn.req_headers))
+    conn |> put_resp_content_type("application/json") |> send_resp(status, JSON.encode!(what))
+  end
+
   # it is well
   def call(%{method: "GET"} = conn, _answer), do: send_resp(conn, 200, "{}")
 
@@ -56,7 +62,7 @@ defmodule Graphboard.Case do
     said
   end
 
-  @doc "A small HTTP server for this test: `answer` is given each request's JSON and its headers, and returns `{status, what to send as JSON}`. Its URL."
+  @doc "A small HTTP server for this test: `answer` is given each request's JSON (or the query of a GET to `/w/api.php`) and its headers, and returns `{status, what to send as JSON}`. Its URL."
   def serve(answer) do
     server = start_supervised!({Bandit, plug: {Graphboard.Answers, answer}, ip: :loopback, port: 0, startup_log: false})
     {:ok, {_, port}} = ThousandIsland.listener_info(server)

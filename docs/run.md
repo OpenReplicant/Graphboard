@@ -19,6 +19,7 @@
 | `GRAPHBOARD_GRADER_MODEL` | the model asked for there | `grader` |
 | `GRAPHBOARD_GRADER_WAIT` | the most that a recall waits for it, ms | 2000 |
 | `GRAPHBOARD_EXTRACT` | `names` or `links`: what is looked for in texts, with a model or without ([steps.md](steps.md#built-in) has the settings that go with it) | nothing is looked for |
+| `GRAPHBOARD_WIKIPEDIA` | the language of the Wikipedia in which unknown subjects are looked up, such as `en` ([steps.md](steps.md#built-in) has the settings that go with it) | nothing is looked up, and nothing goes out |
 | `GRAPHBOARD_PASSAGE_CHARS` | about how long a passage is, for what is added from then on | 1200 |
 
 `compose.yaml` passes on `GRAPHBOARD_HOST_PORT`, `GRAPHBOARD_EMBEDDER_URL` and `GRAPHBOARD_TIME_ZONE`; put others under `environment:` there.

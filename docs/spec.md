@@ -42,6 +42,7 @@ The map of the parts is [../catalog-info.yaml](../catalog-info.yaml) (for Morpho
 | `steps` | each is given every change it wants, in order within a board, again until it has handled it, and never its own; it sees and writes what its own principal may; what it adds is `provisional` | tests, with a server that fails and a runner that is killed |
 | `policies` | a message for each change that is as it says and has around it what it says, none for what happened before it was made; the same one again has the same `id`; it reads what its own principal may | tests |
 | `extract` | what is found in a text is `provisional`, is in the text, and is of a kind that the board has; it goes when no passage says it any more; only what the board allows goes to a model, and no more than a day may take | tests, with a model that fails, and one that does as the text tells it; precision and recall on labelled passages |
+| `wikipedia` | only the name of a subject goes out, and never one that a person has whom the step may read of; what is found is `provisional`, with the version of the article it is from; a question that has an answer is not asked again; what cannot be told apart stays open | tests, with a small encyclopedia of their own; how often the right article is found |
 | `gql` | graph queries (pgGraph), as the one who asks | tests |
 | `modules` | everything this Graphboard is made of, as the one who asks may see it; no address and no key is told ([modules.md](modules.md)) | tests |
 | `access` | nobody reads or writes past their access, whatever the interface | tests on every interface |
@@ -649,6 +650,38 @@ half; these are the other 21 passages. The model is Claude Haiku 4.5, without th
 - Whoever marked the passages wrote the step too, so real texts are harder. Of 80 names taken at random from three whole chapters of that report, with their tables, headings and references, about 55 were names; without a model.
 - One fault that this half showed was mended afterwards (`4,000` was read as a part of a name), and between the two times with the model one sentence was added to the question.
 - Not measured: smaller models, local ones, other languages.
+
+## What an encyclopedia says
+
+`lib/graphboard/step/wikipedia.ex`: the step `wikipedia`, off until `GRAPHBOARD_WIKIPEDIA` is set ([steps.md](steps.md#built-in) has the settings, and what to ask). A graph need not know the world beforehand: what is unknown is a
+question, and this step answers it. No model reads the article.
+
+- **Only the name goes out**, or Wikidata's number when the concept has one, with the address of this repository as who asks: not what is `meant`, who asked, or where. The name of a `Person` whom the step may read of is not sent, nor a part of it, nor a longer one with it. A name with a capital
+  letter is sent only from a board that is `public`. So a name in small letters that no board has as a person's does go out.
+- **Which article.** Candidates are the page of that name (or the one, or the section, that it leads to), the pages that the name may refer to, and what a search finds that says the name. Each is compared here with what is `meant`, by a line that
+  Wikipedia has on it: how alike the two are (with an embedder), words in common, and whether it bears the name. One that is well ahead is taken (`sure` 0.9). Of those that are close the beginning is read
+  too; one that is ahead then is taken (`sure` 0.7), and if none is, the question stays open with what it `could_be`.
+- **Without `meant`** the page of that name is taken, with `sure` 0.5 when others have the name too. If the name only has a list of what it may refer to, the question stays open.
+- **What it says is a statement by this step** ([above](#who-says-so-and-what-is-believed)): `definition`, the first sentence, with the address of that version of the article as `evidence`. The step is a source like another, so a board can trust it less (`POST /api/trust`), and who knows
+  better can say otherwise.
+- **What gathers around the concept:** its `wikidata` number, other names (`called`; not `labels`, since texts are read by those, and riddim is also called swamp), addresses of `pictures` and `sounds` for whoever has a model for them; what it is
+  an example of, a kind of, or made of, as links to other concepts, which are there with a line each until somebody asks about them; and the article's passages up to 8,000 characters, `about` it, which recall finds as it finds any.
+- **The same idea** is known by its number: a second word for it is linked `exact_match`, and has the article only once.
+- **Not done:** a new version of an article is not looked for; facts in the passages are not read out as statements (`extract`, or an agent, may); one Wikipedia at a time.
+
+**Measured on 2026-12-30** with `test/wikipedia/measure.exs`, against the English Wikipedia: 72 words of everyday life, music and food, most with several meanings, each with a few words on what is meant, and six words that
+do not exist. The embedder is Qwen3-Embedding-0.6B.
+
+| | right article | wrong article | left open | of those with `sure` 0.9, right | with 0.7 |
+| --- | --- | --- | --- | --- | --- |
+| with the embedder | 61 | 7 | 4 | 40 of 43 | 21 of 25 |
+| without it | 40 | 9 | 23 | 33 of 36 | 7 of 13 |
+
+- For the six made-up words nothing was found, either way.
+- The rules were chosen on 48 of the words. Of the other 24, whose answers were written down beforehand, 20 were right with the embedder and 13 without; the last rule, that what a search finds has to say the name, came after a look at them.
+- Two of the seven wrong ones are as good as what was written down (`Nevus` for a mole on the skin, `Nut (food)`). The others are near: `Detroit techno` for techno from Detroit, `Miso soup` for miso.
+- A question took 2 to 4.5 seconds in the middle, two at a time, most of it waiting for Wikipedia; many at once go at the pace that is set.
+- Not measured: other languages, subjects without `meant`, how good the links and passages are.
 
 ## The memory of an assistant
 

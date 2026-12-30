@@ -34,6 +34,8 @@ The first tagged release.
   web pages, mails, mailboxes, spreadsheets, calendars and contacts. New dependency: yaml_elixir (with yamerl).
 - `connect/` can sign in (bearer, API key, basic, OAuth2 client credentials; the key from a file or the environment, sent to that
   address only) and ask only for what is new. It reads PostgreSQL and SQLite too, and has ready settings for GitHub, GitLab, Jira and Notion.
+- The step `wikipedia` looks up what a question on a board asks for: the definition with its source, passages of the article, links to other ideas, and where there are pictures. Off
+  until `GRAPHBOARD_WIKIPEDIA` is set; only a subject's name goes out, and never somebody's.
 - The step `extract` finds new names in texts and, if asked for, the links that a text states (`GRAPHBOARD_EXTRACT=names` or `links`; off
   by default). It works with a model or without, bounded by passage and by day; a board's passages go to a model only if its
   `visibility` allows it. On 21 labelled passages 0.93 of the things and 0.76 of the links were right. New kind of link: `is_like`.
