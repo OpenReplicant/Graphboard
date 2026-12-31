@@ -59,6 +59,7 @@ On the page, under your name, open `People and access`: add an agent, copy its k
     {"mcpServers": {"graphboard": {"type": "http", "url": "http://127.0.0.1:8120/mcp",
                                    "headers": {"Authorization": "Bearer ${GRAPHBOARD_KEY}"}}}}
 
+For recall with each request, and skills, there is a [plugin](docs/plugin.md), which any harness's agent can also fit to itself.
 Then ask it how orders are paid. [docs/mcp.md](docs/mcp.md) has Qwen Code, the tools, and how an agent is woken when a board changes.
 
 ## What is young

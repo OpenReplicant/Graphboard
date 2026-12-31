@@ -23,8 +23,8 @@ The last two may be left out: recall by itself only from these boards, or not at
 
 - **A harness with Agent Plugins:** install the folder `plugin/` as it says. Hooks are new in 1.1; one that has only 1.0 may refuse the version.
 - **Claude Code:** `claude --plugin-dir plugin`. It reads its own two files, `.claude-plugin/plugin.json` and `hooks/hooks.json`, which start the same programs.
-- **Another harness:** the MCP server as in [mcp.md](mcp.md), and the two folders of `skills/` where it looks for skills. With hooks of its own, let it run `run/graphboard-hook`, which takes
-  the event as JSON (`hook_event_name`, `prompt`) and answers with `{"additional_context": ...}` or nothing.
+- **Any other harness:** tell its agent: *"Read plugin/SETUP.md and set Graphboard up for yourself."* [It](../plugin/SETUP.md) says what is to be true at the end and how to check that,
+  and leaves the files to the agent. By hand: the MCP server as in [mcp.md](mcp.md), and the folders of `skills/`.
 
 ## What it does not do
 
