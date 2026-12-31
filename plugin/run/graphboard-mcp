@@ -1,0 +1,30 @@
+#!/bin/sh
+# Graphboard's MCP server for a harness that starts its servers itself (stdio): each line is sent on over HTTP, with the key from the settings, since a
+# plugin may hold none. It speaks the revisions that begin with `initialize`; to be told of changes, connect to /mcp itself (docs/mcp.md).
+set -u
+. "$(dirname "$0")/settings.sh"
+failed() { printf '%s' "$1" | jq -c --argjson c "$2" --arg m "$3" 'select(.id != null) | {jsonrpc: "2.0", id, error: {code: $c, message: $m}}'; }
+version=
+while IFS= read -r line || [ -n "$line" ]; do
+  [ -n "$line" ] || continue
+  if ! printf '%s' "$line" | jq -e 'type == "object"' >/dev/null 2>&1; then
+    echo '{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"a line is to be one JSON object"}}'; continue
+  fi
+  if printf '%s' "$line" | jq -e '(.params | type) == "object" and (.params._meta | type) == "object" and (.params._meta["io.modelcontextprotocol/protocolVersion"] // "2025-11-25") > "2025-11-25"' >/dev/null; then
+    printf '%s' "$line" | jq -c 'select(.id != null) | {jsonrpc: "2.0", id, error: {code: -32022, message: "Unsupported protocol version",
+      data: {supported: ["2025-11-25", "2025-06-18"], requested: .params._meta["io.modelcontextprotocol/protocolVersion"]}}}'
+    continue
+  fi
+  if ! answer=$(printf '%s' "$line" | post /mcp 120 "$version" 2>&1); then
+    failed "$line" -32000 "Graphboard does not answer at $url: $answer"; continue
+  fi
+  # a notification has no answer
+  [ -n "$answer" ] || continue
+  # what the server says before it has read the request has no id
+  if out=$(printf '%s' "$answer" | jq -c --argjson r "$line" 'if .id == null then .id = $r.id else . end' 2>/dev/null); then
+    printf '%s\n' "$out"
+    case $(printf '%s' "$line" | jq -r .method) in initialize) version=$(printf '%s' "$out" | jq -r '.result.protocolVersion // empty');; esac
+  else
+    failed "$line" -32000 "what answers at $url is not Graphboard"
+  fi
+done

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "graphboard",
+  "displayName": "Graphboard",
+  "version": "0.1.0",
+  "description": "A memory that agents and people share: a graph with sources, recalled with each request.",
+  "homepage": "https://github.com/OpenReplicant/Graphboard",
+  "repository": "https://github.com/OpenReplicant/Graphboard",
+  "license": "Apache-2.0",
+  "keywords": ["memory", "knowledge-graph", "mcp"]
+}

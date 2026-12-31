@@ -36,6 +36,7 @@ In a project, `qwen mcp approve graphboard` lets it in. The last line is for bei
 | `about` | what is known of a thing, by name, id or `kind/key`; with `hops`, what is linked to it, with ids | reads |
 | `remember` | things, links and documents, added in one call or not at all | writes |
 | `forget` | things and documents, removed for everybody | destroys |
+| `ontologies` | kinds here that fit some words, and published ontologies that an admin could take | reads |
 | `changes` | what others wrote since a cursor, or a time | reads |
 | `act` | something that may be done about a thing, which `about` tells ([spec.md](spec.md#what-may-be-done-about-it)); an agent's waits for the yes of a person. Offered to those who may read a board that has turned an action on | proposes, or writes |
 
@@ -48,14 +49,9 @@ In a project, `qwen mcp approve graphboard` lets it in. The last line is for bei
 
 A whole board, access, people and graph queries are not offered to agents; those are on the page and in `/api`.
 
-## Skills
+## As a plugin
 
-Two [Agent Skills](https://agentskills.io) say how to use the tools well. Copy the folders to where your harness looks for skills; for Claude Code that is
-`.claude/skills/` of a project, or `~/.claude/skills/`.
-
-- [`use-as-memory`](../skills/use-as-memory/SKILL.md): look first, write what a later session will need, correct what was wrong.
-- [`build-knowledge`](../skills/build-knowledge/SKILL.md): read material thoroughly into a board, with ontologies that fit and the source of everything, until the
-  graph answers its questions.
+[`plugin/`](../plugin) has all of it in one folder, with two skills and with recall for each request: [plugin.md](plugin.md).
 
 ## The protocol
 
