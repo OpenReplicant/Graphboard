@@ -48,6 +48,15 @@ In a project, `qwen mcp approve graphboard` lets it in. The last line is for bei
 
 A whole board, access, people and graph queries are not offered to agents; those are on the page and in `/api`.
 
+## Skills
+
+Two [Agent Skills](https://agentskills.io) say how to use the tools well. Copy the folders to where your harness looks for skills; for Claude Code that is
+`.claude/skills/` of a project, or `~/.claude/skills/`.
+
+- [`use-as-memory`](../skills/use-as-memory/SKILL.md): look first, write what a later session will need, correct what was wrong.
+- [`build-knowledge`](../skills/build-knowledge/SKILL.md): read material thoroughly into a board, with ontologies that fit and the source of everything, until the
+  graph answers its questions.
+
 ## The protocol
 
 - Two revisions are spoken: [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28), in which every request stands alone,
