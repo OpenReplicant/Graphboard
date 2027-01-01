@@ -1,0 +1,7 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/hooks.schema.json",
+  "hooks": {
+    "SessionStart": [{"command": "./run/graphboard-hook"}],
+    "UserPromptSubmit": [{"command": "./run/graphboard-hook"}]
+  }
+}

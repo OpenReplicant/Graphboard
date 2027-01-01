@@ -6,7 +6,7 @@ defmodule Graphboard.Web.MCP.Tools do
 
   Everything is done as the one who asks, by the same functions as `/api`.
   """
-  alias Graphboard.{Access, Action, Changes, DB, Graph}
+  alias Graphboard.{Access, Action, Changes, DB, Graph, Ontology, Vocabulary}
   import Graphboard.Web.MCP.Resources, only: [kinds: 1, term: 1, titled: 1, told: 2, unsure: 1, words: 1]
 
   @reach "an id, a kind and key such as Decision/S-340, or a name"
@@ -168,6 +168,16 @@ defmodule Graphboard.Web.MCP.Tools do
           "boards" => list(text("The name of a board"), "Only these boards; without it, all that you may read"),
           "limit" => number("How many changes", 1, 200, 50)
         },
+        []
+      ),
+      tool(
+        "ontologies",
+        "Find words for what is there",
+        [read: true],
+        """
+        Search the vocabularies here by what their kinds mean, and published ontologies that could be taken, for kinds that fit something new.
+        """,
+        %{"words" => text("Such as invoice payment; without it, all")},
         []
       )
     ] ++ if(Action.any?(me), do: [act()], else: [])
@@ -383,6 +393,54 @@ defmodule Graphboard.Web.MCP.Tools do
          "\n"
        )}
     end
+  end
+
+  defp run("ontologies", me, args) do
+    asked = args["words"] || ""
+    words = asked |> String.downcase() |> String.split() |> Enum.uniq()
+
+    with {:ok, vocabularies} <- Vocabulary.list(me), {:ok, terms} <- Graph.terms(me) do
+      terms = Enum.group_by(terms, & &1["vocabulary"])
+
+      here =
+        for v <- vocabularies,
+            fit = for(t <- terms[v["name"]] || [], words != [], any?(words, [t["name"], t["about"]]), do: t),
+            words == [] or fit != [] or any?(words, [v["name"], v["about"]]) do
+          boards = if v["boards"] == [], do: "", else: "; kept to by #{Enum.join(v["boards"], ", ")}"
+          head = Graph.line("**#{v["name"]}**: #{v["about"]} (#{v["terms"]} kinds#{boards})")
+          more = if length(fit) > 12, do: ["- and #{length(fit) - 12} more"], else: []
+          Enum.join([head | fit |> Enum.take(12) |> Enum.map(&Graph.line(term(&1)))] ++ more, "\n")
+        end
+
+      # the catalog wants every word; here any will do, the ones with most of them first
+      others =
+        Ontology.catalog(me)["ontologies"]
+        |> Enum.reject(& &1["taken"])
+        |> Enum.map(
+          &{Enum.count(words, fn w -> any?([w], [&1["name"], &1["title"], &1["about"], &1["topic"]]) end), &1}
+        )
+        |> Enum.filter(fn {n, _} -> words == [] or n > 0 end)
+        |> Enum.sort_by(fn {n, _} -> -n end)
+        |> Enum.take(12)
+        |> Enum.map(fn {_, o} -> Graph.line("- #{o["title"]}: #{o["about"]} (#{o["home"]})") end)
+
+      parts = [
+        if(here == [],
+          do: "No vocabulary here has these words.",
+          else: "Here, to be used now:\n\n" <> Enum.join(here, "\n\n")
+        ),
+        if(others != [],
+          do: "Published, not taken yet. An admin takes one on the page, under Ontologies:\n" <> Enum.join(others, "\n")
+        )
+      ]
+
+      {:ok, parts |> Enum.reject(&is_nil/1) |> Enum.join("\n\n")}
+    end
+  end
+
+  defp any?(words, texts) do
+    text = texts |> Enum.reject(&is_nil/1) |> Enum.join(" ") |> String.downcase()
+    Enum.any?(words, &String.contains?(text, &1))
   end
 
   defp may_be_done([]), do: "There is nothing that you may do about this thing."

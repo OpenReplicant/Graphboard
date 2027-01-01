@@ -22,6 +22,9 @@ The first tagged release.
 - A research graph (source `research`): papers, what they claim, the goals that would serve, and what came of trying it.
 - What words can mean (source `wordnet`): the meanings of Open English WordNet, all or by subject, with what each is a kind of and a part of. A text does not
   name them by itself; `/api/named` gives them for `kinds: ["LexicalConcept"]`.
+- A plugin for agent harnesses (`plugin/`), after the open standard Agent Plugins 1.1: the MCP server, recall with each request, and two skills, `use-as-memory` and `build-knowledge`.
+  `plugin/SETUP.md` says what an agent has to bring about in a harness that has no plugins.
+- Agents can search the ontologies: the MCP tool `ontologies`.
 - A list of what is to be done: `Todo`, with actions that a board turns on, so that an agent proposes and a person says yes.
 - The connector reads JSON with simplejson: every orjson up to 3.13.0, the newest, can write past its buffer. It sets that itself, in the image or
   out of it. A scanner still names orjson, since dlt 1.33.0 requires it to be installed.

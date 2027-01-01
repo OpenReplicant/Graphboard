@@ -60,13 +60,31 @@ defmodule Graphboard.MCPTest do
     # without the kinds of ontologies that other tests take: those have a bound of their own
     {:ok, :ok} = Graphboard.Vocabulary.keep(ann["id"], "anns#{n}", ["work"])
     %{"tools" => tools} = ask(ann, "tools/list")
-    assert ["recall", "about", "remember", "forget", "changes"] = Enum.map(tools, & &1["name"])
-    assert ["recall", "about", "changes"] = for(t <- tools, t["annotations"]["readOnlyHint"], do: t["name"])
+    assert ["recall", "about", "remember", "forget", "changes", "ontologies"] = Enum.map(tools, & &1["name"])
+
+    assert ["recall", "about", "changes", "ontologies"] =
+             for(t <- tools, t["annotations"]["readOnlyHint"], do: t["name"])
+
     assert ["remember", "forget"] = for(t <- tools, t["annotations"]["destructiveHint"], do: t["name"])
 
     # an agent pays for these in every conversation. The kinds that other tests add, a word and a number, are not counted
-    assert tools |> JSON.encode!() |> String.replace(~r/\b[A-Za-z]+\d+, /, "") |> byte_size() < 7_500
+    assert tools |> JSON.encode!() |> String.replace(~r/\b[A-Za-z]+\d+, /, "") |> byte_size() < 8_000
     assert inspect(tools, limit: :infinity, printable_limit: :infinity) =~ "supersedes"
+  end
+
+  test "ontologies: which kinds here fit, and which published ones could be taken", %{ann: ann} do
+    {:ok, found} = tool(ann, "ontologies", %{"words" => "requirement sensor"})
+    assert found =~ "**systems**" and found =~ "- Requirement: something that must hold"
+    assert found =~ "Published, not taken yet" and found =~ "SOSA"
+    refute found =~ "**papers**"
+
+    {:ok, all} = tool(ann, "ontologies", %{})
+    assert all =~ "**papers**" and all =~ "**systems**"
+    # a list of them all, not of all their kinds
+    refute all =~ "- Requirement"
+
+    assert {:ok, "No vocabulary here has these words."} = tool(ann, "ontologies", %{"words" => "zzyzx"})
+    assert {:error, _} = tool(ann, "ontologies", %{"q" => "x"})
   end
 
   test "remember, recall, about, changes and forget, each with what the next needs", %{ann: ann, n: n} do

@@ -1,0 +1,8 @@
+{
+  "name": "graphboard",
+  "version": "0.1.0",
+  "description": "A memory that agents and people share: a graph with sources, recalled with each request.",
+  "homepage": "https://github.com/OpenReplicant/Graphboard",
+  "license": "Apache-2.0",
+  "mcpServers": {"graphboard": {"command": "${CLAUDE_PLUGIN_ROOT}/run/graphboard-mcp"}}
+}
